@@ -1,107 +1,67 @@
 import "leaflet/dist/leaflet.css";
-import "./App.css";
-import { useEffect, useState, useRef } from "react";
-import { useElectronApi } from "./hooks/useElectronApi";
+import { useState } from "react";
 import { JsonPreviewModal } from "./components/JsonPreviewModal";
 import { TransferModal } from "./components/TransferModal";
 import StaticOfflineMap from "./components/StaticOfflineMap";
 import Search from "./components/Search";
 import ExportPDFExcelButton from "./components/ExportPDFExcelButton";
 import ImportButton from "./components/ImportButton";
+import PointDetailsPanel from "./components/PointPanel";
 import { Notification, useNotification } from "./components/Notification";
+import AuthModal from "./components/AuthModal";
+import { useAuth } from "./hooks/useAuth";
+import { useDatabase } from "./hooks/useDatabase";
+import { useMapState } from "./hooks/useMapState";
+import { withElectronAPI } from "./utils/errorHandler";
+import { MESSAGES } from "./utils/constants";
 import api from "./services/api";
 
 function App() {
-  // Database & Sync state
-  const testsApi = useElectronApi(api.db.getTests);
-  const createTestApi = useElectronApi(api.db.createTest);
-  const readSampleApi = useElectronApi(api.sync.readSample);
-  const importSampleApi = useElectronApi(api.sync.importSample);
   const [showModal, setShowModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
 
   // Notification system
   const { notification, showNotification } = useNotification();
 
+  // Authentication
+  const {
+    isAuthenticated,
+    isSetupMode,
+    authLoading,
+    handleLogin,
+    handleCreateAdmin,
+  } = useAuth(showNotification);
+
   // Map & Search state
-  const [selectedLocation, setSelectedLocation] = useState(null);
-  const [previewLocation, setPreviewLocation] = useState(null);
-  const [mapRefreshTrigger, setMapRefreshTrigger] = useState(0);
-  const restoreViewRef = useRef(null);
+  const {
+    selectedLocation,
+    previewLocation,
+    mapRefreshTrigger,
+    restoreViewRef,
+    exportPDFRef,
+    handleSelectLocation,
+    handlePreviewLocation,
+    handleCancelPreview,
+    triggerMapRefresh,
+  } = useMapState();
 
-  const exportPDFRef = useRef(null);
+  // Panel state for point details
+  const [selectedMarker, setSelectedMarker] = useState(null);
+  const [equipmentOptions, setEquipmentOptions] = useState([]);
 
-  // Load tests on mount
-  useEffect(() => {
-    testsApi.execute();
-  }, []);
+  // Database operations
+  const {
+    testsApi,
+    createTestApi,
+    readSampleApi,
+    importSampleApi,
+    handleCreateTest,
+    handleLoadSample: loadSample,
+    handleImportSample: importSample,
+    handleTransferSuccess,
+  } = useDatabase(showNotification, triggerMapRefresh);
 
-  // Listen for import results from socket server
-  useEffect(() => {
-    if (window.electronAPI && window.electronAPI.onImportResult) {
-      window.electronAPI.onImportResult((result) => {
-        if (result.success) {
-          showNotification(
-            `Import réussi : ${result.count} POI${
-              result.count > 1 ? "s" : ""
-            } importé${result.count > 1 ? "s" : ""}`,
-            "success"
-          );
-          testsApi.execute();
-          setMapRefreshTrigger(prev => prev + 1); // Trigger map refresh
-        } else {
-          showNotification(
-            `Erreur d'import : ${result.error || "Erreur inconnue"}`,
-            "error"
-          );
-        }
-      });
-    }
-  }, []);
-
-  // Database handlers
-  const handleCreateTest = async () => {
-    const result = await createTestApi.execute("test-" + Date.now());
-    if (result.success) {
-      testsApi.execute();
-    }
-  };
-
-  const handleLoadSample = async () => {
-    await readSampleApi.execute();
-    setShowModal(true);
-  };
-
-  const handleImportSample = async () => {
-    const result = await importSampleApi.execute();
-    if (result.success) {
-      testsApi.execute();
-      alert("Import successful: " + JSON.stringify(result.summary || {}));
-      setShowModal(false);
-    }
-  };
-
-  const handleTransferSuccess = () => {
-    testsApi.execute();
-  };
-
-  // Map handlers
-  const handleSelectLocation = (location, isPermanent = false) => {
-    setSelectedLocation({ ...location, permanent: isPermanent });
-    setPreviewLocation(null);
-  };
-
-  const handlePreviewLocation = (location) => {
-    setPreviewLocation(location);
-  };
-
-  const handleCancelPreview = () => {
-    setPreviewLocation(null);
-    if (restoreViewRef.current) {
-      restoreViewRef.current();
-    }
-  };
-
+  // Export handlers
   const triggerExportPDF = () => {
     if (exportPDFRef.current) {
       exportPDFRef.current();
@@ -109,21 +69,198 @@ function App() {
   };
 
   const triggerExportExcel = async () => {
-    if (!window.electronAPI?.saveExcel) {
-      alert("Export Excel indisponible.");
-      return;
-    }
-    const result = await window.electronAPI.saveExcel();
+    const result = await withElectronAPI(
+      () => window.electronAPI.saveExcel(),
+      showNotification,
+      MESSAGES.EXPORT.EXCEL_UNAVAILABLE
+    );
+
     if (result.success) {
-      showNotification("Excel exporté avec succès.", "success");
-    } else {
+      showNotification(MESSAGES.EXPORT.EXCEL_SUCCESS, "success");
+    }
+  };
+
+  // Panel handlers
+  const handleMarkerDelete = async (marker) => {
+    try {
+      // Remove marker from map
+      if (marker && marker._map) {
+        marker._map.removeLayer(marker);
+        console.log("Marker removed from map");
+      }
+
+      if (marker.customData?.dbPointId && api && api.mapPoint) {
+        console.log("Deleting point:", marker.customData.dbPointId);
+        const result = await api.mapPoint.delete(marker.customData.dbPointId);
+        if (result && result.success) {
+          showNotification("Point supprimé avec succès.", "success");
+          console.log("Point deleted successfully");
+        } else {
+          showNotification("Erreur lors de la suppression.", "error");
+          console.error("Delete result:", result);
+        }
+      } else {
+        showNotification("Point supprimé de la carte.", "info");
+      }
+    } catch (error) {
+      console.error("Error deleting marker:", error);
       showNotification(
-        `Erreur d'export Excel : ${result.error || "Erreur inconnue"}`,
+        `Erreur lors de la suppression: ${error.message}`,
         "error"
       );
     }
   };
 
+  const handleMarkerSave = async (marker, formData) => {
+    try {
+      console.log("Saving marker with data:", { marker, formData });
+
+      if (!api || !api.mapPoint) {
+        showNotification("API non disponible.", "error");
+        return;
+      }
+
+      // Update marker custom data
+      marker.customData.equipmentId = formData.equipmentId;
+      marker.customData.lengthOptionId = formData.lengthOptionId;
+      marker.customData.quantity = formData.quantity;
+      marker.customData.saved = true;
+
+      const coords = marker.customData.coords;
+      if (!coords) {
+        showNotification("Coordonnées du point non disponibles.", "error");
+        return;
+      }
+
+      let pointId = marker.customData.dbPointId;
+
+      // Create point if it doesn't exist in database
+      if (!pointId) {
+        console.log("Creating new point with coordinates:", coords);
+        const createResult = await api.mapPoint.create({
+          lat: coords.lat,
+          lng: coords.lng,
+          description: null,
+          equipments: [],
+        });
+
+        if (!createResult || !createResult.success) {
+          showNotification("Erreur lors de la création du point.", "error");
+          console.error("Create point failed:", createResult);
+          return;
+        }
+
+        pointId = createResult.data.id;
+        marker.customData.dbPointId = pointId;
+        console.log("Point created with ID:", pointId);
+      }
+
+      // Add or update equipment on the point
+      if (formData.equipmentId) {
+        if (marker.customData.dbPointEquipmentId) {
+          // Update existing equipment
+          console.log(
+            "Updating equipment:",
+            marker.customData.dbPointEquipmentId
+          );
+          const updateResult = await api.mapPoint.updateEquipment({
+            id: parseInt(marker.customData.dbPointEquipmentId, 10),
+            lengthOptionId: parseInt(formData.lengthOptionId, 10),
+            quantity: parseInt(formData.quantity, 10),
+          });
+
+          if (!updateResult || !updateResult.success) {
+            showNotification(
+              "Erreur lors de la mise à jour de l'équipement.",
+              "error"
+            );
+            console.error("Update equipment failed:", updateResult);
+            return;
+          }
+        } else {
+          // Add new equipment to point
+          console.log("Adding equipment to point:", pointId);
+          const addResult = await api.mapPoint.addEquipment({
+            pointId: parseInt(pointId, 10),
+            equipmentId: parseInt(formData.equipmentId, 10),
+            lengthOptionId: parseInt(formData.lengthOptionId, 10),
+            quantity: parseInt(formData.quantity, 10),
+          });
+
+          if (!addResult || !addResult.success) {
+            showNotification(
+              "Erreur lors de l'ajout de l'équipement.",
+              "error"
+            );
+            console.error("Add equipment failed:", addResult);
+            return;
+          }
+
+          marker.customData.dbPointEquipmentId = addResult.data.id;
+          console.log("Equipment added with ID:", addResult.data.id);
+        }
+      }
+
+      showNotification("Point sauvegardé avec succès.", "success");
+      console.log("Point saved successfully");
+    } catch (error) {
+      console.error("Error saving marker:", error);
+      showNotification(
+        `Erreur lors de la sauvegarde: ${error.message}`,
+        "error"
+      );
+    }
+  };
+
+  // Modal handlers
+  const handleOpenSampleModal = async () => {
+    const shouldOpen = await loadSample();
+    if (shouldOpen) {
+      setShowModal(true);
+    }
+  };
+
+  const handleImportSampleClick = async () => {
+    const shouldClose = await importSample();
+    if (shouldClose) {
+      setShowModal(false);
+    }
+  };
+
+  // Show loading or auth modal
+  if (authLoading) {
+    return (
+      <div className="w-full h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="inline-block w-12 h-12 border-4 border-gray-300 border-t-blue-500 rounded-full animate-spin"></div>
+          <p className="mt-4 text-gray-600">Chargement...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <StaticOfflineMap
+          selectedLocation={selectedLocation}
+          previewLocation={previewLocation}
+          onRestoreView={restoreViewRef}
+          onExportRef={exportPDFRef}
+          refreshTrigger={mapRefreshTrigger}
+        />
+        <AuthModal
+          isSetup={isSetupMode}
+          onLogin={handleLogin}
+          onCreateAdmin={handleCreateAdmin}
+        />
+        <Notification
+          notification={notification}
+          onClose={() => showNotification(null)}
+        />
+      </>
+    );
+  }
   return (
     <div className="w-full h-screen m-0 p-0 overflow-hidden relative">
       {/* Map interface */}
@@ -133,7 +270,13 @@ function App() {
         onCancelPreview={handleCancelPreview}
       />
 
-      <div className="absolute top-4 right-4 z-[1000] flex gap-2 justify-end items-start">
+      <div
+        className="absolute top-4 right-4 z-[1000] flex gap-2 justify-end items-start"
+        style={{
+          right: selectedMarker ? "calc(380px + 16px)" : "16px",
+          transition: "right 0.3s ease",
+        }}
+      >
         <ImportButton />
         <ExportPDFExcelButton
           onExportPDF={triggerExportPDF}
@@ -147,7 +290,22 @@ function App() {
         onRestoreView={restoreViewRef}
         onExportRef={exportPDFRef}
         refreshTrigger={mapRefreshTrigger}
+        onMarkerSelect={setSelectedMarker}
+        onEquipmentUpdate={setEquipmentOptions}
+        onMarkerDelete={handleMarkerDelete}
+        selectedMarkerId={selectedMarker?.customData?.markerId}
       />
+
+      {selectedMarker && (
+        <PointDetailsPanel
+          marker={selectedMarker}
+          equipmentOptions={equipmentOptions}
+          onClose={() => setSelectedMarker(null)}
+          onEdit={() => {}}
+          onDelete={handleMarkerDelete}
+          onSave={handleMarkerSave}
+        />
+      )}
 
       <div className="z-[1002] hidden">
         {/* Database management panel */}
@@ -159,16 +317,7 @@ function App() {
             createTestApi.error ||
             readSampleApi.error ||
             importSampleApi.error) && (
-            <div
-              style={{
-                padding: "12px",
-                marginBottom: "12px",
-                background: "#ffebee",
-                color: "#c62828",
-                borderRadius: "4px",
-                fontSize: "12px",
-              }}
-            >
+            <div className="p-3 mb-3 bg-red-50 text-red-800 rounded text-xs">
               {testsApi.error ||
                 createTestApi.error ||
                 readSampleApi.error ||
@@ -187,7 +336,7 @@ function App() {
             </button>
 
             <button
-              onClick={handleLoadSample}
+              onClick={handleOpenSampleModal}
               disabled={readSampleApi.loading}
               className="w-full px-3 py-2 bg-blue-500 text-white rounded disabled:bg-gray-400 text-sm"
             >
@@ -231,8 +380,8 @@ function App() {
           <JsonPreviewModal
             data={readSampleApi.data}
             onClose={() => setShowModal(false)}
-            onImport={handleImportSample}
-            isLoading={importSampleApi.loading}
+            onImport={handleImportSampleClick}
+            isLoading={readSampleApi.loading}
           />
         )}
 

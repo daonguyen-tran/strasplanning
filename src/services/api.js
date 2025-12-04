@@ -196,6 +196,26 @@ const api = {
             if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
             return window.electronAPI.removeEquipmentFromPoint(pointEquipmentId);
         }
+    },
+
+    // Authentication operations
+    auth: {
+        checkAdminExists: () => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('auth:checkAdminExists');
+        },
+        createAdmin: (username, password) => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('auth:createAdmin', { username, password });
+        },
+        login: (username, password) => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('auth:login', { username, password });
+        },
+        logout: () => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('auth:logout');
+        }
     }
 };
 

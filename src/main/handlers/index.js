@@ -10,12 +10,14 @@ function registerAllHandlers() {
     const { registerPoiHandlers } = require('./poiHandlers');
     const { registerEquipmentHandlers } = require('./equipmentHandlers');
     const { registerMapPointHandlers } = require('./mapPointHandlers');
+    const { registerAuthHandlers } = require('./authHandlers');
 
     registerDbHandlers();
     registerSyncHandlers();
     registerPoiHandlers();
     registerEquipmentHandlers();
     registerMapPointHandlers();
+    registerAuthHandlers();
 
     console.log('✓ All IPC handlers registered');
 }

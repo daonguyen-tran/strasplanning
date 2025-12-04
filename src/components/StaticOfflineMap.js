@@ -20,6 +20,10 @@ const StaticOfflineMap = ({
   onRestoreView,
   onExportRef,
   refreshTrigger = 0,
+  onMarkerSelect,
+  onEquipmentUpdate,
+  onMarkerDelete,
+  selectedMarkerId,
 }) => {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
@@ -333,6 +337,11 @@ const StaticOfflineMap = ({
           console.log("✓ Equipment ready:", mapped.length, "types available");
           setEquipmentOptions(mapped);
           equipmentLoadedRef.current = true;
+          
+          // Send equipment options to parent
+          if (onEquipmentUpdate) {
+            onEquipmentUpdate(mapped);
+          }
         } else {
           console.warn("No equipment data received:", response);
           setEquipmentOptions([]);
@@ -696,7 +705,11 @@ const StaticOfflineMap = ({
         console.log("Adding marker at:", latlng);
         const m = L.marker(latlng, { draggable: true }).addTo(map);
 
+        // Generate unique ID for marker
+        const markerId = `marker-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
         m.customData = {
+          markerId,
           equipmentId: null,
           lengthOptionId: null,
           quantity: 1,
@@ -708,7 +721,21 @@ const StaticOfflineMap = ({
           m.customData.coords = m.getLatLng();
         });
 
-        // callback when user saves in the form
+        // Open panel instead of popup
+        m.on("click", () => {
+          if (onMarkerSelect) {
+            onMarkerSelect(m);
+          }
+        });
+
+        clickMarkersRef.current.push(m);
+
+        // Auto-select the new marker
+        if (onMarkerSelect) {
+          onMarkerSelect(m);
+        }
+
+        // callback when user saves in the form (kept for backward compatibility with popups if needed)
         const handleSave = (marker) => {
           marker.customData.saved = true;
           // replace popup with summary (summary has its own Edit/Delete handlers)
@@ -872,6 +899,39 @@ const StaticOfflineMap = ({
       onRestoreView.current = restoreView;
     }
   }, [onRestoreView]);
+
+  // Handle selected marker highlighting
+  useEffect(() => {
+    if (!selectedMarkerId) {
+      // Reset all markers to default style
+      clickMarkersRef.current.forEach((marker) => {
+        if (marker.setIcon) {
+          marker.setIcon(new L.Icon.Default());
+        }
+      });
+      return;
+    }
+
+    // Find and highlight the selected marker
+    clickMarkersRef.current.forEach((marker) => {
+      if (marker.customData?.markerId === selectedMarkerId) {
+        // Highlight selected marker
+        const highlightIcon = new L.Icon({
+          iconUrl: require("leaflet/dist/images/marker-icon.png"),
+          iconRetinaUrl: require("leaflet/dist/images/marker-icon-2x.png"),
+          shadowUrl: require("leaflet/dist/images/marker-shadow.png"),
+          iconSize: [30, 45],
+          iconAnchor: [15, 45],
+          popupAnchor: [1, -34],
+          shadowSize: [45, 45],
+        });
+        marker.setIcon(highlightIcon);
+      } else {
+        // Reset other markers to default
+        marker.setIcon(new L.Icon.Default());
+      }
+    });
+  }, [selectedMarkerId]);
 
   // Cleanup on unmount
   useEffect(() => {

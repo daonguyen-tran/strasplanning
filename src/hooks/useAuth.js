@@ -1,0 +1,66 @@
+import { useState, useEffect } from "react";
+import api from "../services/api";
+
+/**
+ * Hook pour gérer l'authentification de l'application
+ * @param {Function} showNotification - Fonction pour afficher les notifications
+ */
+export function useAuth(showNotification) {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isSetupMode, setIsSetupMode] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  // Vérifier l'authentification au montage
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const result = await api.auth.checkAdminExists();
+        if (result.success) {
+          setIsSetupMode(!result.exists);
+        }
+      } catch (error) {
+        console.error("Error checking auth:", error);
+      } finally {
+        setAuthLoading(false);
+      }
+    };
+    checkAuth();
+  }, []);
+
+  const handleCreateAdmin = async (username, password) => {
+    try {
+      const result = await api.auth.createAdmin(username, password);
+      if (result.success) {
+        setIsAuthenticated(true);
+        setIsSetupMode(false);
+        showNotification("Compte administrateur créé avec succès", "success");
+      } else {
+        throw new Error(result.error || "Erreur lors de la création du compte");
+      }
+    } catch (error) {
+      throw error;
+    }
+  };
+
+  const handleLogin = async (username, password) => {
+    try {
+      const result = await api.auth.login(username, password);
+      if (result.success) {
+        setIsAuthenticated(true);
+        showNotification(`Bienvenue ${result.user.username}`, "success");
+      } else {
+        throw new Error(result.error || "Identifiants invalides");
+      }
+    } catch (error) {
+      throw error;
+    }
+  };
+
+  return {
+    isAuthenticated,
+    isSetupMode,
+    authLoading,
+    handleLogin,
+    handleCreateAdmin,
+  };
+}
