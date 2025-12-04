@@ -3,7 +3,6 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
-import { createFormForMarker, createSummaryForMarker } from "./PointPopup";
 import api from "../services/api";
 
 // Fix for default marker icons in Leaflet
@@ -24,11 +23,30 @@ const StaticOfflineMap = ({
   onEquipmentUpdate,
   onMarkerDelete,
   selectedMarkerId,
+  isDrawingMode = false,
+  drawingPoints = [],
+  onMapClick,
+  eventZones = [],
+  eventEquipments = [],
+  selectedEvent = null,
+  selectedZone = null,
+  onZoneClick,
+  isEditingZone = false,
+  canPlaceMarkers = false,
+  // Nouveau système d'édition de zone
+  editingPoints = [],
+  selectedVertexIndex = null,
+  onMoveVertex,
+  onAddVertex,
+  onSelectVertex,
 }) => {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const mapContainerRef = useRef(null);
   const markerRef = useRef(null);
+
+  // Store zone polygons and their edit handlers
+  const zoneLayersRef = useRef({});
   const previousViewRef = useRef(null);
 
   // store click-created markers
@@ -296,7 +314,7 @@ const StaticOfflineMap = ({
         setTileServerPort(3456);
       }
     };
-    
+
     getTileServerPort();
   }, []);
 
@@ -312,10 +330,10 @@ const StaticOfflineMap = ({
     const loadEquipments = async () => {
       try {
         console.log("Loading equipments from database/fallback...");
-        
+
         // Wait for API to be ready
         await new Promise(resolve => setTimeout(resolve, 300));
-        
+
         if (!api || !api.equipment) {
           console.warn("API wrapper not available");
           setEquipmentOptions([]);
@@ -325,7 +343,7 @@ const StaticOfflineMap = ({
         // Call the equipment API (uses fallback if electronAPI unavailable)
         const response = await api.equipment.getAll();
         console.log("Equipment response received:", response?.data?.length || 0, "items");
-        
+
         if (response && response.success && response.data) {
           const list = response.data;
           const mapped = (list || []).map((e) => ({
@@ -337,7 +355,7 @@ const StaticOfflineMap = ({
           console.log("✓ Equipment ready:", mapped.length, "types available");
           setEquipmentOptions(mapped);
           equipmentLoadedRef.current = true;
-          
+
           // Send equipment options to parent
           if (onEquipmentUpdate) {
             onEquipmentUpdate(mapped);
@@ -355,41 +373,68 @@ const StaticOfflineMap = ({
     loadEquipments();
   }, []);
 
-  // Load existing map points from database
+  // Load existing map points from database or event context
   useEffect(() => {
-    if (mapPointsLoadedRef.current || !mapInstanceRef.current || equipmentOptions.length === 0) {
+    if (!mapInstanceRef.current || equipmentOptions.length === 0) {
       return;
     }
 
     const loadMapPoints = async () => {
       try {
-        console.log("Loading map points from database...");
-        
-        if (!api || !api.mapPoint) {
-          console.warn("Map point API not available");
-          return;
-        }
+        console.log("Loading map points...");
 
-        const response = await api.mapPoint.getAll();
-        console.log("Map points response:", response);
-        
-        if (response && response.success && response.data) {
-          const points = response.data;
-          console.log(`Loading ${points.length} saved points...`);
-          
+        // Clear existing markers
+        clickMarkersRef.current.forEach(marker => {
+          if (mapInstanceRef.current.hasLayer(marker)) {
+            mapInstanceRef.current.removeLayer(marker);
+          }
+        });
+        clickMarkersRef.current = [];
+
+        let points = [];
+
+        if (selectedEvent) {
+          console.log("Loading points for event:", selectedEvent.name, "equipments:", eventEquipments?.length || 0);
+          if (eventEquipments && eventEquipments.length > 0) {
+            const pointsMap = new Map();
+            eventEquipments.forEach(eq => {
+              // eq.point contains the MapPoint data
+              if (!eq.point) {
+                console.warn("Equipment without point:", eq);
+                return;
+              }
+              if (!pointsMap.has(eq.point.id)) {
+                pointsMap.set(eq.point.id, {
+                  id: eq.point.id,
+                  lat: eq.point.lat,
+                  lng: eq.point.lng,
+                  equipments: []
+                });
+              }
+              pointsMap.get(eq.point.id).equipments.push(eq);
+            });
+            points = Array.from(pointsMap.values());
+            console.log("Points loaded for event:", points.length);
+          }
+        }
+        // Don't load points when no event is selected - points are always tied to events
+
+        if (points.length > 0) {
+          console.log(`Loading ${points.length} points...`);
+
           const map = mapInstanceRef.current;
-          
+
           points.forEach(point => {
             // Create marker for each saved point
             const marker = L.marker([point.lat, point.lng], { draggable: true }).addTo(map);
-            
+
             // Set up custom data from database
             marker.customData = {
               dbPointId: point.id,
               coords: { lat: point.lat, lng: point.lng },
               saved: true
             };
-            
+
             // If point has equipment, load it
             if (point.equipments && point.equipments.length > 0) {
               const equip = point.equipments[0]; // Take first equipment
@@ -397,85 +442,31 @@ const StaticOfflineMap = ({
               marker.customData.equipmentId = equip.equipmentId;
               marker.customData.lengthOptionId = equip.lengthOptionId;
               marker.customData.quantity = equip.quantity;
+              marker.customData.installationDateTime = equip.installationDateTime;
+              marker.customData.removalDateTime = equip.removalDateTime;
             }
-            
+
             marker.on("dragend", () => {
               marker.customData.coords = marker.getLatLng();
               // Update position in database
               if (marker.customData.dbPointId && api.mapPoint.update) {
                 const coords = marker.getLatLng();
-                // Note: We'll need to add an update handler for point coordinates
                 console.log("Point moved to:", coords);
               }
             });
 
-            // Create handlers for saved points
-            const handleSave = (m) => {
-              m.customData.saved = true;
-              const summary = createSummaryForMarker(
-                m,
-                equipmentOptions,
-                (mm) => {
-                  const form2 = createFormForMarker(mm, map, equipmentOptions, handleSave, handleCancel, api);
-                  mm.setPopupContent(form2);
-                  mm.openPopup();
-                },
-                (mm) => {
-                  if (map.hasLayer(mm)) map.removeLayer(mm);
-                  clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== mm);
-                },
-                api
-              );
-              m.setPopupContent(summary);
-              m.openPopup();
-            };
-
-            const handleCancel = (m) => {
-              if (!m.customData || !m.customData.saved) {
-                if (map.hasLayer(m)) map.removeLayer(m);
-                clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== m);
-              } else {
-                const summary = createSummaryForMarker(
-                  m,
-                  equipmentOptions,
-                  (mm) => {
-                    const form2 = createFormForMarker(mm, map, equipmentOptions, handleSave, handleCancel, api);
-                    mm.setPopupContent(form2);
-                    mm.openPopup();
-                  },
-                  (mm) => {
-                    if (map.hasLayer(mm)) map.removeLayer(mm);
-                    clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== mm);
-                  },
-                  api
-                );
-                m.setPopupContent(summary);
-                m.openPopup();
+            // Click to open panel
+            marker.on("click", () => {
+              if (onMarkerSelect) {
+                onMarkerSelect(marker);
               }
-            };
+            });
 
-            // Bind summary popup to show saved data
-            const summary = createSummaryForMarker(
-              marker,
-              equipmentOptions,
-              (m) => {
-                const form = createFormForMarker(m, map, equipmentOptions, handleSave, handleCancel, api);
-                m.setPopupContent(form);
-                m.openPopup();
-              },
-              (m) => {
-                if (map.hasLayer(m)) map.removeLayer(m);
-                clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== m);
-              },
-              api
-            );
-            
-            marker.bindPopup(summary);
             clickMarkersRef.current.push(marker);
           });
-          
+
           mapPointsLoadedRef.current = true;
-          console.log(`✓ Loaded ${points.length} map points from database`);
+          console.log(`✓ Loaded ${points.length} map points`);
         }
       } catch (error) {
         console.error("Error loading map points:", error);
@@ -483,13 +474,13 @@ const StaticOfflineMap = ({
     };
 
     loadMapPoints();
-  }, [equipmentOptions]);
+  }, [equipmentOptions, selectedEvent, eventEquipments]);
 
   // Reload map points when refreshTrigger changes (after import)
   useEffect(() => {
     if (refreshTrigger > 0 && mapInstanceRef.current && equipmentOptions.length > 0) {
       console.log("Refresh trigger changed, reloading map points...");
-      
+
       // Clear existing markers
       clickMarkersRef.current.forEach(marker => {
         if (mapInstanceRef.current.hasLayer(marker)) {
@@ -497,11 +488,11 @@ const StaticOfflineMap = ({
         }
       });
       clickMarkersRef.current = [];
-      
+
       const reloadMapPoints = async () => {
         try {
           console.log("Fetching map points from database...");
-          
+
           if (!api || !api.mapPoint) {
             console.warn("Map point API not available");
             return;
@@ -509,23 +500,23 @@ const StaticOfflineMap = ({
 
           const response = await api.mapPoint.getAll();
           console.log("API response:", response);
-          
+
           if (response && response.success && response.data) {
             const points = response.data;
             console.log(`Found ${points.length} map points to display`);
-            
+
             const map = mapInstanceRef.current;
-            
+
             points.forEach((point, index) => {
               console.log(`Creating marker ${index + 1}:`, point);
               const marker = L.marker([point.lat, point.lng], { draggable: true }).addTo(map);
-              
+
               marker.customData = {
                 dbPointId: point.id,
                 coords: { lat: point.lat, lng: point.lng },
                 saved: true
               };
-              
+
               if (point.equipments && point.equipments.length > 0) {
                 const equip = point.equipments[0];
                 marker.customData.dbPointEquipmentId = equip.id;
@@ -536,74 +527,21 @@ const StaticOfflineMap = ({
               } else {
                 console.log(`  No equipment data for point ${point.id}`);
               }
-              
+
               marker.on("dragend", () => {
                 marker.customData.coords = marker.getLatLng();
               });
 
-              const handleSave = (m) => {
-                m.customData.saved = true;
-                const summary = createSummaryForMarker(
-                  m,
-                  equipmentOptions,
-                  (mm) => {
-                    const form2 = createFormForMarker(mm, map, equipmentOptions, handleSave, handleCancel, api);
-                    mm.setPopupContent(form2);
-                    mm.openPopup();
-                  },
-                  (mm) => {
-                    if (map.hasLayer(mm)) map.removeLayer(mm);
-                    clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== mm);
-                  },
-                  api
-                );
-                m.setPopupContent(summary);
-                m.openPopup();
-              };
-
-              const handleCancel = (m) => {
-                if (!m.customData || !m.customData.saved) {
-                  if (map.hasLayer(m)) map.removeLayer(m);
-                  clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== m);
-                } else {
-                  const summary = createSummaryForMarker(
-                    m,
-                    equipmentOptions,
-                    (mm) => {
-                      const form2 = createFormForMarker(mm, map, equipmentOptions, handleSave, handleCancel, api);
-                      mm.setPopupContent(form2);
-                      mm.openPopup();
-                    },
-                    (mm) => {
-                      if (map.hasLayer(mm)) map.removeLayer(mm);
-                      clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== mm);
-                    },
-                    api
-                  );
-                  m.setPopupContent(summary);
-                  m.openPopup();
+              // Click to open panel
+              marker.on("click", () => {
+                if (onMarkerSelect) {
+                  onMarkerSelect(marker);
                 }
-              };
+              });
 
-              const summary = createSummaryForMarker(
-                marker,
-                equipmentOptions,
-                (m) => {
-                  const form = createFormForMarker(m, map, equipmentOptions, handleSave, handleCancel, api);
-                  m.setPopupContent(form);
-                  m.openPopup();
-                },
-                (m) => {
-                  if (map.hasLayer(m)) map.removeLayer(m);
-                  clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== m);
-                },
-                api
-              );
-              
-              marker.bindPopup(summary);
               clickMarkersRef.current.push(marker);
             });
-            
+
             console.log(`Successfully loaded ${points.length} map points after import`);
           } else {
             console.warn("No map points data in response:", response);
@@ -616,7 +554,7 @@ const StaticOfflineMap = ({
       reloadMapPoints();
     }
   }, [refreshTrigger, equipmentOptions]);
-  
+
   useEffect(() => {
     // Initialize map (only once) and wait for tile server port
     if (mapRef.current && !mapInstanceRef.current && tileServerPort) {
@@ -634,7 +572,7 @@ const StaticOfflineMap = ({
       const cacheBuster = Date.now();
       const tileUrl = `http://localhost:${tileServerPort}/tiles/{z}/{x}/{y}.png?v=${cacheBuster}`;
       console.log('Using tile URL:', tileUrl);
-      
+
       const tileLayer = L.tileLayer(tileUrl, {
         maxZoom: MAX_ZOOM,
         minZoom: MIN_ZOOM,
@@ -646,25 +584,22 @@ const StaticOfflineMap = ({
         errorTileUrl: '', // No fallback for missing tiles
         crossOrigin: false,
       });
-      
+
       // Debug tile loading
-      tileLayer.on('tileerror', function(error) {
+      tileLayer.on('tileerror', function (error) {
         console.warn('Failed to load tile:', error.tile.src);
       });
-      
-      tileLayer.on('tileload', function(event) {
+
+      tileLayer.on('tileload', function (event) {
         console.log('Tile loaded:', event.tile.src);
       });
-      
+
       tileLayer.addTo(map);
 
       // Fit the map to the available bounds
       map.fitBounds(MAP_BOUNDS);
 
       mapInstanceRef.current = map;
-
-      // --- New: click-suppression flag ---
-      map._nidhogger_suppressClick = false;
 
       // Store cleanup reference
       map._nidhogger_click_cleanup = null;
@@ -680,18 +615,25 @@ const StaticOfflineMap = ({
       }
 
       // --- Register new click handler with current equipmentOptions ---
-      const onMapClick = (e) => {
-        console.log("Map clicked, equipmentOptions available:", equipmentOptions.length);
-        
-        if (map._nidhogger_suppressClick) {
-          console.log("Click suppressed by popup");
+      const onMapClickHandler = (e) => {
+        // If drawing mode is active, handle drawing instead of placing markers
+        if (isDrawingMode && onMapClick) {
+          onMapClick(e.latlng);
           return;
         }
 
+        // Only place markers if canPlaceMarkers is true (edit mode)
+        if (!canPlaceMarkers) {
+          console.log("Marker placement disabled (not in edit mode)");
+          return;
+        }
+
+        console.log("Map clicked, equipmentOptions available:", equipmentOptions.length);
+
+        // Ignore clicks on map controls or existing markers
         const tgt = e.originalEvent && e.originalEvent.target;
         if (tgt && tgt instanceof Element) {
           if (
-            tgt.closest(".leaflet-popup") ||
             tgt.closest(".leaflet-control") ||
             tgt.closest(".leaflet-marker-icon") ||
             tgt.closest(".leaflet-marker-pane")
@@ -730,85 +672,17 @@ const StaticOfflineMap = ({
 
         clickMarkersRef.current.push(m);
 
-        // Auto-select the new marker
+        // Auto-select the new marker to open panel
         if (onMarkerSelect) {
           onMarkerSelect(m);
         }
-
-        // callback when user saves in the form (kept for backward compatibility with popups if needed)
-        const handleSave = (marker) => {
-          marker.customData.saved = true;
-          // replace popup with summary (summary has its own Edit/Delete handlers)
-          const summary = createSummaryForMarker(
-            marker,
-            equipmentOptions,
-            (mm) => {
-              // Edit callback -> open form again
-              const form2 = createFormForMarker(mm, map, equipmentOptions, handleSave, handleCancel, api);
-              mm.setPopupContent(form2);
-              mm.openPopup();
-            },
-            (mm) => {
-              // Delete callback
-              if (map.hasLayer(mm)) map.removeLayer(mm);
-              clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== mm);
-            },
-            api
-          );
-          marker.setPopupContent(summary);
-          marker.openPopup();
-        };
-
-        // cancel callback
-        const handleCancel = (marker) => {
-          if (!marker.customData || !marker.customData.saved) {
-            if (map.hasLayer(marker)) map.removeLayer(marker);
-            clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== marker);
-          } else {
-            // previously saved -> show summary
-            const summary = createSummaryForMarker(
-              marker,
-              equipmentOptions,
-              (mm) => {
-                const form2 = createFormForMarker(mm, map, equipmentOptions, handleSave, handleCancel, api);
-                mm.setPopupContent(form2);
-                mm.openPopup();
-              },
-              (mm) => {
-                if (map.hasLayer(mm)) map.removeLayer(mm);
-                clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== mm);
-              },
-              api
-            );
-            marker.setPopupContent(summary);
-            marker.openPopup();
-          }
-        };
-
-        const form = createFormForMarker(m, map, equipmentOptions, handleSave, handleCancel, api);
-        m.bindPopup(form, { closeOnClick: false, autoClose: false });
-
-        m.on("popupopen", () => {
-          map._nidhogger_suppressClick = true;
-        });
-
-        m.on("popupclose", () => {
-          map._nidhogger_suppressClick = false;
-          if (!m.customData || !m.customData.saved) {
-            if (map.hasLayer(m)) map.removeLayer(m);
-            clickMarkersRef.current = clickMarkersRef.current.filter((mk) => mk !== m);
-          }
-        });
-
-        m.openPopup();
-        clickMarkersRef.current.push(m);
       };
 
-      map.on("click", onMapClick);
+      map.on("click", onMapClickHandler);
 
       // cleanup for this effect
       const cleanup = () => {
-        map.off("click", onMapClick);
+        map.off("click", onMapClickHandler);
       };
 
       // store cleanup to call on next effect or unmount
@@ -820,7 +694,7 @@ const StaticOfflineMap = ({
         mapInstanceRef.current._nidhogger_click_cleanup();
       }
     };
-  }, [equipmentOptions, tileServerPort]);
+  }, [equipmentOptions, tileServerPort, isDrawingMode, onMapClick, canPlaceMarkers]);
 
   useEffect(() => {
     if (mapInstanceRef.current && selectedLocation) {
@@ -833,12 +707,7 @@ const StaticOfflineMap = ({
       }
 
       const marker = L.marker([selectedLocation.lat, selectedLocation.lng])
-        .addTo(mapInstanceRef.current)
-        .bindPopup(selectedLocation.name);
-
-      if (selectedLocation.permanent) {
-        marker.openPopup();
-      }
+        .addTo(mapInstanceRef.current);
 
       markerRef.current = marker;
 
@@ -950,6 +819,228 @@ const StaticOfflineMap = ({
       }
     };
   }, []);
+
+  // Drawing mode: display temporary drawing points and polyline
+  useEffect(() => {
+    if (!mapInstanceRef.current) return;
+
+    const map = mapInstanceRef.current;
+
+    // Remove previous drawing layers
+    map.eachLayer((layer) => {
+      if (layer.options && layer.options.isDrawingLayer) {
+        map.removeLayer(layer);
+      }
+    });
+
+    if (isDrawingMode && drawingPoints.length > 0) {
+      // Add markers for each point
+      drawingPoints.forEach((point, index) => {
+        const marker = L.circleMarker(point, {
+          radius: 6,
+          fillColor: '#FFD700',
+          color: '#FF4500',
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.8,
+          isDrawingLayer: true
+        }).addTo(map);
+
+        marker.bindTooltip(`Point ${index + 1}`, { permanent: false });
+      });
+
+      // Draw polyline connecting points
+      if (drawingPoints.length > 1) {
+        L.polyline(drawingPoints, {
+          color: '#FF4500',
+          weight: 3,
+          opacity: 0.7,
+          dashArray: '10, 5',
+          isDrawingLayer: true
+        }).addTo(map);
+      }
+
+      // If we have at least 3 points, show preview polygon
+      if (drawingPoints.length >= 3) {
+        L.polygon(drawingPoints, {
+          color: '#FF4500',
+          weight: 2,
+          opacity: 0.7,
+          fillColor: '#FFD700',
+          fillOpacity: 0.2,
+          isDrawingLayer: true
+        }).addTo(map);
+      }
+    }
+  }, [isDrawingMode, drawingPoints]);
+
+  // Display event zones
+  useEffect(() => {
+    if (!mapInstanceRef.current) return;
+
+    const map = mapInstanceRef.current;
+
+    // Remove previous zone layers
+    map.eachLayer((layer) => {
+      if (layer.options && (layer.options.isZoneLayer || layer.options.isVertexMarker || layer.options.isEdgeLine)) {
+        map.removeLayer(layer);
+      }
+    });
+
+    // Clear zone layers ref
+    zoneLayersRef.current = {};
+
+    // Add zone polygons
+    eventZones.forEach((zone) => {
+      const isSelected = selectedZone && selectedZone.id === zone.id;
+      const zoneColor = zone.color || '#3B82F6';
+
+      // Pour la zone en cours d'édition, utiliser editingPoints
+      let coords;
+      if (isSelected && isEditingZone && editingPoints.length >= 3) {
+        coords = editingPoints.map(p => [p.lat, p.lng]);
+      } else {
+        // Utiliser la géométrie sauvegardée
+        let geoJson = zone.geoJson;
+        if (!geoJson && zone.geoJsonData) {
+          try {
+            geoJson = JSON.parse(zone.geoJsonData);
+          } catch (e) {
+            console.error('Error parsing geoJsonData:', e);
+            return;
+          }
+        }
+        if (!geoJson || !geoJson.coordinates) return;
+        coords = geoJson.coordinates[0].map(c => [c[1], c[0]]);
+      }
+
+      const polygon = L.polygon(coords, {
+        color: isSelected ? '#FF4500' : zoneColor,
+        weight: isSelected ? 4 : 3,
+        opacity: isSelected ? 1 : 0.8,
+        fillColor: zoneColor,
+        fillOpacity: isSelected ? 0.4 : 0.3,
+        isZoneLayer: true,
+        zoneId: zone.id,
+        interactive: isEditingZone && isSelected,
+        bubblingMouseEvents: !isEditingZone
+      }).addTo(map);
+
+      // En mode édition, ajouter les sommets et les lignes cliquables
+      if (isSelected && isEditingZone && editingPoints.length >= 3) {
+        // Dessiner les lignes cliquables entre les sommets (pour ajouter des points)
+        editingPoints.forEach((point, index) => {
+          const nextIndex = (index + 1) % editingPoints.length;
+          const nextPoint = editingPoints[nextIndex];
+
+          const edgeLine = L.polyline(
+            [[point.lat, point.lng], [nextPoint.lat, nextPoint.lng]],
+            {
+              color: 'transparent',
+              weight: 20, // Large zone de clic
+              opacity: 0,
+              isEdgeLine: true,
+              edgeIndex: index
+            }
+          ).addTo(map);
+
+          edgeLine.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            if (onAddVertex) {
+              onAddVertex(index, e.latlng);
+            }
+          });
+
+          // Montrer la ligne au survol
+          edgeLine.on('mouseover', () => {
+            edgeLine.setStyle({ color: '#10B981', opacity: 0.6, weight: 4 });
+          });
+          edgeLine.on('mouseout', () => {
+            edgeLine.setStyle({ color: 'transparent', opacity: 0 });
+          });
+        });
+
+        // Dessiner les sommets
+        editingPoints.forEach((point, index) => {
+          const isVertexSelected = selectedVertexIndex === index;
+
+          const marker = L.circleMarker([point.lat, point.lng], {
+            radius: isVertexSelected ? 10 : 8,
+            fillColor: isVertexSelected ? '#10B981' : '#FF4500',
+            color: '#FFF',
+            weight: isVertexSelected ? 3 : 2,
+            opacity: 1,
+            fillOpacity: 1,
+            isVertexMarker: true,
+            vertexIndex: index
+          }).addTo(map);
+
+          // Clic pour sélectionner
+          marker.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            if (onSelectVertex) {
+              onSelectVertex(selectedVertexIndex === index ? null : index);
+            }
+          });
+
+          // Drag pour déplacer
+          let isDragging = false;
+          let mouseMoveHandler = null;
+          let mouseUpHandler = null;
+
+          marker.on('mousedown', (e) => {
+            isDragging = true;
+            map.dragging.disable();
+            L.DomEvent.stopPropagation(e);
+
+            // Sélectionner ce sommet
+            if (onSelectVertex) {
+              onSelectVertex(index);
+            }
+
+            mouseMoveHandler = (moveEvent) => {
+              if (isDragging) {
+                marker.setLatLng(moveEvent.latlng);
+                // Mettre à jour le polygone visuellement
+                const updatedCoords = editingPoints.map((p, i) =>
+                  i === index ? [moveEvent.latlng.lat, moveEvent.latlng.lng] : [p.lat, p.lng]
+                );
+                polygon.setLatLngs(updatedCoords);
+              }
+            };
+
+            mouseUpHandler = (upEvent) => {
+              if (isDragging) {
+                isDragging = false;
+                map.dragging.enable();
+
+                if (mouseMoveHandler) map.off('mousemove', mouseMoveHandler);
+                if (mouseUpHandler) map.off('mouseup', mouseUpHandler);
+
+                // Notifier le déplacement (local, pas de sauvegarde)
+                if (onMoveVertex) {
+                  onMoveVertex(index, upEvent.latlng);
+                }
+              }
+            };
+
+            map.on('mousemove', mouseMoveHandler);
+            map.on('mouseup', mouseUpHandler);
+          });
+        });
+      }
+
+      if (!isEditingZone) {
+        polygon.bindTooltip(zone.name, {
+          permanent: true,
+          direction: 'center',
+          className: 'zone-label'
+        });
+      }
+
+      zoneLayersRef.current[zone.id] = polygon;
+    });
+  }, [eventZones, selectedZone, isEditingZone, isDrawingMode, editingPoints, selectedVertexIndex, onMoveVertex, onAddVertex, onSelectVertex]);
 
   return (
     <div

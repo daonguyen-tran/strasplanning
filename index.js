@@ -120,15 +120,33 @@ ipcMain.handle("export:savePDF", async (event, pdfBase64, fileName) => {
 });
 
 // IPC Handler for saving Excel files
-// IPC Handler pour l'export Excel
-ipcMain.handle("export:saveExcel", async () => {
+// IPC Handler pour l'export Excel enrichi
+ipcMain.handle("export:saveExcel", async (event, eventId = null) => {
   try {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return { success: false, error: "Database not initialized" };
+    }
+
+    // Récupérer l'événement si fourni
+    let eventData = null;
+    if (eventId) {
+      eventData = await prisma.event.findUnique({
+        where: { id: eventId },
+        include: {
+          geometries: true,
+        },
+      });
+    }
+
     // 1) Demander où enregistrer le fichier
+    const defaultFileName = eventData 
+      ? `${eventData.name.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().split("T")[0]}.xlsx`
+      : `Plan_Equipements_${new Date().toISOString().split("T")[0]}.xlsx`;
+
     const { canceled, filePath } = await dialog.showSaveDialog({
       title: "Exporter les points et équipements",
-      defaultPath: `Plan_Equipements_${
-        new Date().toISOString().split("T")[0]
-      }.xlsx`,
+      defaultPath: defaultFileName,
       filters: [{ name: "Fichier Excel", extensions: ["xlsx"] }],
     });
 
@@ -137,13 +155,11 @@ ipcMain.handle("export:saveExcel", async () => {
     }
 
     // 2) Récupérer les données dans la base via Prisma
-    const prisma = getPrismaClient();
-    if (!prisma) {
-      return { success: false, error: "Database not initialized" };
-    }
+    const whereClause = eventId ? { eventId: eventId } : {};
     const points = await prisma.mapPoint.findMany({
       include: {
         equipments: {
+          where: whereClause,
           include: {
             equipment: true,
             lengthOption: true,
@@ -154,6 +170,48 @@ ipcMain.handle("export:saveExcel", async () => {
 
     // 3) Créer le classeur Excel
     const workbook = new ExcelJS.Workbook();
+    
+    // Feuille info événement (si événement sélectionné)
+    if (eventData) {
+      const infoSheet = workbook.addWorksheet("Informations Événement");
+      infoSheet.columns = [
+        { header: "Propriété", key: "property", width: 25 },
+        { header: "Valeur", key: "value", width: 50 },
+      ];
+      infoSheet.getRow(1).font = { bold: true };
+      
+      infoSheet.addRow({ property: "Nom de l'événement", value: eventData.name });
+      infoSheet.addRow({ property: "Date de début", value: new Date(eventData.startDate).toLocaleString('fr-FR') });
+      infoSheet.addRow({ property: "Date de fin", value: new Date(eventData.endDate).toLocaleString('fr-FR') });
+      infoSheet.addRow({ property: "Description", value: eventData.description || "-" });
+      infoSheet.addRow({ property: "Nombre de zones", value: eventData.geometries?.length || 0 });
+      infoSheet.addRow({ property: "Date d'export", value: new Date().toLocaleString('fr-FR') });
+    }
+
+    // Feuille zones (si événement sélectionné et zones existantes)
+    if (eventData && eventData.geometries && eventData.geometries.length > 0) {
+      const zonesSheet = workbook.addWorksheet("Zones");
+      zonesSheet.columns = [
+        { header: "ID", key: "id", width: 8 },
+        { header: "Nom", key: "name", width: 30 },
+        { header: "Type", key: "type", width: 15 },
+        { header: "Couleur", key: "color", width: 12 },
+        { header: "Créé le", key: "createdAt", width: 20 },
+      ];
+      zonesSheet.getRow(1).font = { bold: true };
+      
+      for (const zone of eventData.geometries) {
+        zonesSheet.addRow({
+          id: zone.id,
+          name: zone.name || "-",
+          type: zone.type,
+          color: zone.color,
+          createdAt: new Date(zone.createdAt).toLocaleString('fr-FR'),
+        });
+      }
+    }
+
+    // Feuille équipements
     const sheet = workbook.addWorksheet("Points & Équipements");
 
     // 4) Définir les colonnes
@@ -177,6 +235,10 @@ ipcMain.handle("export:saveExcel", async () => {
       { header: "Label longueur", key: "lengthLabel", width: 20 },
 
       { header: "Quantité", key: "quantity", width: 10 },
+      
+      { header: "Date de pose", key: "installationDate", width: 20 },
+      { header: "Date de dépose", key: "removalDate", width: 20 },
+      
       { header: "Date export", key: "timestamp", width: 20 },
     ];
 
@@ -225,6 +287,14 @@ ipcMain.handle("export:saveExcel", async () => {
           lengthLabel: len?.label ?? "",
 
           quantity: usage.quantity,
+          
+          installationDate: usage.installationDateTime 
+            ? new Date(usage.installationDateTime).toLocaleString('fr-FR') 
+            : "",
+          removalDate: usage.removalDateTime 
+            ? new Date(usage.removalDateTime).toLocaleString('fr-FR') 
+            : "",
+          
           timestamp: nowString,
         });
       }
