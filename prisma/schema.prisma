@@ -139,3 +139,23 @@ model PointOfInterest {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }
+
+model Employee {
+  id        Int      @id @default(autoincrement())
+  firstName String
+  lastName  String
+  email     String?  @unique
+  phone     String?
+  teams     Team[]   @relation("EmployeeTeam")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Team {
+  id        Int        @id @default(autoincrement())
+  number    Int        @unique
+  name      String
+  members   Employee[] @relation("EmployeeTeam")
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
