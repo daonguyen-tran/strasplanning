@@ -19,7 +19,7 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
   };
 
   container.innerHTML = `
-    <div>
+    <div style="max-height: 400px; overflow-y: auto; padding-right: 5px;">
       <label style="font-weight:600">Équipement</label><br/>
       <select id="equip-select" style="width:100%; margin-bottom:6px;"></select>
 
@@ -29,7 +29,23 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
       <label style="font-weight:600">Quantité</label><br/>
       <input id="qty-input" type="number" min="1" value="${data.quantity || 1}" style="width:100%; margin-bottom:8px;">
 
-      <div style="display:flex; gap:6px; justify-content:flex-end;">
+      <div style="border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px;">
+        <label style="font-weight:600; font-size: 0.9em;">Groupe / Zone</label><br/>
+        <input id="group-input" type="text" value="${data.group || ''}" placeholder="Ex: Zone Nord" style="width:100%; margin-bottom:6px;">
+
+        <label style="font-weight:600; font-size: 0.9em;">Ordre</label><br/>
+        <input id="order-input" type="number" value="${data.order || 0}" style="width:100%; margin-bottom:6px;">
+
+        <label style="font-weight:600; font-size: 0.9em;">Commentaire</label><br/>
+        <textarea id="desc-input" rows="2" style="width:100%; margin-bottom:6px;">${data.description || ''}</textarea>
+
+        <div style="display: flex; align-items: center; margin-bottom: 8px;">
+          <input id="completed-input" type="checkbox" ${data.completed ? 'checked' : ''}>
+          <label for="completed-input" style="margin-left: 6px; font-size: 0.9em;">Marquer comme terminé</label>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:6px; justify-content:flex-end; margin-top: 8px;">
         <button id="save-btn" style="padding:4px 8px;">Enregistrer</button>
         <button id="cancel-btn" style="padding:4px 8px;">Annuler</button>
       </div>
@@ -39,6 +55,10 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
   const select = container.querySelector("#equip-select");
   const lengthGroup = container.querySelector("#length-group");
   const qtyInput = container.querySelector("#qty-input");
+  const groupInput = container.querySelector("#group-input");
+  const orderInput = container.querySelector("#order-input");
+  const descInput = container.querySelector("#desc-input");
+  const completedInput = container.querySelector("#completed-input");
   const saveBtn = container.querySelector("#save-btn");
   const cancelBtn = container.querySelector("#cancel-btn");
 
@@ -120,12 +140,20 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
     const checkedRadio = lengthGroup.querySelector('input[type="radio"]:checked');
     const lengthId = checkedRadio ? checkedRadio.value : null;
     const qty = Math.max(1, parseInt(qtyInput.value || "1", 10));
+    const group = groupInput.value;
+    const order = parseInt(orderInput.value) || 0;
+    const description = descInput.value;
+    const completed = completedInput.checked;
 
     m.customData = {
       ...m.customData,
       equipmentId: equipId ? Number(equipId) : null,
       lengthOptionId: lengthId ? Number(lengthId) : null,
       quantity: qty,
+      group,
+      order,
+      description,
+      completed,
       coords: m.getLatLng ? { lat: m.getLatLng().lat, lng: m.getLatLng().lng } : m.customData?.coords,
     };
   };
@@ -144,19 +172,31 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
           const pointResult = await api.mapPoint.create({
             lat: coords.lat,
             lng: coords.lng,
-            description: null
+            description: m.customData.description,
+            group: m.customData.group,
+            order: m.customData.order,
+            completed: m.customData.completed
           });
           
           if (pointResult.success && pointResult.data) {
             m.customData.dbPointId = pointResult.data.id;
-            console.log("Point créé en BDD avec ID:", pointResult.data.id);
           } else {
-            console.error("Erreur création point:", pointResult.error);
             alert("Erreur lors de la sauvegarde du point");
             return;
           }
+        } else {
+          // Si le point existe, mettre à jour ses infos (description, group, etc.)
+          if (api.mapPoint.update) {
+             await api.mapPoint.update({
+               id: m.customData.dbPointId,
+               description: m.customData.description,
+               group: m.customData.group,
+               order: m.customData.order,
+               completed: m.customData.completed
+             });
+          }
         }
-        
+
         // Ajouter ou mettre à jour l'équipement sur le point
         if (m.customData.dbPointEquipmentId) {
           // Mise à jour de l'équipement existant
@@ -171,7 +211,6 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
             alert("Erreur lors de la mise à jour de l'équipement");
             return;
           }
-          console.log("Équipement mis à jour en BDD");
         } else {
           // Ajout d'un nouvel équipement au point
           const equipResult = await api.mapPoint.addEquipment({
@@ -183,7 +222,6 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
           
           if (equipResult.success && equipResult.data) {
             m.customData.dbPointEquipmentId = equipResult.data.id;
-            console.log("Équipement ajouté en BDD avec ID:", equipResult.data.id);
           } else {
             console.error("Erreur ajout équipement:", equipResult.error);
             alert("Erreur lors de l'ajout de l'équipement");
@@ -232,12 +270,36 @@ export function createSummaryForMarker(m, equipmentOptions, onEdit, onDelete, ap
     }
   }
 
+  let photosHtml = '';
+  if (data.photos && data.photos.length > 0) {
+    photosHtml = '<div style="margin-top:6px; display:flex; gap:4px; overflow-x:auto;">';
+    data.photos.forEach(photo => {
+      // Handle both raw base64 (from DB) and data URI format
+      let src = photo.base64 || photo.uri;
+      if (photo.base64 && !photo.base64.startsWith('data:')) {
+          src = `data:image/jpeg;base64,${photo.base64}`;
+      }
+      photosHtml += `<img src="${src}" style="width:40px; height:40px; object-fit:cover; border-radius:4px; cursor:pointer;" title="Photo" />`;
+    });
+    photosHtml += '</div>';
+  }
+
+  const groupHtml = data.group ? `<div><strong>Groupe:</strong> ${data.group}</div>` : '';
+  const orderHtml = typeof data.order === 'number' ? `<div><strong>Ordre:</strong> ${data.order}</div>` : '';
+  const completedHtml = data.completed ? `<div style="color:green; font-weight:bold; margin-bottom:4px;">✓ Terminé</div>` : '';
+  const descriptionHtml = data.description ? `<div style="margin-top:4px; font-style:italic; color:#555;">"${data.description}"</div>` : '';
+
   container.innerHTML = `
     <div>
-      <div style="font-weight:600; margin-bottom:6px;">Point</div>
+      <div style="font-weight:600; margin-bottom:6px;">Point ${data.dbPointId ? '#' + data.dbPointId : ''}</div>
+      ${groupHtml}
+      ${orderHtml}
+      ${completedHtml}
       <div><strong>Équipement:</strong> ${equipmentLabel}</div>
       <div><strong>Longueur:</strong> ${lengthLabel}</div>
       <div><strong>Quantité:</strong> ${data.quantity || ""}</div>
+      ${descriptionHtml}
+      ${photosHtml}
       <div style="margin-top:8px; display:flex; gap:6px; justify-content:flex-end;">
         <button id="edit-btn" style="padding:4px 8px;">Modifier</button>
         <button id="delete-btn" style="padding:4px 8px;">Supprimer</button>

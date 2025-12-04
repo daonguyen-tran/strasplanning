@@ -26,7 +26,8 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    }
+                    },
+                    photos: true
                 }
             });
             
@@ -51,7 +52,11 @@ function registerMapPointHandlers() {
                 data: {
                     lat: pointData.lat,
                     lng: pointData.lng,
-                    description: pointData.description || null
+                    description: pointData.description || null,
+                    group: pointData.group || null,
+                    order: pointData.order || 0,
+                    completed: pointData.completed || false,
+                    timestamp: pointData.timestamp ? new Date(pointData.timestamp) : new Date()
                 },
                 include: {
                     equipments: {
@@ -63,13 +68,52 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    }
+                    },
+                    photos: true
                 }
             });
 
             return { success: true, data: point };
         } catch (error) {
             console.error('Error creating map point:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    /**
+     * Update a map point details (lat, lng, description, group, etc.)
+     */
+    ipcMain.handle('mapPoint:update', async (event, { id, ...data }) => {
+        try {
+            const prisma = getPrismaClient();
+            if (!prisma) {
+                return { success: false, error: "Database not initialized" };
+            }
+
+            const point = await prisma.mapPoint.update({
+                where: { id },
+                data: {
+                    ...data,
+                    timestamp: data.timestamp ? new Date(data.timestamp) : undefined
+                },
+                include: {
+                    equipments: {
+                        include: {
+                            equipment: {
+                                include: {
+                                    lengths: true
+                                }
+                            },
+                            lengthOption: true
+                        }
+                    },
+                    photos: true
+                }
+            });
+
+            return { success: true, data: point };
+        } catch (error) {
+            console.error('Error updating map point:', error);
             return { success: false, error: error.message };
         }
     });

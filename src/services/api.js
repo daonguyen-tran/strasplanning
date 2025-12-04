@@ -184,6 +184,10 @@ const api = {
             if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
             return window.electronAPI.createMapPoint(pointData);
         },
+        update: (data) => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('mapPoint:update', data);
+        },
         delete: (id) => {
             if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
             return window.electronAPI.deleteMapPoint(id);

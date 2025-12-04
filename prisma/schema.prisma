@@ -82,13 +82,28 @@ model EquipmentLength {
 }
 
 model MapPoint {
-  id          Int     @id @default(autoincrement())
+  id          Int      @id @default(autoincrement())
+  mobileId    String?  @unique // ID from mobile device (e.g. poi_123...)
   description String? // instructions supplémentaires?
   lat         Float
   lng         Float
+  group       String?
+  order       Int      @default(0)
+  completed   Boolean  @default(false)
+  timestamp   DateTime @default(now()) // Creation time (from mobile or PC)
 
   // equipments placed on this point
   equipments PointEquipment[]
+  photos     PointPhoto[]
+}
+
+model PointPhoto {
+  id        Int      @id @default(autoincrement())
+  pointId   Int
+  point     MapPoint @relation(fields: [pointId], references: [id], onDelete: Cascade)
+  uri       String
+  base64    String
+  timestamp DateTime @default(now())
 }
 
 model PointEquipment {
