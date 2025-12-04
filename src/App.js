@@ -126,9 +126,6 @@ function AppContent() {
       marker.customData.equipmentId = formData.equipmentId;
       marker.customData.lengthOptionId = formData.lengthOptionId;
       marker.customData.quantity = formData.quantity;
-      marker.customData.installationDateTime = formData.installationDateTime;
-      marker.customData.removalDateTime = formData.removalDateTime;
-      marker.customData.eventId = selectedEvent.id;
       marker.customData.saved = true;
 
       const coords = marker.customData.coords;
@@ -162,13 +159,14 @@ function AppContent() {
             id: parseInt(marker.customData.dbPointEquipmentId, 10),
             lengthOptionId: parseInt(formData.lengthOptionId, 10),
             quantity: parseInt(formData.quantity, 10),
-            installationDateTime: formData.installationDateTime || null,
-            removalDateTime: formData.removalDateTime || null,
-            eventId: selectedEvent.id,
           });
 
-          if (!updateResult?.success) {
-            showNotification("Erreur lors de la mise à jour.", "error");
+          if (!updateResult || !updateResult.success) {
+            showNotification(
+              "Erreur lors de la mise à jour de l'équipement.",
+              "error"
+            );
+            console.error("Update equipment failed:", updateResult);
             return;
           }
         } else {
@@ -177,13 +175,14 @@ function AppContent() {
             equipmentId: parseInt(formData.equipmentId, 10),
             lengthOptionId: parseInt(formData.lengthOptionId, 10),
             quantity: parseInt(formData.quantity, 10),
-            installationDateTime: formData.installationDateTime || null,
-            removalDateTime: formData.removalDateTime || null,
-            eventId: selectedEvent.id,
           });
 
-          if (!addResult?.success) {
-            showNotification("Erreur lors de l'ajout.", "error");
+          if (!addResult || !addResult.success) {
+            showNotification(
+              "Erreur lors de l'ajout de l'équipement.",
+              "error"
+            );
+            console.error("Add equipment failed:", addResult);
             return;
           }
 
@@ -431,20 +430,18 @@ function AppContent() {
           onAddVertex={zoneManagement.addVertex}
           onSelectVertex={zoneManagement.setSelectedVertexIndex}
         />
-
-        {/* Point Details Panel */}
-        {selectedMarker && (
-          <PointDetailsPanel
-            marker={selectedMarker}
-            equipmentOptions={equipmentOptions}
-            selectedEvent={selectedEvent}
-            onClose={() => setSelectedMarker(null)}
-            onEdit={() => { }}
-            onDelete={handleMarkerDelete}
-            onSave={handleMarkerSave}
-          />
-        )}
       </div>
+
+      {selectedMarker && (
+        <PointDetailsPanel
+          marker={selectedMarker}
+          equipmentOptions={equipmentOptions}
+          onClose={() => setSelectedMarker(null)}
+          onEdit={() => {}}
+          onDelete={handleMarkerDelete}
+          onSave={handleMarkerSave}
+        />
+      )}
 
       {/* Modals */}
       {selectedEvent && (
