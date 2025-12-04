@@ -11,16 +11,16 @@ function registerAuthHandlers() {
         try {
             const prisma = getPrismaClient();
             if (!prisma) {
+                console.error('[AUTH] Database not initialized');
                 return { success: false, error: "Database not initialized" };
             }
             
             const adminCount = await prisma.user.count({
                 where: { role: 'ADMIN' }
             });
-            
             return { success: true, exists: adminCount > 0 };
         } catch (error) {
-            console.error('Error checking admin exists:', error);
+            console.error('[AUTH] Error checking admin exists:', error);
             return { success: false, error: error.message };
         }
     });
