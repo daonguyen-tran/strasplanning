@@ -11,6 +11,8 @@ function registerAllHandlers() {
     const { registerEquipmentHandlers } = require('./equipmentHandlers');
     const { registerMapPointHandlers } = require('./mapPointHandlers');
     const { registerAuthHandlers } = require('./authHandlers');
+    const { registerEmployeeHandlers } = require('./employeeHandlers');
+    const { registerTeamHandlers } = require('./teamHandlers');
 
     registerDbHandlers();
     registerSyncHandlers();
@@ -18,6 +20,8 @@ function registerAllHandlers() {
     registerEquipmentHandlers();
     registerMapPointHandlers();
     registerAuthHandlers();
+    registerEmployeeHandlers();
+    registerTeamHandlers();
 
     console.log('✓ All IPC handlers registered');
 }
