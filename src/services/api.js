@@ -242,7 +242,11 @@ const api = {
     team: {
         list: () => {
             if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
-            return window.electronAPI.invoke('team:list');
+            return window.electronAPI.invoke('team:getAll');
+        },
+        getAll: () => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('team:getAll');
         },
         create: (data) => {
             if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));

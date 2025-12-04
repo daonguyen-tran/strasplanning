@@ -11,6 +11,7 @@ function registerAllHandlers() {
     const { registerEquipmentHandlers } = require('./equipmentHandlers');
     const { registerMapPointHandlers } = require('./mapPointHandlers');
     const { registerAuthHandlers } = require('./authHandlers');
+    const { registerEventHandlers } = require('./eventHandlers');
     const { registerEmployeeHandlers } = require('./employeeHandlers');
     const { registerTeamHandlers } = require('./teamHandlers');
 
@@ -20,6 +21,7 @@ function registerAllHandlers() {
     registerEquipmentHandlers();
     registerMapPointHandlers();
     registerAuthHandlers();
+    registerEventHandlers();
     registerEmployeeHandlers();
     registerTeamHandlers();
 

@@ -1,37 +1,34 @@
 const { ipcMain } = require('electron');
-const { PrismaClient } = require('@prisma/client');
-
-const prisma = new PrismaClient();
+const { getPrismaClient } = require('../services/database');
 
 function registerTeamHandlers() {
-  // List all teams
-  ipcMain.handle('team:list', async () => {
+  const prisma = getPrismaClient();
+
+  // Get all teams
+  ipcMain.handle('team:getAll', async () => {
     try {
       const teams = await prisma.team.findMany({
         include: {
-          members: true,
+          members: {
+            include: {
+              person: true,
+            },
+          },
+          events: true,
         },
-        orderBy: {
-          number: 'asc',
-        },
+        orderBy: { number: 'asc' },
       });
-      return {
-        success: true,
-        data: teams,
-      };
+      return { success: true, data: teams };
     } catch (error) {
-      console.error('Error listing teams:', error);
-      return {
-        success: false,
-        error: error.message,
-      };
+      console.error('Error fetching teams:', error);
+      return { success: false, error: error.message };
     }
   });
 
   // Create team
-  ipcMain.handle('team:create', async (event, data) => {
+  ipcMain.handle('team:create', async (event, teamData) => {
     try {
-      const { number, name, memberIds } = data;
+      const { number, name, memberIds = [] } = teamData;
 
       if (!number || !name?.trim()) {
         return {
@@ -42,90 +39,94 @@ function registerTeamHandlers() {
 
       // Check if team number already exists
       const existingTeam = await prisma.team.findUnique({
-        where: { number: parseInt(number) },
+        where: { number: String(number) },
       });
 
       if (existingTeam) {
         return {
           success: false,
-          error: 'Ce numéro d\'équipe existe déjà',
+          error: "Ce numéro d'équipe existe déjà",
         };
       }
 
-      const team = await prisma.team.create({
+      const newTeam = await prisma.team.create({
         data: {
-          number: parseInt(number),
+          number: String(number),
           name: name.trim(),
           members: {
-            connect: (memberIds || []).map((id) => ({ id })),
+            create: memberIds.map((personId) => ({
+              personId,
+            })),
           },
         },
         include: {
-          members: true,
+          members: {
+            include: {
+              person: true,
+            },
+          },
         },
       });
-
-      return {
-        success: true,
-        data: team,
-      };
+      return { success: true, data: newTeam };
     } catch (error) {
       console.error('Error creating team:', error);
-      return {
-        success: false,
-        error: error.message,
-      };
+      return { success: false, error: error.message };
     }
   });
 
   // Update team
-  ipcMain.handle('team:update', async (event, teamId, data) => {
+  ipcMain.handle('team:update', async (event, teamId, teamData) => {
     try {
-      const { number, name, memberIds } = data;
-
-      if (!number || !name?.trim()) {
-        return {
-          success: false,
-          error: 'Le numéro et le nom sont obligatoires',
-        };
-      }
+      const { number, name, memberIds } = teamData;
 
       // Check if new team number already exists (for other teams)
-      const existingTeam = await prisma.team.findUnique({
-        where: { number: parseInt(number) },
-      });
+      if (number) {
+        const existingTeam = await prisma.team.findUnique({
+          where: { number: String(number) },
+        });
 
-      if (existingTeam && existingTeam.id !== teamId) {
-        return {
-          success: false,
-          error: 'Ce numéro d\'équipe existe déjà',
+        if (existingTeam && existingTeam.id !== teamId) {
+          return {
+            success: false,
+            error: "Ce numéro d'équipe existe déjà",
+          };
+        }
+      }
+
+      const updateData = {
+        ...(number && { number: String(number) }),
+        ...(name && { name: name.trim() }),
+      };
+
+      // Handle members update if provided
+      if (memberIds) {
+        // Delete existing members
+        await prisma.teamMember.deleteMany({
+          where: { teamId },
+        });
+        // Create new members
+        updateData.members = {
+          create: memberIds.map((personId) => ({
+            personId,
+          })),
         };
       }
 
-      const team = await prisma.team.update({
+      const updatedTeam = await prisma.team.update({
         where: { id: teamId },
-        data: {
-          number: parseInt(number),
-          name: name.trim(),
+        data: updateData,
+        include: {
           members: {
-            set: (memberIds || []).map((id) => ({ id })),
+            include: {
+              person: true,
+            },
           },
         },
-        include: {
-          members: true,
-        },
       });
-
-      return {
-        success: true,
-        data: team,
-      };
+      return { success: true, data: updatedTeam };
     } catch (error) {
       console.error('Error updating team:', error);
-      return {
-        success: false,
-        error: error.message,
-      };
+      return { success: false, error: error.message };
     }
   });
 
@@ -135,18 +136,49 @@ function registerTeamHandlers() {
       await prisma.team.delete({
         where: { id: teamId },
       });
-
-      return {
-        success: true,
-      };
+      return { success: true };
     } catch (error) {
       console.error('Error deleting team:', error);
-      return {
-        success: false,
-        error: error.message,
-      };
+      return { success: false, error: error.message };
     }
   });
+
+  // Add member to team
+  ipcMain.handle('team:addMember', async (event, teamId, personId) => {
+    try {
+      const member = await prisma.teamMember.create({
+        data: {
+          teamId,
+          personId,
+        },
+        include: {
+          person: true,
+        },
+      });
+      return { success: true, data: member };
+    } catch (error) {
+      console.error('Error adding team member:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Remove member from team
+  ipcMain.handle('team:removeMember', async (event, teamId, personId) => {
+    try {
+      await prisma.teamMember.deleteMany({
+        where: {
+          teamId,
+          personId,
+        },
+      });
+      return { success: true };
+    } catch (error) {
+      console.error('Error removing team member:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  console.log('Team handlers registered');
 }
 
 module.exports = { registerTeamHandlers };
