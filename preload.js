@@ -27,17 +27,25 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   // Equipment operations
   getEquipments: () => ipcRenderer.invoke("equipment:getAll"),
-  getEquipmentById: (equipmentId) => ipcRenderer.invoke("equipment:getById", equipmentId),
-  getEquipmentsByCategory: (category) => ipcRenderer.invoke("equipment:getByCategory", category),
+  getEquipmentById: (equipmentId) =>
+    ipcRenderer.invoke("equipment:getById", equipmentId),
+  getEquipmentsByCategory: (category) =>
+    ipcRenderer.invoke("equipment:getByCategory", category),
 
   // Map point operations (for equipment placement)
   getMapPoints: () => ipcRenderer.invoke("mapPoint:getAll"),
   getMapPointById: (pointId) => ipcRenderer.invoke("mapPoint:getById", pointId),
-  createMapPoint: (pointData) => ipcRenderer.invoke("mapPoint:create", pointData),
+  createMapPoint: (pointData) =>
+    ipcRenderer.invoke("mapPoint:create", pointData),
   deleteMapPoint: (pointId) => ipcRenderer.invoke("mapPoint:delete", pointId),
-  addEquipmentToPoint: (data) => ipcRenderer.invoke("mapPoint:addEquipment", data),
-  updatePointEquipment: (data) => ipcRenderer.invoke("mapPoint:updateEquipment", data),
-  removeEquipmentFromPoint: (pointEquipmentId) => ipcRenderer.invoke("mapPoint:removeEquipment", pointEquipmentId),
+  addEquipmentToPoint: (data) =>
+    ipcRenderer.invoke("mapPoint:addEquipment", data),
+  updatePointEquipment: (data) =>
+    ipcRenderer.invoke("mapPoint:updateEquipment", data),
+  removeEquipmentFromPoint: (pointEquipmentId) =>
+    ipcRenderer.invoke("mapPoint:removeEquipment", pointEquipmentId),
+  getChronologicalLists: () =>
+    ipcRenderer.invoke("mapPoint:getChronologicalLists"),
 
   // Event management operations
   event: {
