@@ -1,23 +1,71 @@
-import React, { useState } from "react";
-import { X, Edit, Trash2, Save } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { X, Edit, Trash2, Save, AlertCircle } from "lucide-react";
+import { ConfirmDialog } from "./ui";
+import { validateInstallationDates, validateDatesWithinEvent } from "../utils/validators/equipmentValidators";
 
 export default function PointDetailsPanel({
   marker,
   equipmentOptions,
+  selectedEvent,
   onClose,
   onDelete,
   onSave,
 }) {
   // Auto-open in edit mode if marker is not saved
   const [isEditing, setIsEditing] = useState(!marker?.customData?.saved);
-  const [formData, setFormData] = useState({
-    equipmentId: marker?.customData?.equipmentId || "",
-    lengthOptionId: marker?.customData?.lengthOptionId || "",
-    quantity: marker?.customData?.quantity || 1,
-    description: marker?.customData?.description || "",
-    group: marker?.customData?.group || "",
-    order: marker?.customData?.order || 0,
-    completed: marker?.customData?.completed || false,
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [dateWarning, setDateWarning] = useState(null);
+
+  // Initialize form data with marker data or defaults from selected event
+  const [formData, setFormData] = useState(() => {
+    // Convert dates to ISO string format for datetime-local input
+    const formatDateForInput = (date) => {
+      if (!date) return "";
+      const d = typeof date === 'string' ? new Date(date) : date;
+      if (isNaN(d.getTime())) return "";
+      return d.toISOString().slice(0, 16);
+    };
+
+    // Get marker dates if they exist and are not empty
+    const markerInstallation = marker?.customData?.installationDateTime;
+    const markerRemoval = marker?.customData?.removalDateTime;
+
+    // Calculate default dates: start + 1h and end - 1h
+    let defaultInstallation = "";
+    let defaultRemoval = "";
+
+    if (selectedEvent?.startDate) {
+      const startDate = new Date(selectedEvent.startDate);
+      startDate.setHours(startDate.getHours() + 1); // +1 heure après le début
+      defaultInstallation = formatDateForInput(startDate);
+    }
+
+    if (selectedEvent?.endDate) {
+      const endDate = new Date(selectedEvent.endDate);
+      endDate.setHours(endDate.getHours() - 1); // -1 heure avant la fin
+      defaultRemoval = formatDateForInput(endDate);
+    }
+
+    // Use marker dates if valid, otherwise use calculated defaults
+    const installationDate = markerInstallation && markerInstallation.length > 0
+      ? formatDateForInput(markerInstallation)
+      : defaultInstallation;
+
+    const removalDate = markerRemoval && markerRemoval.length > 0
+      ? formatDateForInput(markerRemoval)
+      : defaultRemoval;
+
+    return {
+      equipmentId: marker?.customData?.equipmentId || "",
+      lengthOptionId: marker?.customData?.lengthOptionId || "",
+      quantity: marker?.customData?.quantity || 1,
+      installationDateTime: installationDate,
+      removalDateTime: removalDate,
+      description: marker?.customData?.description || "",
+      group: marker?.customData?.group || "",
+      order: marker?.customData?.order || 0,
+      completed: marker?.customData?.completed || false,
+    };
   });
 
   const customData = marker?.customData || {};
@@ -25,15 +73,49 @@ export default function PointDetailsPanel({
   const selectedEquipment = equipmentOptions.find(
     (e) => String(e.value) === String(formData.equipmentId)
   );
-  
+
   // Unique radio group name based on marker ID
   const radioGroupName = `panel-length-${marker?.customData?.markerId || 'default'}`;
+
+  // Validation des dates à chaque changement
+  useEffect(() => {
+    if (formData.installationDateTime || formData.removalDateTime) {
+      // Validation ordre des dates
+      const orderValidation = validateInstallationDates(
+        formData.installationDateTime,
+        formData.removalDateTime
+      );
+      if (!orderValidation.valid) {
+        setDateWarning(orderValidation.error);
+        return;
+      }
+
+      // Validation dans la période de l'événement
+      if (selectedEvent) {
+        const eventValidation = validateDatesWithinEvent(
+          formData.installationDateTime,
+          formData.removalDateTime,
+          selectedEvent.startDate,
+          selectedEvent.endDate
+        );
+        if (!eventValidation.valid) {
+          setDateWarning(eventValidation.error);
+          return;
+        }
+      }
+    }
+    setDateWarning(null);
+  }, [formData.installationDateTime, formData.removalDateTime, selectedEvent]);
 
   const handleEditClick = () => {
     setIsEditing(true);
   };
 
   const handleDeleteClick = () => {
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDelete = () => {
     if (onDelete) {
       onDelete(marker);
       onClose();
@@ -49,12 +131,19 @@ export default function PointDetailsPanel({
       alert("Veuillez sélectionner un type d'équipement (variante)");
       return;
     }
+    // Vérifier les warnings de date
+    if (dateWarning) {
+      const proceed = window.confirm(`Attention: ${dateWarning}\n\nVoulez-vous quand même enregistrer ?`);
+      if (!proceed) return;
+    }
     if (onSave) {
       // Convert IDs to integers before saving
       const formDataWithInts = {
         equipmentId: parseInt(formData.equipmentId, 10),
         lengthOptionId: parseInt(formData.lengthOptionId, 10),
         quantity: parseInt(formData.quantity, 10) || 1,
+        installationDateTime: formData.installationDateTime || null,
+        removalDateTime: formData.removalDateTime || null,
       };
 
       // If point exists in DB, update its details first
@@ -97,6 +186,8 @@ export default function PointDetailsPanel({
         equipmentId: marker?.customData?.equipmentId || "",
         lengthOptionId: marker?.customData?.lengthOptionId || "",
         quantity: marker?.customData?.quantity || 1,
+        installationDateTime: marker?.customData?.installationDateTime || "",
+        removalDateTime: marker?.customData?.removalDateTime || "",
         description: marker?.customData?.description || "",
         group: marker?.customData?.group || "",
         order: marker?.customData?.order || 0,
@@ -134,6 +225,19 @@ export default function PointDetailsPanel({
     }
     onClose();
   };
+
+  useEffect(() => {
+    const handleEscapeKey = (e) => {
+      if (e.key === "Escape") {
+        handleBackdropClick();
+      }
+    };
+
+    window.addEventListener("keydown", handleEscapeKey);
+    return () => {
+      window.removeEventListener("keydown", handleEscapeKey);
+    };
+  }, [marker, onDelete, onClose]);
 
   return (
     <>
@@ -188,6 +292,21 @@ export default function PointDetailsPanel({
         </div>
 
         <div className="p-5">
+          {/* Warning if no event selected */}
+          {!selectedEvent && (
+            <div className="mb-4 bg-yellow-50 border-2 border-yellow-400 rounded-2xl p-4">
+              <div className="flex items-start gap-3">
+                <span className="text-2xl">⚠️</span>
+                <div>
+                  <div className="font-bold text-yellow-800 mb-1">Aucun événement sélectionné</div>
+                  <div className="text-sm text-yellow-700">
+                    Vous devez sélectionner un événement avant de pouvoir placer des équipements.
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {!isEditing ? (
             <>
               {/* Affichage du résumé */}
@@ -242,7 +361,7 @@ export default function PointDetailsPanel({
                         </span>
                       </div>
                     )}
-                    <div className="flex justify-between items-center pb-2">
+                    <div className="flex justify-between items-center pb-2 border-b border-gray-100">
                       <span className="text-sm text-gray-600 font-medium">
                         Quantité
                       </span>
@@ -250,6 +369,26 @@ export default function PointDetailsPanel({
                         {formData.quantity}
                       </span>
                     </div>
+                    {formData.installationDateTime && (
+                      <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+                        <span className="text-sm text-gray-600 font-medium">
+                          Date de pose
+                        </span>
+                        <span className="text-sm text-gray-900 font-semibold">
+                          {new Date(formData.installationDateTime).toLocaleString('fr-FR')}
+                        </span>
+                      </div>
+                    )}
+                    {formData.removalDateTime && (
+                      <div className="flex justify-between items-center pb-2">
+                        <span className="text-sm text-gray-600 font-medium">
+                          Date de dépose
+                        </span>
+                        <span className="text-sm text-gray-900 font-semibold">
+                          {new Date(formData.removalDateTime).toLocaleString('fr-FR')}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -357,7 +496,7 @@ export default function PointDetailsPanel({
                     Longueur / Variante
                   </label>
                   {selectedEquipment.lengths &&
-                  selectedEquipment.lengths.length > 0 ? (
+                    selectedEquipment.lengths.length > 0 ? (
                     <div className="space-y-2">
                       {selectedEquipment.lengths.map((len) => (
                         <label
@@ -457,10 +596,45 @@ export default function PointDetailsPanel({
                 </div>
               </div>
 
+              {/* Temporal planning */}
+              <div className="mb-6">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                  Date et heure de pose
+                </label>
+                <input
+                  type="datetime-local"
+                  value={formData.installationDateTime}
+                  onChange={(e) => setFormData({ ...formData, installationDateTime: e.target.value })}
+                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+
+              <div className="mb-6">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                  Date et heure de dépose
+                </label>
+                <input
+                  type="datetime-local"
+                  value={formData.removalDateTime}
+                  onChange={(e) => setFormData({ ...formData, removalDateTime: e.target.value })}
+                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+
+              {/* Warning de validation des dates */}
+              {dateWarning && (
+                <div className="flex items-start gap-2 p-3 bg-yellow-50 border border-yellow-200 rounded-xl">
+                  <AlertCircle size={18} className="text-yellow-600 flex-shrink-0 mt-0.5" />
+                  <p className="text-sm text-yellow-800">{dateWarning}</p>
+                </div>
+              )}
+
               <div className="flex gap-2 pt-6 border-t border-gray-200">
                 <button
                   onClick={handleSaveClick}
-                  className="flex-1 px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white font-semibold rounded-3xl transition-all hover:shadow-lg"
+                  disabled={!selectedEvent}
+                  className="flex-1 px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white font-semibold rounded-3xl transition-all hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-gray-700"
+                  title={!selectedEvent ? "Sélectionnez d'abord un événement" : "Enregistrer"}
                 >
                   Enregistrer
                 </button>
@@ -474,6 +648,21 @@ export default function PointDetailsPanel({
             </>
           )}
         </div>
+
+        {/* Modal de confirmation de suppression */}
+        <ConfirmDialog
+          isOpen={showDeleteConfirm}
+          onClose={() => setShowDeleteConfirm(false)}
+          onConfirm={confirmDelete}
+          title="Supprimer cet équipement ?"
+          message="Cette action est irréversible. L'équipement sera supprimé de la carte."
+          details={selectedEquipment ? [
+            `${selectedEquipment.label}`,
+            `Quantité: ${formData.quantity}`,
+            `Position: ${coords.lat?.toFixed(4)}, ${coords.lng?.toFixed(4)}`
+          ] : null}
+          variant="danger"
+        />
       </div>
     </>
   );
@@ -506,9 +695,8 @@ export function createFormForMarker(
       <div id="length-group" style="margin-bottom:6px;"></div>
 
       <label style="font-weight:600">Quantité</label><br/>
-      <input id="qty-input" type="number" min="1" value="${
-        data.quantity || 1
-      }" style="width:100%; margin-bottom:8px;">
+      <input id="qty-input" type="number" min="1" value="${data.quantity || 1
+    }" style="width:100%; margin-bottom:8px;">
 
       <div style="display:flex; gap:6px; justify-content:flex-end;">
         <button id="save-btn" style="padding:4px 8px;">Enregistrer</button>

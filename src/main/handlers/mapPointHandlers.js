@@ -121,11 +121,16 @@ function registerMapPointHandlers() {
     /**
      * Add equipment to a map point
      */
-    ipcMain.handle('mapPoint:addEquipment', async (event, { pointId, equipmentId, lengthOptionId, quantity }) => {
+    ipcMain.handle('mapPoint:addEquipment', async (event, { pointId, equipmentId, lengthOptionId, quantity, installationDateTime, removalDateTime, eventId }) => {
         try {
             const prisma = getPrismaClient();
             if (!prisma) {
                 return { success: false, error: "Database not initialized" };
+            }
+
+            // Validate that eventId is provided
+            if (!eventId) {
+                return { success: false, error: "Event ID is required for equipment placement" };
             }
 
             const pointEquipment = await prisma.pointEquipment.create({
@@ -133,7 +138,10 @@ function registerMapPointHandlers() {
                     pointId,
                     equipmentId,
                     lengthOptionId: lengthOptionId || null,
-                    quantity: quantity || 1
+                    quantity: quantity || 1,
+                    installationDateTime: installationDateTime ? new Date(installationDateTime) : null,
+                    removalDateTime: removalDateTime ? new Date(removalDateTime) : null,
+                    eventId: eventId, // Link to event
                 },
                 include: {
                     equipment: {
@@ -141,7 +149,8 @@ function registerMapPointHandlers() {
                             lengths: true
                         }
                     },
-                    lengthOption: true
+                    lengthOption: true,
+                    event: true // Include event details
                 }
             });
 
@@ -155,7 +164,7 @@ function registerMapPointHandlers() {
     /**
      * Update equipment on a map point
      */
-    ipcMain.handle('mapPoint:updateEquipment', async (event, { id, lengthOptionId, quantity }) => {
+    ipcMain.handle('mapPoint:updateEquipment', async (event, { id, lengthOptionId, quantity, installationDateTime, removalDateTime, eventId }) => {
         try {
             const prisma = getPrismaClient();
             if (!prisma) {
@@ -165,6 +174,9 @@ function registerMapPointHandlers() {
             const updateData = {};
             if (lengthOptionId !== undefined) updateData.lengthOptionId = lengthOptionId;
             if (quantity !== undefined) updateData.quantity = quantity;
+            if (installationDateTime !== undefined) updateData.installationDateTime = installationDateTime ? new Date(installationDateTime) : null;
+            if (removalDateTime !== undefined) updateData.removalDateTime = removalDateTime ? new Date(removalDateTime) : null;
+            if (eventId !== undefined) updateData.eventId = eventId; // Update event link if provided
 
             const pointEquipment = await prisma.pointEquipment.update({
                 where: { id },
@@ -175,7 +187,8 @@ function registerMapPointHandlers() {
                             lengths: true
                         }
                     },
-                    lengthOption: true
+                    lengthOption: true,
+                    event: true // Include event details
                 }
             });
 

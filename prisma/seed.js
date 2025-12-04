@@ -96,6 +96,138 @@ async function main() {
     },
   });
 
+  // Tribune - places assises
+  await prisma.equipment.create({
+    data: {
+      slug: "tribune",
+      name: "Tribune",
+      category: "TRIBUNE",
+      lengths: {
+        create: [
+          { lengthMeters: 5, label: "50 places" },
+          { lengthMeters: 10, label: "100 places" },
+          { lengthMeters: 20, label: "200 places" },
+        ],
+      },
+    },
+  });
+
+  // Point d'eau / ravitaillement
+  await prisma.equipment.create({
+    data: {
+      slug: "point_eau",
+      name: "Point d'eau",
+      category: "POINT_EAU",
+      lengths: {
+        create: [
+          { lengthMeters: 1, label: "Simple (1 robinet)" },
+          { lengthMeters: 2, label: "Double (2 robinets)" },
+          { lengthMeters: 4, label: "Station (4 robinets)" },
+        ],
+      },
+    },
+  });
+
+  // Prise électrique / branchement
+  await prisma.equipment.create({
+    data: {
+      slug: "prise_electrique",
+      name: "Prise électrique",
+      category: "PRISE_ELECTRIQUE",
+      lengths: {
+        create: [
+          { lengthMeters: 1, label: "Mono 16A" },
+          { lengthMeters: 2, label: "Mono 32A" },
+          { lengthMeters: 3, label: "Tri 32A" },
+          { lengthMeters: 4, label: "Tri 63A" },
+        ],
+      },
+    },
+  });
+
+  // Sanitaires
+  await prisma.equipment.create({
+    data: {
+      slug: "sanitaire",
+      name: "Sanitaire",
+      category: "SANITAIRE",
+      lengths: {
+        create: [
+          { lengthMeters: 1, label: "WC chimique" },
+          { lengthMeters: 2, label: "WC PMR" },
+          { lengthMeters: 3, label: "Bloc sanitaire (4 cabines)" },
+        ],
+      },
+    },
+  });
+
+  // Tentes / barnums
+  await prisma.equipment.create({
+    data: {
+      slug: "tente",
+      name: "Tente / Barnum",
+      category: "TENTE",
+      lengths: {
+        create: [
+          { lengthMeters: 3, label: "3x3 m" },
+          { lengthMeters: 4, label: "4x4 m" },
+          { lengthMeters: 6, label: "6x3 m" },
+          { lengthMeters: 8, label: "6x6 m" },
+        ],
+      },
+    },
+  });
+
+  // Signalisation
+  await prisma.equipment.create({
+    data: {
+      slug: "signalisation",
+      name: "Signalisation",
+      category: "SIGNALISATION",
+      lengths: {
+        create: [
+          { lengthMeters: 1, label: "Panneau directionnel" },
+          { lengthMeters: 2, label: "Panneau information" },
+          { lengthMeters: 3, label: "Banderole" },
+          { lengthMeters: 4, label: "Totem" },
+        ],
+      },
+    },
+  });
+
+  // Éclairage
+  await prisma.equipment.create({
+    data: {
+      slug: "eclairage",
+      name: "Éclairage",
+      category: "ECLAIRAGE",
+      lengths: {
+        create: [
+          { lengthMeters: 1, label: "Projecteur 500W" },
+          { lengthMeters: 2, label: "Projecteur 1000W" },
+          { lengthMeters: 3, label: "Mât d'éclairage" },
+          { lengthMeters: 4, label: "Guirlande LED (10m)" },
+        ],
+      },
+    },
+  });
+
+  // Sonorisation
+  await prisma.equipment.create({
+    data: {
+      slug: "sono",
+      name: "Sonorisation",
+      category: "SONO",
+      lengths: {
+        create: [
+          { lengthMeters: 1, label: "Enceinte portable" },
+          { lengthMeters: 2, label: "Kit sono (2 enceintes + ampli)" },
+          { lengthMeters: 3, label: "Système line array" },
+        ],
+      },
+    },
+  });
+
   console.log("Seeding complete.");
 }
 

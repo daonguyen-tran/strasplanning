@@ -3,7 +3,9 @@ import { useState, useEffect } from "react";
 export function useNotification() {
   const [notification, setNotification] = useState(null);
 
-  const showNotification = (message, type = 'success') => {
+  const showNotification = (message, type = 'error') => {
+    // Ne montrer que les erreurs
+    if (type !== 'error') return;
     setNotification({ message, type });
     setTimeout(() => setNotification(null), 4000);
   };
@@ -27,76 +29,61 @@ export function Notification({ notification, onClose }) {
 
   if (!notification) return null;
 
-  const bgColor = notification.type === 'success' ? 'bg-green-50' : 'bg-red-50';
-  const borderColor = notification.type === 'success' ? 'border-green-500' : 'border-red-500';
-  const textColor = notification.type === 'success' ? 'text-green-800' : 'text-red-800';
-  const iconColor = notification.type === 'success' ? 'text-green-500' : 'text-red-500';
+  // Uniquement style erreur
+  const bgColor = 'bg-red-50';
+  const borderColor = 'border-red-500';
+  const textColor = 'text-red-800';
+  const iconColor = 'text-red-500';
 
   return (
     <>
       <style>{`
-        @keyframes slideIn {
+        @keyframes slideInUp {
           from {
             opacity: 0;
-            transform: translateY(-20px);
+            transform: translateY(20px);
           }
           to {
             opacity: 1;
             transform: translateY(0);
           }
         }
-        @keyframes slideOut {
+        @keyframes slideOutDown {
           from {
             opacity: 1;
             transform: translateY(0);
           }
           to {
             opacity: 0;
-            transform: translateY(-20px);
+            transform: translateY(20px);
           }
         }
         .notification-enter {
-          animation: slideIn 0.3s ease-out;
+          animation: slideInUp 0.3s ease-out;
         }
         .notification-exit {
-          animation: slideOut 0.3s ease-out;
+          animation: slideOutDown 0.3s ease-out;
         }
       `}</style>
       
       <div 
-        className={`fixed top-20 right-4 z-[10000] ${isExiting ? 'notification-exit' : 'notification-enter'}`}
+        className={`fixed bottom-8 left-1/2 transform -translate-x-1/2 z-[10000] ${isExiting ? 'notification-exit' : 'notification-enter'}`}
         style={{ maxWidth: '400px' }}
       >
         <div className={`${bgColor} border-l-4 ${borderColor} rounded-lg shadow-lg p-4 flex items-start gap-3`}>
-          {notification.type === 'success' ? (
-            <svg 
-              className={`w-6 h-6 ${iconColor} flex-shrink-0`} 
-              fill="none" 
-              viewBox="0 0 24 24" 
-              stroke="currentColor"
-            >
-              <path 
-                strokeLinecap="round" 
-                strokeLinejoin="round" 
-                strokeWidth={2} 
-                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" 
-              />
-            </svg>
-          ) : (
-            <svg 
-              className={`w-6 h-6 ${iconColor} flex-shrink-0`} 
-              fill="none" 
-              viewBox="0 0 24 24" 
-              stroke="currentColor"
-            >
-              <path 
-                strokeLinecap="round" 
-                strokeLinejoin="round" 
-                strokeWidth={2} 
-                d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" 
-              />
-            </svg>
-          )}
+          <svg 
+            className={`w-6 h-6 ${iconColor} flex-shrink-0`} 
+            fill="none" 
+            viewBox="0 0 24 24" 
+            stroke="currentColor"
+          >
+            <path 
+              strokeLinecap="round" 
+              strokeLinejoin="round" 
+              strokeWidth={2} 
+              d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" 
+            />
+          </svg>
           <div className="flex-1">
             <p className={`${textColor} text-sm font-medium`}>
               {notification.message}

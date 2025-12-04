@@ -1,8 +1,5 @@
 import "leaflet/dist/leaflet.css";
-import { useState } from "react";
-import { JsonPreviewModal } from "./components/JsonPreviewModal";
-import { TransferModal } from "./components/TransferModal";
-import { TeamManagementModal } from "./components/TeamManagementModal";
+import { useState, useEffect, useCallback } from "react";
 import StaticOfflineMap from "./components/StaticOfflineMap";
 import Search from "./components/Search";
 import ExportPDFExcelButton from "./components/ExportPDFExcelButton";
@@ -10,20 +7,48 @@ import ImportButton from "./components/ImportButton";
 import PointDetailsPanel from "./components/PointPanel";
 import { Notification, useNotification } from "./components/Notification";
 import AuthModal from "./components/AuthModal";
+import EventPanel from "./components/EventPanel";
+import ChronologicalListModal from "./components/ChronologicalListModal";
+import ZoneDrawingModal from "./components/ZoneDrawingModal";
+import ZoneEditModal from "./components/ZoneEditModal";
+import TransferModal from "./components/TransferModal";
+import TeamManagementModal from "./components/TeamManagementModal";
+import JsonPreviewModal from "./components/JsonPreviewModal";
+import { EventProvider, useEventContext } from "./contexts/EventContext";
 import { useAuth } from "./hooks/useAuth";
-import { useDatabase } from "./hooks/useDatabase";
 import { useMapState } from "./hooks/useMapState";
+import { useZoneManagement } from "./hooks/useZoneManagement";
 import { withElectronAPI } from "./utils/errorHandler";
 import { MESSAGES } from "./utils/constants";
 import api from "./services/api";
 
-function App() {
-  const [showModal, setShowModal] = useState(false);
+const DEFAULT_PANEL_WIDTH = 320;
+
+function AppContent() {
+  // Panel width state for resizable panel
+  const [panelWidth, setPanelWidth] = useState(DEFAULT_PANEL_WIDTH);
+
+  // Edit mode - controls if user can place points on map
+  const [isEditMode, setIsEditMode] = useState(false);
+
+  // Modals
+  const [showChronologicalModal, setShowChronologicalModal] = useState(false);
+  const [chronoListType, setChronoListType] = useState('installation');
+  const [showZoneModal, setShowZoneModal] = useState(false);
+  const [tempZoneCoords, setTempZoneCoords] = useState(null);
+  const [showZoneEditModal, setShowZoneEditModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showTeamModal, setShowTeamModal] = useState(false);
+  const [showModal, setShowModal] = useState(false); // For JsonPreview
 
   // Notification system
   const { notification, showNotification } = useNotification();
+
+  // Event context
+  const { selectedEvent, eventZones, eventEquipments, selectEvent, refreshEventEquipments } = useEventContext();
+
+  // Zone management hook
+  const zoneManagement = useZoneManagement(showNotification);
 
   // Authentication
   const {
@@ -44,24 +69,11 @@ function App() {
     handleSelectLocation,
     handlePreviewLocation,
     handleCancelPreview,
-    triggerMapRefresh,
   } = useMapState();
 
   // Panel state for point details
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
-
-  // Database operations
-  const {
-    testsApi,
-    createTestApi,
-    readSampleApi,
-    importSampleApi,
-    handleCreateTest,
-    handleLoadSample: loadSample,
-    handleImportSample: importSample,
-    handleTransferSuccess,
-  } = useDatabase(showNotification, triggerMapRefresh);
 
   // Export handlers
   const triggerExportPDF = () => {
@@ -72,7 +84,7 @@ function App() {
 
   const triggerExportExcel = async () => {
     const result = await withElectronAPI(
-      () => window.electronAPI.saveExcel(),
+      () => window.electronAPI.saveExcel(selectedEvent?.id || null),
       showNotification,
       MESSAGES.EXPORT.EXCEL_UNAVAILABLE
     );
@@ -82,63 +94,58 @@ function App() {
     }
   };
 
-  // Panel handlers
+  // Marker handlers
   const handleMarkerDelete = async (marker) => {
     try {
-      // Remove marker from map
       if (marker && marker._map) {
         marker._map.removeLayer(marker);
-        console.log("Marker removed from map");
       }
 
-      if (marker.customData?.dbPointId && api && api.mapPoint) {
-        console.log("Deleting point:", marker.customData.dbPointId);
+      if (marker.customData?.dbPointId && api?.mapPoint) {
         const result = await api.mapPoint.delete(marker.customData.dbPointId);
-        if (result && result.success) {
+        if (result?.success) {
           showNotification("Point supprimé avec succès.", "success");
-          console.log("Point deleted successfully");
         } else {
           showNotification("Erreur lors de la suppression.", "error");
-          console.error("Delete result:", result);
         }
       } else {
         showNotification("Point supprimé de la carte.", "info");
       }
     } catch (error) {
       console.error("Error deleting marker:", error);
-      showNotification(
-        `Erreur lors de la suppression: ${error.message}`,
-        "error"
-      );
+      showNotification(`Erreur: ${error.message}`, "error");
     }
   };
 
   const handleMarkerSave = async (marker, formData) => {
     try {
-      console.log("Saving marker with data:", { marker, formData });
+      if (!selectedEvent) {
+        showNotification("Veuillez d'abord sélectionner un événement", "warning");
+        return;
+      }
 
-      if (!api || !api.mapPoint) {
+      if (!api?.mapPoint) {
         showNotification("API non disponible.", "error");
         return;
       }
 
-      // Update marker custom data
       marker.customData.equipmentId = formData.equipmentId;
       marker.customData.lengthOptionId = formData.lengthOptionId;
       marker.customData.quantity = formData.quantity;
+      marker.customData.installationDateTime = formData.installationDateTime;
+      marker.customData.removalDateTime = formData.removalDateTime;
+      marker.customData.eventId = selectedEvent.id;
       marker.customData.saved = true;
 
       const coords = marker.customData.coords;
       if (!coords) {
-        showNotification("Coordonnées du point non disponibles.", "error");
+        showNotification("Coordonnées non disponibles.", "error");
         return;
       }
 
       let pointId = marker.customData.dbPointId;
 
-      // Create point if it doesn't exist in database
       if (!pointId) {
-        console.log("Creating new point with coordinates:", coords);
         const createResult = await api.mapPoint.create({
           lat: coords.lat,
           lng: coords.lng,
@@ -146,101 +153,184 @@ function App() {
           equipments: [],
         });
 
-        if (!createResult || !createResult.success) {
+        if (!createResult?.success) {
           showNotification("Erreur lors de la création du point.", "error");
-          console.error("Create point failed:", createResult);
           return;
         }
 
         pointId = createResult.data.id;
         marker.customData.dbPointId = pointId;
-        console.log("Point created with ID:", pointId);
       }
 
-      // Add or update equipment on the point
       if (formData.equipmentId) {
         if (marker.customData.dbPointEquipmentId) {
-          // Update existing equipment
-          console.log(
-            "Updating equipment:",
-            marker.customData.dbPointEquipmentId
-          );
           const updateResult = await api.mapPoint.updateEquipment({
             id: parseInt(marker.customData.dbPointEquipmentId, 10),
             lengthOptionId: parseInt(formData.lengthOptionId, 10),
             quantity: parseInt(formData.quantity, 10),
+            installationDateTime: formData.installationDateTime || null,
+            removalDateTime: formData.removalDateTime || null,
+            eventId: selectedEvent.id,
           });
 
-          if (!updateResult || !updateResult.success) {
-            showNotification(
-              "Erreur lors de la mise à jour de l'équipement.",
-              "error"
-            );
-            console.error("Update equipment failed:", updateResult);
+          if (!updateResult?.success) {
+            showNotification("Erreur lors de la mise à jour.", "error");
             return;
           }
         } else {
-          // Add new equipment to point
-          console.log("Adding equipment to point:", pointId);
           const addResult = await api.mapPoint.addEquipment({
             pointId: parseInt(pointId, 10),
             equipmentId: parseInt(formData.equipmentId, 10),
             lengthOptionId: parseInt(formData.lengthOptionId, 10),
             quantity: parseInt(formData.quantity, 10),
+            installationDateTime: formData.installationDateTime || null,
+            removalDateTime: formData.removalDateTime || null,
+            eventId: selectedEvent.id,
           });
 
-          if (!addResult || !addResult.success) {
-            showNotification(
-              "Erreur lors de l'ajout de l'équipement.",
-              "error"
-            );
-            console.error("Add equipment failed:", addResult);
+          if (!addResult?.success) {
+            showNotification("Erreur lors de l'ajout.", "error");
             return;
           }
 
           marker.customData.dbPointEquipmentId = addResult.data.id;
-          console.log("Equipment added with ID:", addResult.data.id);
         }
       }
 
       showNotification("Point sauvegardé avec succès.", "success");
-      console.log("Point saved successfully");
+
+      // Refresh the equipments in context (to update map markers)
+      await refreshEventEquipments();
+
+      // Refresh the points list in EventPanel
+      if (window.refreshEventPoints) {
+        window.refreshEventPoints();
+      }
     } catch (error) {
       console.error("Error saving marker:", error);
-      showNotification(
-        `Erreur lors de la sauvegarde: ${error.message}`,
-        "error"
-      );
+      showNotification(`Erreur: ${error.message}`, "error");
     }
   };
 
-  // Modal handlers
-  const handleOpenSampleModal = async () => {
-    const shouldOpen = await loadSample();
-    if (shouldOpen) {
-      setShowModal(true);
+  // Zone handlers
+  const handleFinishDrawing = () => {
+    const coords = zoneManagement.finishDrawing();
+    if (coords) {
+      setTempZoneCoords(coords);
+      setShowZoneModal(true);
     }
   };
 
-  const handleImportSampleClick = async () => {
-    const shouldClose = await importSample();
-    if (shouldClose) {
-      setShowModal(false);
+  const handleSaveZone = async (zoneData) => {
+    try {
+      await zoneManagement.createZone(zoneData);
+      setShowZoneModal(false);
+      setTempZoneCoords(null);
+    } catch (error) {
+      console.error('Error saving zone:', error);
+      showNotification("Erreur lors de la sauvegarde de la zone", "error");
     }
   };
 
-  // Show loading or auth modal
+  const handleZoneSelect = (zone) => {
+    if (!zoneManagement.isDrawingMode) {
+      zoneManagement.selectZone(zone);
+    }
+  };
+
+  const handleZoneEdit = (zone) => {
+    setShowZoneEditModal(true);
+  };
+
+  const handleEditZone = async (updatedZone) => {
+    try {
+      await zoneManagement.updateZone(updatedZone);
+      setShowZoneEditModal(false);
+    } catch (error) {
+      console.error('Error updating zone:', error);
+      showNotification("Erreur lors de la modification de la zone", "error");
+    }
+  };
+
+  const handleDeleteZone = async (zoneToDelete) => {
+    try {
+      await zoneManagement.deleteZone(zoneToDelete);
+      setShowZoneEditModal(false);
+      zoneManagement.selectZone(null);
+    } catch (error) {
+      console.error('Error deleting zone:', error);
+      showNotification("Erreur lors de la suppression de la zone", "error");
+    }
+  };
+
+  const handleZoneClick = (zone) => {
+    if (zoneManagement.isDrawingMode) return;
+    zoneManagement.selectZone(zone);
+  };
+
+  // Chronological list handlers
+  const handleOpenChronological = (type) => {
+    if (!selectedEvent) {
+      showNotification("Veuillez d'abord sélectionner un événement", "warning");
+      return;
+    }
+    setChronoListType(type);
+    setShowChronologicalModal(true);
+  };
+
+  // Navigate to a point on the map
+  const handleNavigateToPoint = (point) => {
+    if (point && point.lat && point.lng) {
+      handleSelectLocation({
+        lat: point.lat,
+        lng: point.lng,
+        name: point.description || `Point ${point.id}`,
+        permanent: false,
+      });
+    }
+  };
+
+  // Toggle edit mode - disable when no event selected
+  const handleToggleEditMode = () => {
+    if (!selectedEvent) {
+      showNotification("Veuillez d'abord sélectionner un événement", "warning");
+      return;
+    }
+    setIsEditMode(prev => !prev);
+  };
+
+  // Keyboard handler for zone editing (Delete key to remove vertex)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.key === 'Delete' || e.key === 'Backspace') &&
+        zoneManagement.isEditingZone &&
+        zoneManagement.selectedVertexIndex !== null) {
+        e.preventDefault();
+        zoneManagement.deleteSelectedVertex();
+      }
+      // Escape to cancel editing
+      if (e.key === 'Escape' && zoneManagement.isEditingZone) {
+        zoneManagement.cancelEditing();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [zoneManagement]);
+
+  // Loading state
   if (authLoading) {
     return (
       <div className="w-full h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="inline-block w-12 h-12 border-4 border-gray-300 border-t-blue-500 rounded-full animate-spin"></div>
+          <div className="inline-block w-12 h-12 border-4 border-gray-300 border-t-gray-600 rounded-full animate-spin" />
           <p className="mt-4 text-gray-600">Chargement...</p>
         </div>
       </div>
     );
   }
 
+  // Auth screen
   if (!isAuthenticated) {
     return (
       <>
@@ -263,80 +353,157 @@ function App() {
       </>
     );
   }
-  return (
-    <div className="w-full h-screen m-0 p-0 overflow-hidden relative">
-      {/* Map interface */}
-      <Search
-        onSelectLocation={handleSelectLocation}
-        onPreviewLocation={handlePreviewLocation}
-        onCancelPreview={handleCancelPreview}
-      />
 
+  // Main app
+  return (
+    <div className="w-full h-screen flex overflow-hidden">
+      {/* Left Panel - Event Management */}
       <div
-        className="absolute top-4 right-4 z-[1000] flex gap-2 justify-end items-start"
-        style={{
-          right: selectedMarker ? "calc(380px + 16px)" : "16px",
-          transition: "right 0.3s ease",
-        }}
+        className="h-full flex-shrink-0 z-[1001]"
+        style={{ width: panelWidth }}
       >
-        <button
-          onClick={() => setShowTransferModal(true)}
-          className="bg-white p-2 rounded-md shadow-md hover:bg-gray-50 text-gray-700 flex items-center justify-center font-bold text-xs"
-          title="Connect Mobile"
-          style={{ width: '40px', height: '40px' }}
-        >
-          QR
-        </button>
-        <button
-          onClick={() => setShowTeamModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-md"
-          title="Gestion des équipes et employés"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="w-5 h-5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M17 20h5v-2a3 3 0 00-5.856-1.487M15 10a3 3 0 11-6 0 3 3 0 016 0zM12 14a4 4 0 00-8 0v2h8v-2z"
-            />
-          </svg>
-          <span className="hidden sm:inline">Équipes</span>
-        </button>
-        <ImportButton />
-        <ExportPDFExcelButton
-          onExportPDF={triggerExportPDF}
-          onExportExcel={triggerExportExcel}
+        <EventPanel
+          onOpenChronological={handleOpenChronological}
+          isEditMode={isEditMode}
+          onToggleEditMode={handleToggleEditMode}
+          isDrawingMode={zoneManagement.isDrawingMode}
+          drawingPoints={zoneManagement.drawingPoints}
+          onToggleDrawingMode={zoneManagement.toggleDrawingMode}
+          onFinishDrawing={handleFinishDrawing}
+          onCancelDrawing={zoneManagement.cancelDrawing}
+          selectedZone={zoneManagement.selectedZone}
+          onZoneSelect={handleZoneSelect}
+          onZoneEdit={handleZoneEdit}
+          onZoneDelete={handleDeleteZone}
+          isEditingZoneGeometry={zoneManagement.isEditingZone}
+          onToggleEditZoneGeometry={zoneManagement.toggleZoneEditing}
+          hasUnsavedZoneChanges={zoneManagement.hasUnsavedChanges}
+          selectedVertexIndex={zoneManagement.selectedVertexIndex}
+          onNavigateToPoint={handleNavigateToPoint}
+          panelWidth={panelWidth}
+          onPanelWidthChange={setPanelWidth}
         />
       </div>
 
-      <StaticOfflineMap
-        selectedLocation={selectedLocation}
-        previewLocation={previewLocation}
-        onRestoreView={restoreViewRef}
-        onExportRef={exportPDFRef}
-        refreshTrigger={mapRefreshTrigger}
-        onMarkerSelect={setSelectedMarker}
-        onEquipmentUpdate={setEquipmentOptions}
-        onMarkerDelete={handleMarkerDelete}
-        selectedMarkerId={selectedMarker?.customData?.markerId}
-      />
+      {/* Map Area */}
+      <div className="flex-1 relative">
+        {/* Search */}
+        <Search
+          onSelectLocation={handleSelectLocation}
+          onPreviewLocation={handlePreviewLocation}
+          onCancelPreview={handleCancelPreview}
+        />
 
-      {selectedMarker && (
-        <PointDetailsPanel
-          marker={selectedMarker}
-          equipmentOptions={equipmentOptions}
-          onClose={() => setSelectedMarker(null)}
-          onEdit={() => {}}
-          onDelete={handleMarkerDelete}
-          onSave={handleMarkerSave}
+        {/* Toolbar - top right */}
+        <div
+          className="absolute top-4 right-4 z-[1000] flex gap-2"
+          style={{
+            right: selectedMarker ? `calc(380px + 16px)` : "16px",
+            transition: "right 0.3s ease",
+          }}
+        >
+          <button
+            onClick={() => setShowTransferModal(true)}
+            className="bg-white p-2 rounded-md shadow-md hover:bg-gray-50 text-gray-700 flex items-center justify-center font-bold text-xs"
+            title="Connect Mobile"
+            style={{ width: '40px', height: '40px' }}
+          >
+            QR
+          </button>
+          <button
+            onClick={() => setShowTeamModal(true)}
+            className="bg-blue-600 p-2 rounded-md shadow-md hover:bg-blue-700 text-white flex items-center justify-center font-bold text-xs"
+            title="Gestion des équipes"
+            style={{ width: '40px', height: '40px' }}
+          >
+            Eq
+          </button>
+          <ImportButton />
+          <ExportPDFExcelButton
+            onExportPDF={triggerExportPDF}
+            onExportExcel={triggerExportExcel}
+          />
+        </div>
+
+        {/* Map */}
+        <StaticOfflineMap
+          selectedLocation={selectedLocation}
+          previewLocation={previewLocation}
+          onRestoreView={restoreViewRef}
+          onExportRef={exportPDFRef}
+          refreshTrigger={mapRefreshTrigger}
+          onMarkerSelect={isEditMode ? setSelectedMarker : null}
+          onEquipmentUpdate={setEquipmentOptions}
+          onMarkerDelete={handleMarkerDelete}
+          selectedMarkerId={selectedMarker?.customData?.markerId}
+          isDrawingMode={zoneManagement.isDrawingMode}
+          drawingPoints={zoneManagement.drawingPoints}
+          onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : (isEditMode ? undefined : null)}
+          eventZones={eventZones}
+          eventEquipments={eventEquipments}
+          selectedEvent={selectedEvent}
+          selectedZone={zoneManagement.selectedZone}
+          onZoneClick={handleZoneClick}
+          isEditingZone={zoneManagement.isEditingZone}
+          canPlaceMarkers={isEditMode && selectedEvent}
+          // Zone geometry editing props
+          editingPoints={zoneManagement.editingPoints}
+          selectedVertexIndex={zoneManagement.selectedVertexIndex}
+          onMoveVertex={zoneManagement.moveVertex}
+          onAddVertex={zoneManagement.addVertex}
+          onSelectVertex={zoneManagement.setSelectedVertexIndex}
+        />
+
+        {/* Point Details Panel */}
+        {selectedMarker && (
+          <PointDetailsPanel
+            marker={selectedMarker}
+            equipmentOptions={equipmentOptions}
+            selectedEvent={selectedEvent}
+            onClose={() => setSelectedMarker(null)}
+            onEdit={() => { }}
+            onDelete={handleMarkerDelete}
+            onSave={handleMarkerSave}
+          />
+        )}
+      </div>
+
+      {/* Modals */}
+      {selectedEvent && (
+        <ChronologicalListModal
+          isOpen={showChronologicalModal}
+          onClose={() => setShowChronologicalModal(false)}
+          eventId={selectedEvent.id}
+          type={chronoListType}
         />
       )}
+
+      <ZoneDrawingModal
+        isOpen={showZoneModal}
+        onClose={() => {
+          setShowZoneModal(false);
+          setTempZoneCoords(null);
+        }}
+        onSave={handleSaveZone}
+        coordinates={tempZoneCoords}
+      />
+
+            <ZoneEditModal
+        isOpen={showZoneEditModal}
+        onClose={() => {
+          setShowZoneEditModal(false);
+          zoneManagement.selectZone(null);
+        }}
+        zone={zoneManagement.selectedZone}
+        onSave={handleEditZone}
+        onDelete={handleDeleteZone}
+      />
+
+      {/* Transfer Modal */}
+      <TransferModal
+        isOpen={showTransferModal}
+        onClose={() => setShowTransferModal(false)}
+      />
 
       {/* Team Management Modal */}
       <TeamManagementModal
@@ -344,98 +511,22 @@ function App() {
         onClose={() => setShowTeamModal(false)}
       />
 
-      <div className="z-[1002] hidden">
-        {/* Database management panel */}
-        <div className="absolute z-[1003] bottom-4 left-4 bg-white rounded-lg shadow-lg p-4 max-w-sm max-h-96 overflow-y-auto">
-          <h3 className="font-bold text-lg mb-3">Database Management</h3>
 
-          {/* Error messages */}
-          {(testsApi.error ||
-            createTestApi.error ||
-            readSampleApi.error ||
-            importSampleApi.error) && (
-            <div className="p-3 mb-3 bg-red-50 text-red-800 rounded text-xs">
-              {testsApi.error ||
-                createTestApi.error ||
-                readSampleApi.error ||
-                importSampleApi.error}
-            </div>
-          )}
+      {/* Notifications */}
+      <Notification
+        notification={notification}
+        onClose={() => showNotification(null)}
 
-          {/* Action buttons */}
-          <div className="flex flex-col gap-2 mb-4">
-            <button
-              onClick={handleCreateTest}
-              disabled={createTestApi.loading}
-              className="w-full px-3 py-2 bg-green-500 text-white rounded disabled:bg-gray-400 text-sm"
-            >
-              {createTestApi.loading ? "Creating..." : "Create Test"}
-            </button>
-
-            <button
-              onClick={handleOpenSampleModal}
-              disabled={readSampleApi.loading}
-              className="w-full px-3 py-2 bg-blue-500 text-white rounded disabled:bg-gray-400 text-sm"
-            >
-              {readSampleApi.loading ? "Loading..." : "Load Sample"}
-            </button>
-
-            <button
-              onClick={() => setShowTransferModal(true)}
-              className="w-full px-3 py-2 bg-orange-500 text-white rounded text-sm"
-            >
-              Receive Mobile
-            </button>
-          </div>
-
-          {/* Tests list */}
-          <div>
-            <h4 className="font-semibold mb-2 text-sm">
-              Tests ({testsApi.data?.length || 0})
-            </h4>
-            {testsApi.loading && (
-              <p className="text-xs text-gray-600">Loading...</p>
-            )}
-            {testsApi.data && testsApi.data.length === 0 && (
-              <p className="text-xs text-gray-600">No tests found.</p>
-            )}
-            <ul className="space-y-1">
-              {testsApi.data?.map((test) => (
-                <li
-                  key={test.name}
-                  className="text-xs bg-gray-100 px-2 py-1 rounded"
-                >
-                  {test.name}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        {/* Import Notification */}
-        <Notification
-          notification={notification}
-          onClose={() => showNotification(null)}
-        />
-      </div>
-
-      {/* JSON Preview Modal */}
-      {readSampleApi.data && showModal && (
-        <JsonPreviewModal
-          data={readSampleApi.data}
-          onClose={() => setShowModal(false)}
-          onImport={handleImportSampleClick}
-          isLoading={readSampleApi.loading}
-        />
-      )}
-
-      {/* Transfer Modal */}
-      <TransferModal
-        isOpen={showTransferModal}
-        onClose={() => setShowTransferModal(false)}
-        onImportSuccess={handleTransferSuccess}
       />
     </div>
+  );
+}
+
+function App() {
+  return (
+    <EventProvider>
+      <AppContent />
+    </EventProvider>
   );
 }
 

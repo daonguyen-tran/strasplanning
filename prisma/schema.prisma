@@ -44,6 +44,15 @@ enum EquipmentCategory {
   BARRIERE_HERAS
   OBSTACLE
   ENGINS_BLOCAGE
+  TRIBUNE // Tribunes spectateurs
+  POINT_EAU // Points d'eau / ravitaillement
+  PRISE_ELECTRIQUE // Prises électriques / branchements
+  SANITAIRE // Toilettes, sanitaires
+  TENTE // Tentes, barnums, chapiteaux
+  SIGNALISATION // Panneaux, signalétique
+  ECLAIRAGE // Éclairage, projecteurs
+  SONO // Sonorisation, haut-parleurs
+  AUTRE // Autre équipement
 }
 
 model Equipment {
@@ -95,6 +104,8 @@ model MapPoint {
   // equipments placed on this point
   equipments PointEquipment[]
   photos     PointPhoto[]
+  // events using this point
+  events     EventMapPoint[]
 }
 
 model PointPhoto {
@@ -121,8 +132,114 @@ model PointEquipment {
   // quantity to place at this point
   quantity Int @default(1)
 
+  // temporal planning for installation/removal
+  installationDateTime DateTime? // date et heure de pose
+  removalDateTime      DateTime? // date et heure de dépose
+
+  // Link to event - equipment is placed in the context of an event
+  eventId Int?
+  event   Event? @relation("EventEquipments", fields: [eventId], references: [id], onDelete: Cascade)
+
   @@index([pointId])
   @@index([equipmentId])
+  @@index([eventId])
+  @@index([installationDateTime])
+  @@index([removalDateTime])
+}
+
+// Gestion des personnes
+model Person {
+  id        Int          @id @default(autoincrement())
+  firstName String
+  lastName  String
+  email     String?
+  phone     String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  teams     TeamMember[]
+
+  @@index([lastName, firstName])
+  @@index([email])
+}
+
+// Gestion des équipes
+model Team {
+  id        Int          @id @default(autoincrement())
+  number    String       @unique // numéro d'équipe
+  name      String
+  members   TeamMember[]
+  employees Employee[]   @relation("EmployeeTeam")
+  events    Event[]      @relation("EventTeams")
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([number])
+}
+
+model TeamMember {
+  id       Int    @id @default(autoincrement())
+  teamId   Int
+  team     Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  personId Int
+  person   Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, personId])
+  @@index([teamId])
+  @@index([personId])
+}
+
+// Gestion des projets d'événement
+model Event {
+  id          Int              @id @default(autoincrement())
+  name        String
+  startDate   DateTime // date de début de l'événement
+  endDate     DateTime // date de fin de l'événement
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  geometries  EventGeometry[]
+  points      EventMapPoint[]
+  teams       Team[]           @relation("EventTeams")
+  equipments  PointEquipment[] @relation("EventEquipments")
+
+  @@index([startDate])
+  @@index([name])
+}
+
+enum GeometryType {
+  ZONE // zone de couverture
+  PATH // tracé (course, parcours)
+  PERIMETER // périmètre de sécurité
+  OTHER
+}
+
+model EventGeometry {
+  id          Int          @id @default(autoincrement())
+  eventId     Int
+  event       Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  type        GeometryType
+  name        String? // nom descriptif de la géométrie
+  color       String       @default("#3B82F6") // couleur hex pour l'affichage
+  geoJsonData String // stockage JSON de la géométrie (polygon, linestring, etc.)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([eventId])
+}
+
+// Association entre événements et points carte
+model EventMapPoint {
+  id          Int      @id @default(autoincrement())
+  eventId     Int
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  mapPointId  Int
+  mapPoint    MapPoint @relation(fields: [mapPointId], references: [id], onDelete: Cascade)
+  description String? // description spécifique pour cet événement
+  createdAt   DateTime @default(now())
+
+  @@unique([eventId, mapPointId])
+  @@index([eventId])
+  @@index([mapPointId])
 }
 
 model Object {
@@ -164,13 +281,4 @@ model Employee {
   teams     Team[]   @relation("EmployeeTeam")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-}
-
-model Team {
-  id        Int        @id @default(autoincrement())
-  number    Int        @unique
-  name      String
-  members   Employee[] @relation("EmployeeTeam")
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
 }
