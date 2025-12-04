@@ -1,0 +1,34 @@
+#!/bin/sh
+
+# Pour l'exécuter : 
+# cp commit-msg .git/hooks/commit-msg
+# chmod +x .git/hooks/commit-msg
+
+
+# Récupère le message du commit
+commit_msg="$(cat "$1")"
+
+# Regex qui valide :
+# (feat): ...
+# (fix): ...
+# (chore): ...
+# (misc): ...
+# (doc): ...
+pattern='^\((feat|fix|chore|misc|doc)\): .+'
+
+echo "Vérification du message de commit : $commit_msg"
+
+# Vérification
+if echo "$commit_msg" | grep -Eq "$pattern"; then
+    echo "✔ Message conforme."
+    exit 0
+else
+    echo "❌ Message NON conforme !"
+    echo "Format attendu :"
+    echo "  feature       => (feat): description"
+    echo "  bug fix       => (fix): description"
+    echo "  refractor     => (chore): description"
+    echo "  documentation => (doc): description"
+    echo "  autre         => (misc): description"
+    exit 1
+fi

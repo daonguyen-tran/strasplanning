@@ -1,0 +1,761 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Cathédrale Notre-Dame de Strasbourg",
+        "type": "monument",
+        "address": "Place de la Cathédrale, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7509, 48.5819]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Petite France",
+        "type": "quartier",
+        "address": "Quartier de la Petite France, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7397, 48.5793]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Parlement Européen",
+        "type": "institution",
+        "address": "1 Avenue du Président Robert Schuman, 67070 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7719, 48.5972]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Gare de Strasbourg",
+        "type": "transport",
+        "address": "Place de la Gare, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7349, 48.5847]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Place Kléber",
+        "type": "place",
+        "address": "Place Kléber, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7431, 48.5839]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Palais Rohan",
+        "type": "musee",
+        "address": "2 Place du Château, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7527, 48.5813]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Parc de l'Orangerie",
+        "type": "parc",
+        "address": "Avenue de l'Europe, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7697, 48.5944]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Ponts Couverts",
+        "type": "monument",
+        "address": "Rue des Moulins, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7363, 48.5792]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Musée Alsacien",
+        "type": "musee",
+        "address": "23-25 Quai Saint-Nicolas, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7497, 48.5803]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Place de la République",
+        "type": "place",
+        "address": "Place de la République, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7544, 48.5844]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Université de Strasbourg",
+        "type": "education",
+        "address": "4 Rue Blaise Pascal, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7614, 48.5833]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Hôpital Civil",
+        "type": "sante",
+        "address": "1 Place de l'Hôpital, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7439, 48.5819]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Musée d'Art Moderne et Contemporain",
+        "type": "musee",
+        "address": "1 Place Hans Jean Arp, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7361, 48.5802]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Barrage Vauban",
+        "type": "monument",
+        "address": "Place du Corbeau, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7392, 48.5806]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Église Saint-Thomas",
+        "type": "monument",
+        "address": "Rue Martin Luther, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7453, 48.5803]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Place Gutenberg",
+        "type": "place",
+        "address": "Place Gutenberg, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7489, 48.5825]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Jardin botanique",
+        "type": "parc",
+        "address": "28 Rue Goethe, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7608, 48.5833]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Place Broglie",
+        "type": "place",
+        "address": "Place Broglie, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7486, 48.5853]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Opéra National du Rhin",
+        "type": "culture",
+        "address": "19 Place Broglie, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7492, 48.5858]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Conseil de l'Europe",
+        "type": "institution",
+        "address": "Avenue de l'Europe, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7711, 48.5964]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie d'Achenheim",
+        "type": "mairie",
+        "address": "2 Rue de l'École, 67204 Achenheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6247, 48.5617]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Église Saint-Georges de Bischheim",
+        "type": "monument",
+        "address": "Place de l'Église, 67800 Bischheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7528, 48.6169]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Bischheim",
+        "type": "mairie",
+        "address": "31 Rue Nationale, 67800 Bischheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7522, 48.6156]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Blaesheim",
+        "type": "mairie",
+        "address": "2 Rue du Général de Gaulle, 67113 Blaesheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6047, 48.5028]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Fort de Breuschwickersheim",
+        "type": "monument",
+        "address": "Rue du Fort, 67112 Breuschwickersheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.5972, 48.5756]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie d'Eckbolsheim",
+        "type": "mairie",
+        "address": "1 Place de l'Hôtel de Ville, 67201 Eckbolsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6806, 48.5747]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Château d'Eckwersheim",
+        "type": "monument",
+        "address": "Rue du Château, 67550 Eckwersheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6892, 48.6758]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie d'Entzheim",
+        "type": "mairie",
+        "address": "1 Place de la Mairie, 67960 Entzheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6356, 48.5333]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Aéroport de Strasbourg-Entzheim",
+        "type": "transport",
+        "address": "Route de l'Aéroport, 67960 Entzheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6283, 48.5383]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Fegersheim",
+        "type": "mairie",
+        "address": "2 Rue du Moulin, 67640 Fegersheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6747, 48.4906]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Geispolsheim",
+        "type": "mairie",
+        "address": "26 Rue du Général de Gaulle, 67118 Geispolsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6444, 48.5158]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Église Saint-Martin de Griesheim-sur-Souffel",
+        "type": "monument",
+        "address": "Rue de l'Église, 67370 Griesheim-sur-Souffel"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6717, 48.6281]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie d'Hangenbieten",
+        "type": "mairie",
+        "address": "10 Rue Principale, 67980 Hangenbieten"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6389, 48.5636]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Hôtel de Ville de Hoenheim",
+        "type": "mairie",
+        "address": "53 Rue de la République, 67800 Hoenheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7525, 48.6267]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Tram Hoenheim Gare",
+        "type": "transport",
+        "address": "Rue de la Gare, 67800 Hoenheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7572, 48.6308]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie d'Holtzheim",
+        "type": "mairie",
+        "address": "1 Rue des Vergers, 67810 Holtzheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6439, 48.5606]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie d'Illkirch-Graffenstaden",
+        "type": "mairie",
+        "address": "181 Route de Lyon, 67400 Illkirch-Graffenstaden"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7186, 48.5294]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Parc de l'Ill à Illkirch",
+        "type": "parc",
+        "address": "Rue du Fort, 67400 Illkirch-Graffenstaden"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7214, 48.5264]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Kolbsheim",
+        "type": "mairie",
+        "address": "2 Rue du Général de Gaulle, 67120 Kolbsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.5964, 48.5636]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Château de Kolbsheim",
+        "type": "monument",
+        "address": "Rue du Château, 67120 Kolbsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.5953, 48.5647]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Lampertheim",
+        "type": "mairie",
+        "address": "2 Place de la Mairie, 67450 Lampertheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6697, 48.6397]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Lingolsheim",
+        "type": "mairie",
+        "address": "2 Rue du Château, 67380 Lingolsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6828, 48.5572]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Parc du Château de Lingolsheim",
+        "type": "parc",
+        "address": "Rue du Château, 67380 Lingolsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6842, 48.5564]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Lipsheim",
+        "type": "mairie",
+        "address": "2 Rue de la Mairie, 67640 Lipsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6342, 48.4836]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Mittelhausbergen",
+        "type": "mairie",
+        "address": "21 Rue de l'École, 67206 Mittelhausbergen"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7019, 48.6083]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Mundolsheim",
+        "type": "mairie",
+        "address": "41 Rue du Général de Gaulle, 67450 Mundolsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7047, 48.6358]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie d'Niederhausbergen",
+        "type": "mairie",
+        "address": "18 Rue du Général de Gaulle, 67207 Niederhausbergen"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7058, 48.6189]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie d'Oberhausbergen",
+        "type": "mairie",
+        "address": "35 Rue du Général Leclerc, 67205 Oberhausbergen"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7028, 48.5967]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie d'Oberschaeffolsheim",
+        "type": "mairie",
+        "address": "1 Rue de la Mairie, 67203 Oberschaeffolsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6636, 48.5892]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie d'Ostwald",
+        "type": "mairie",
+        "address": "1 Place des Fleurs, 67540 Ostwald"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7056, 48.5453]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Parc de Pourtalès",
+        "type": "parc",
+        "address": "161 Rue Mélanie, 67000 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7767, 48.6078]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Plobsheim",
+        "type": "mairie",
+        "address": "1 Place de la Mairie, 67115 Plobsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7322, 48.4728]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Base nautique de Plobsheim",
+        "type": "sport",
+        "address": "Rue du Rhin Tortu, 67115 Plobsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7497, 48.4722]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Reichstett",
+        "type": "mairie",
+        "address": "1 Place de la Mairie, 67116 Reichstett"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7536, 48.6408]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Schiltigheim",
+        "type": "mairie",
+        "address": "110 Route de Bischwiller, 67300 Schiltigheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7456, 48.6072]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Musée du Château des Rohan Schiltigheim",
+        "type": "musee",
+        "address": "4 Place de la République, 67300 Schiltigheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7447, 48.6097]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Souffelweyersheim",
+        "type": "mairie",
+        "address": "2 Place du Général de Gaulle, 67460 Souffelweyersheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7272, 48.6356]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Vendenheim",
+        "type": "mairie",
+        "address": "1 Rue de la Mairie, 67550 Vendenheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7217, 48.6697]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de la Wantzenau",
+        "type": "mairie",
+        "address": "3 Place de l'Hôtel de Ville, 67610 La Wantzenau"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.8289, 48.6572]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Port de plaisance de la Wantzenau",
+        "type": "sport",
+        "address": "Rue du Port, 67610 La Wantzenau"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.8317, 48.6547]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mairie de Wolfisheim",
+        "type": "mairie",
+        "address": "1 Rue de Strasbourg, 67202 Wolfisheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6628, 48.5853]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Zénith de Strasbourg",
+        "type": "culture",
+        "address": "1 Allée du Zénith, 67201 Eckbolsheim"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.6756, 48.5739]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Stade de la Meinau",
+        "type": "sport",
+        "address": "12 Rue de l'Extenwoerth, 67100 Strasbourg"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.7553, 48.5603]
+      }
+    }
+  ]
+}

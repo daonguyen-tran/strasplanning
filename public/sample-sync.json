@@ -1,0 +1,38 @@
+{
+  "tests": [
+    { "name": "sample-test-1" },
+    { "name": "sample-test-2" }
+  ],
+  "locations": [
+    {
+      "id": 1,
+      "name": "Central Station",
+      "description": "Main hub",
+      "latitude": 48.8566,
+      "longitude": 2.3522,
+      "createdAt": "2025-11-19T12:00:00Z"
+    },
+    {
+      "id": 2,
+      "name": "Riverside Park",
+      "description": "Green area by the river",
+      "latitude": 48.8570,
+      "longitude": 2.3499,
+      "createdAt": "2025-11-19T12:05:00Z"
+    }
+  ],
+  "objects": [
+    {
+      "id": 1,
+      "name": "Bench A",
+      "description": "Wooden bench near Central Station",
+      "createdAt": "2025-11-19T12:10:00Z"
+    },
+    {
+      "id": 2,
+      "name": "Lamp Post 12",
+      "description": "Street lamp on 3rd avenue",
+      "createdAt": "2025-11-19T12:12:00Z"
+    }
+  ]
+}

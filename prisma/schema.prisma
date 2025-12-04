@@ -1,0 +1,140 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./db.sqlite"
+}
+
+model SearchHistory {
+  id         Int      @id @default(autoincrement())
+  name       String
+  address    String
+  lat        Float
+  lng        Float
+  type       String
+  searchedAt DateTime @default(now())
+}
+
+enum EquipmentCategory {
+  GBA            // Glissières béton armé
+  BLOC_BETON     // Blocs de béton
+  BARRIERE_VAUBAN
+  BARRIERE_HERAS
+  OBSTACLE
+  ENGINS_BLOCAGE
+}
+
+model Equipment {
+  id          Int                   @id @default(autoincrement())
+  slug        String                @unique
+
+  name        String
+  category    EquipmentCategory
+
+  width       Float?                // largeur (m)
+  height      Float?                // hauteur (m)
+  depth       Float?                // profondeur / épaisseur (m)
+
+  // occultation pour Heras
+  hasOccultation Boolean?           @default(false)
+
+  // allowed length variants
+  lengths     EquipmentLength[]
+  // reverse relation for usages on points
+  usages      PointEquipment[]
+}
+
+model EquipmentLength {
+  id          Int      @id @default(autoincrement())
+  equipmentId Int
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  // longueur de l'equipment
+  lengthMeters Float
+
+  label        String?  // longueur/largeur/hauteur/épaisseur
+
+  pointUsages  PointEquipment[]
+
+  @@index([equipmentId])
+}
+
+model MapPoint {
+  id          Int               @id @default(autoincrement())
+  description String?   // instructions supplémentaires?
+  lat         Float
+  lng         Float
+
+  // equipments placed on this point
+  equipments  PointEquipment[]
+}
+
+model PointEquipment {
+  id               Int            @id @default(autoincrement())
+  pointId          Int
+  point            MapPoint       @relation(fields: [pointId], references: [id], onDelete: Cascade)
+
+  equipmentId      Int
+  equipment        Equipment      @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+
+  // chosen length (can reference EquipmentLength or be stored directly)
+  lengthOption     EquipmentLength? @relation(fields: [lengthOptionId], references: [id], onDelete: SetNull)
+  lengthOptionId   Int?
+
+  // quantity to place at this point
+  quantity         Int            @default(1)
+
+  @@index([pointId])
+  @@index([equipmentId])
+}
+
+enum MapStyle {
+  SIMPLIFIED
+  SATELLITE
+}
+
+model UserPreferences {
+  id          Int      @id @default(autoincrement())
+  mapStyle    MapStyle @default(SATELLITE)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Object {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Test {
+  id        Int     @id @default(autoincrement())
+  name      String  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PointOfInterest {
+  id                String    @id
+  latitude          Float
+  longitude         Float
+  comment           String    @default("")
+  equipmentType     String
+  equipmentDetails  String?   // JSON string
+  photos            String?   // JSON string
+  order             Int       @default(0)
+  sourceDevice      String    @default("desktop") // 'mobile' or 'desktop'
+  timestamp         DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+

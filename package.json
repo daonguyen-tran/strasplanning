@@ -1,0 +1,74 @@
+{
+  "name": "StrasPlanning",
+  "version": "0",
+  "private": true,
+  "author": "T5BaguetteBaguettes",
+  "main": "index.js",
+  "dependencies": {
+    "@mapbox/mbtiles": "^0.12.1",
+    "@prisma/client": "^6.19.0",
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^13.5.0",
+    "bonjour-service": "^1.3.0",
+    "exceljs": "^4.4.0",
+    "express": "^5.2.1",
+    "fuse.js": "^7.1.0",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^3.0.3",
+    "prisma": "^6.19.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-leaflet": "^5.0.0",
+    "react-scripts": "5.0.1",
+    "web-vitals": "^2.1.4",
+    "ws": "^8.18.3"
+  },
+  "scripts": {
+    "dev": "NODE_ENV=development concurrently \"npm run start\" \"npm run electron\"",
+    "dev:win": "cross-env NODE_ENV=development concurrently \"npm run start\" \"npm run electron\"",
+    "start": "react-scripts start",
+    "test": "react-scripts test",
+    "eject": "react-scripts eject",
+    "build": "react-scripts build",
+    "electron": "electron .",
+    "postinstall": "prisma generate",
+    "seed": "node prisma/seed.js",
+    "db:seed": "prisma db seed",
+    "generate:addresses": "node scripts/generate-addresses.js",
+    "package:win:x86": "prisma generate && npm run build && electron-packager . Nidhoggr --platform=win32 --arch=x86 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
+    "package:win": "prisma generate && npm run build && electron-packager . Nidhoggr --platform=win32 --arch=x64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
+    "package:mac:x64": "prisma generate && npm run build && electron-packager . Nidhoggr --platform=darwin --arch=x64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
+    "package:mac": "prisma generate && npm run build && electron-packager . Nidhoggr --platform=darwin --arch=arm64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
+    "package:linux": "prisma generate && npm run build && electron-packager . Nidhoggr --platform=linux --arch=x64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
+    "package:all": "prisma generate && npm run build && npm run package:win && npm run package:mac:x64 && npm run package:mac && npm run package:linux"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.22",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.1.0",
+    "electron": "^39.1.2",
+    "electron-is-dev": "^3.0.1",
+    "electron-packager": "^17.1.2",
+    "leaflet": "^1.9.4",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.18",
+    "typescript": "^4.9.5"
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  }
+}

@@ -1,0 +1,389 @@
+const { app, BrowserWindow, protocol, net, ipcMain } = require("electron");
+const path = require("path");
+const fs = require("fs");
+const url = require("url");
+const ExcelJS = require("exceljs");
+
+// Import services
+const { getPrismaClient, ensureDatabase } = require("./src/main/services/database");
+const { registerAllHandlers } = require("./src/main/handlers/index");
+const { 
+  startSocketServer, 
+  stopSocketServer, 
+  requestPOIsFromClients,
+  getConnectedClientsCount,
+  hasConnectedClients,
+  setMainWindow,
+} = require("./src/main/services/socketServer");
+const TileServer = require("./src/main/services/tileServer");
+
+// Initialize tile server
+let tileServer = null;
+
+// For dialog boxes
+const { dialog } = require("electron");
+
+// Note: Prisma client is initialized via getPrismaClient() from src/main/services/database.js
+
+// IPC Handlers for search history
+ipcMain.handle("search:getRecent", async () => {
+  try {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return { success: false, error: "Database not initialized" };
+    }
+    const recentSearches = await prisma.searchHistory.findMany({
+      take: 5,
+      orderBy: {
+        searchedAt: "desc",
+      },
+    });
+    return { success: true, data: recentSearches };
+  } catch (error) {
+    console.error("Error fetching recent searches:", error);
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle("search:save", async (event, searchData) => {
+  try {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return { success: false, error: "Database not initialized" };
+    }
+    const { name, address, lat, lng, type } = searchData;
+    await prisma.searchHistory.create({
+      data: {
+        name,
+        address,
+        lat,
+        lng,
+        type,
+      },
+    });
+    return { success: true };
+  } catch (error) {
+    console.error("Error saving search:", error);
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle("search:deleteAllRecentSearches", async () => {
+  try {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return { success: false, error: "Database not initialized" };
+    }
+    await prisma.searchHistory.deleteMany();
+    return { success: true };
+  } catch (error) {
+    console.error("Error deleting recent searches:", error);
+    return { success: false, error: error.message };
+  }
+});
+
+// All IPC handlers are now registered via registerAllHandlers() in app.whenReady()
+// (See: src/main/handlers/dbHandlers.js, syncHandlers.js, poiHandlers.js, equipmentHandlers.js)
+
+// IPC Handler for saving PDF files
+ipcMain.handle("export:savePDF", async (event, pdfBase64, fileName) => {
+  try {
+    /*const exportsDir = app.isPackaged
+      ? path.join(app.getPath("userData"), "exports")
+      : path.join(__dirname, "exports");
+
+    if (!fs.existsSync(exportsDir)) {
+      fs.mkdirSync(exportsDir, { recursive: true });
+    }
+
+    const filePath = path.join(exportsDir, fileName);:-*/
+
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: "Save PDF",
+      defaultPath: fileName,
+      filters: [{ name: "PDF Files", extensions: ["pdf"] }],
+    });
+
+    if (canceled || !filePath) {
+      return { success: false, error: "Save canceled by user." };
+    }
+
+    const buffer = Buffer.from(pdfBase64, "base64");
+    fs.writeFileSync(filePath, buffer);
+
+    console.log("PDF saved:", filePath);
+    return { success: true, path: filePath };
+  } catch (e) {
+    console.error("PDF save error:", e);
+    return { success: false, error: e.message };
+  }
+});
+
+// IPC Handler for saving Excel files
+// IPC Handler pour l'export Excel
+ipcMain.handle("export:saveExcel", async () => {
+  try {
+    // 1) Demander où enregistrer le fichier
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: "Exporter les points et équipements",
+      defaultPath: `Plan_Equipements_${
+        new Date().toISOString().split("T")[0]
+      }.xlsx`,
+      filters: [{ name: "Fichier Excel", extensions: ["xlsx"] }],
+    });
+
+    if (canceled || !filePath) {
+      return { success: false, error: "Export annulé par l'utilisateur." };
+    }
+
+    // 2) Récupérer les données dans la base via Prisma
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return { success: false, error: "Database not initialized" };
+    }
+    const points = await prisma.mapPoint.findMany({
+      include: {
+        equipments: {
+          include: {
+            equipment: true,
+            lengthOption: true,
+          },
+        },
+      },
+    });
+
+    // 3) Créer le classeur Excel
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Points & Équipements");
+
+    // 4) Définir les colonnes
+    sheet.columns = [
+      { header: "Point ID", key: "pointId", width: 10 },
+      { header: "Description point", key: "description", width: 30 },
+      { header: "Latitude", key: "lat", width: 12 },
+      { header: "Longitude", key: "lng", width: 12 },
+
+      { header: "Équipement ID", key: "equipId", width: 12 },
+      { header: "Slug équipement", key: "slug", width: 20 },
+      { header: "Nom équipement", key: "equipName", width: 25 },
+      { header: "Catégorie", key: "category", width: 18 },
+
+      { header: "Largeur (m)", key: "width", width: 12 },
+      { header: "Hauteur (m)", key: "height", width: 12 },
+      { header: "Profondeur (m)", key: "depth", width: 12 },
+      { header: "Occultation ?", key: "occultation", width: 15 },
+
+      { header: "Longueur (m)", key: "length", width: 12 },
+      { header: "Label longueur", key: "lengthLabel", width: 20 },
+
+      { header: "Quantité", key: "quantity", width: 10 },
+      { header: "Date export", key: "timestamp", width: 20 },
+    ];
+
+    // Ligne d'en-tête en gras
+    sheet.getRow(1).font = { bold: true };
+
+    // 5) Remplir les lignes : une ligne = 1 équipement posé sur 1 point
+    const nowString = new Date().toLocaleString("fr-FR");
+
+    for (const point of points) {
+      if (!point.equipments || point.equipments.length === 0) {
+        // Optionnel : si tu veux quand même une ligne pour les points sans équipement, décommente :
+        /*
+        sheet.addRow({
+          pointId: point.id,
+          description: point.description || "",
+          lat: point.lat,
+          lng: point.lng,
+          timestamp: nowString,
+        });
+        */
+        continue;
+      }
+
+      for (const usage of point.equipments) {
+        const eq = usage.equipment;
+        const len = usage.lengthOption;
+
+        sheet.addRow({
+          pointId: point.id,
+          description: point.description || "",
+          lat: point.lat,
+          lng: point.lng,
+
+          equipId: eq.id,
+          slug: eq.slug,
+          equipName: eq.name,
+          category: eq.category,
+
+          width: eq.width ?? "",
+          height: eq.height ?? "",
+          depth: eq.depth ?? "",
+          occultation: eq.hasOccultation ? "Oui" : "Non",
+
+          length: len?.lengthMeters ?? "",
+          lengthLabel: len?.label ?? "",
+
+          quantity: usage.quantity,
+          timestamp: nowString,
+        });
+      }
+    }
+
+    // 6) Sauvegarder le fichier sur le disque
+    await workbook.xlsx.writeFile(filePath);
+
+    console.log("Excel exporté avec succès:", filePath);
+    return { success: true, path: filePath };
+  } catch (error) {
+    console.error("Erreur export Excel:", error);
+    return { success: false, error: error.message };
+  }
+});
+
+function createWindow() {
+  // Créer la fenêtre du navigateur.
+  let win = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, "preload.js"),
+      webSecurity: false,
+    },
+  });
+
+  // Remove the menu bar
+  win.removeMenu();
+  win.setMenu(null);
+  win.setMenuBarVisibility(false);
+  // Set window reference for socket server notifications
+  setMainWindow(win);
+
+  // et chargez l'index.html de l'application.
+  if (process.env.NODE_ENV === "development") {
+    win.loadURL("http://localhost:3000");
+    win.webContents.openDevTools();
+  } else {
+    // In packaged app, load from file using custom protocol
+    win.loadURL("app://./index.html");
+  }
+
+  // Log for debugging
+  win.webContents.on("did-fail-load", (event, errorCode, errorDescription) => {
+    console.error("Failed to load:", errorDescription);
+  });
+}
+
+app.whenReady().then(async () => {
+  console.log("========================================");
+  console.log("ELECTRON APP READY - INITIALIZING...");
+  console.log("========================================");
+
+  await ensureDatabase();
+
+  // Register all IPC handlers (db, sync, equipment, etc.)
+  registerAllHandlers();
+
+  console.log('========================================');
+  console.log('STARTING WEBSOCKET SERVER...');
+  console.log('========================================');
+  
+  // Start WebSocket server for mobile sync
+  const prisma = getPrismaClient();
+  if (prisma) {
+    console.log(
+      "[Main] Prisma initialized, starting socket server on port 5555..."
+    );
+    startSocketServer(5555, prisma);
+    console.log("[Main] Socket server start command sent");
+  } else {
+    console.error('[Main] Cannot start socket server: Database not initialized');
+  }
+
+  console.log('========================================');
+  console.log('STARTING TILE SERVER...');
+  console.log('========================================');
+  
+  // Start tile server for map tiles
+  try {
+    tileServer = new TileServer();
+    const tilesDataPath = path.join(__dirname, 'tiles-data');
+    const port = await tileServer.start(tilesDataPath);
+    console.log(`[Main] Tile server started on port ${port}`);
+    
+    // Send tile server port to renderer
+    ipcMain.handle('tiles:getPort', () => {
+      return port;
+    });
+  } catch (error) {
+    console.error('[Main] Failed to start tile server:', error);
+  }
+
+  // Register sync handlers
+  ipcMain.handle("sync:requestFromMobile", () => {
+    console.log("[IPC] Requesting POIs from connected mobile devices");
+    requestPOIsFromClients();
+    return { success: true };
+  });
+
+  ipcMain.handle("sync:getConnectedCount", () => {
+    const count = getConnectedClientsCount();
+    return count;
+  });
+
+  ipcMain.handle("sync:hasConnectedClients", () => {
+    return hasConnectedClients();
+  });
+
+  // Register custom protocol for serving files
+  protocol.handle("app", (request) => {
+    const filePath = request.url.slice("app://".length);
+    const buildPath = path.join(__dirname, "build");
+
+    console.log("Requested URL:", request.url);
+    console.log("File path:", filePath);
+    console.log("Build path:", buildPath);
+
+    // Normalize the path
+    let targetPath = path.normalize(path.join(buildPath, filePath));
+
+    console.log("Target path:", targetPath);
+
+    // If it's a directory or doesn't exist, serve index.html
+    if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
+      targetPath = path.join(buildPath, "index.html");
+    }
+
+    console.log("Final path:", targetPath);
+    console.log("File exists:", fs.existsSync(targetPath));
+
+    return net.fetch(url.pathToFileURL(targetPath).toString());
+  });
+
+  createWindow();
+}).catch(error => {
+  console.error('FATAL ERROR during app initialization:', error);
+  process.exit(1);
+});
+
+app.on("window-all-closed", () => {
+  stopSocketServer();
+  if (tileServer) {
+    tileServer.stop();
+  }
+  const prismaClient = getPrismaClient();
+  if (prismaClient) {
+    prismaClient.$disconnect(); // Clean up Prisma connection
+  }
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
+});
+
+app.on("activate", () => {
+  if (BrowserWindow.getAllWindows().length === 0) {
+    createWindow();
+  }
+});
