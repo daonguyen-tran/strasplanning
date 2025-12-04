@@ -14,12 +14,16 @@ export function useAuth(showNotification) {
   useEffect(() => {
     const checkAuth = async () => {
       try {
+        console.log('[useAuth] Checking if admin exists...');
         const result = await api.auth.checkAdminExists();
+        console.log('[useAuth] Result:', result);
         if (result.success) {
+          console.log('[useAuth] Admin exists:', result.exists);
+          console.log('[useAuth] Setup mode:', !result.exists);
           setIsSetupMode(!result.exists);
         }
       } catch (error) {
-        console.error("Error checking auth:", error);
+        console.error("[useAuth] Error checking auth:", error);
       } finally {
         setAuthLoading(false);
       }

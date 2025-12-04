@@ -220,6 +220,46 @@ const api = {
             if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
             return window.electronAPI.invoke('auth:logout');
         }
+    },
+
+    // Employee operations
+    employee: {
+        list: () => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('employee:list');
+        },
+        create: (data) => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('employee:create', data);
+        },
+        update: (employeeId, data) => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('employee:update', employeeId, data);
+        },
+        delete: (employeeId) => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('employee:delete', employeeId);
+        }
+    },
+
+    // Team operations
+    team: {
+        list: () => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('team:list');
+        },
+        create: (data) => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('team:create', data);
+        },
+        update: (teamId, data) => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('team:update', teamId, data);
+        },
+        delete: (teamId) => {
+            if (!isElectronAvailable()) return Promise.reject(new Error('electronAPI not available'));
+            return window.electronAPI.invoke('team:delete', teamId);
+        }
     }
 };
 

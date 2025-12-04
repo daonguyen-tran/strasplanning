@@ -2,6 +2,7 @@ import "leaflet/dist/leaflet.css";
 import { useState } from "react";
 import { JsonPreviewModal } from "./components/JsonPreviewModal";
 import { TransferModal } from "./components/TransferModal";
+import { TeamManagementModal } from "./components/TeamManagementModal";
 import StaticOfflineMap from "./components/StaticOfflineMap";
 import Search from "./components/Search";
 import ExportPDFExcelButton from "./components/ExportPDFExcelButton";
@@ -19,6 +20,7 @@ import api from "./services/api";
 function App() {
   const [showModal, setShowModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
+  const [showTeamModal, setShowTeamModal] = useState(false);
 
   // Notification system
   const { notification, showNotification } = useNotification();
@@ -285,6 +287,27 @@ function App() {
         >
           QR
         </button>
+        <button
+          onClick={() => setShowTeamModal(true)}
+          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-md"
+          title="Gestion des équipes et employés"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="w-5 h-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M17 20h5v-2a3 3 0 00-5.856-1.487M15 10a3 3 0 11-6 0 3 3 0 016 0zM12 14a4 4 0 00-8 0v2h8v-2z"
+            />
+          </svg>
+          <span className="hidden sm:inline">Équipes</span>
+        </button>
         <ImportButton />
         <ExportPDFExcelButton
           onExportPDF={triggerExportPDF}
@@ -314,6 +337,12 @@ function App() {
           onSave={handleMarkerSave}
         />
       )}
+
+      {/* Team Management Modal */}
+      <TeamManagementModal
+        isOpen={showTeamModal}
+        onClose={() => setShowTeamModal(false)}
+      />
 
       <div className="z-[1002] hidden">
         {/* Database management panel */}
