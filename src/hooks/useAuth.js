@@ -49,10 +49,11 @@ export function useAuth(showNotification) {
         setIsAuthenticated(true);
         showNotification(`Bienvenue ${result.user.username}`, "success");
       } else {
-        throw new Error(result.error || "Identifiants invalides");
+        showNotification(result.error || "Identifiants invalides", "error");
       }
     } catch (error) {
-      throw error;
+      console.error("Login error:", error);
+      showNotification("Erreur de connexion: " + error.message, "error");
     }
   };
 

@@ -47,6 +47,11 @@ const AuthModal = ({ isSetup, onLogin, onCreateAdmin }) => {
       <div className="w-full max-w-md px-5 animate-[slideUp_0.4s_cubic-bezier(0.16,1,0.3,1)]">
         <div className="bg-white border border-gray-300 rounded-3xl shadow-2xl p-12 relative">
           <div className="text-center mb-8">
+            {!window.electronAPI && (
+              <div className="mb-4 p-2 bg-yellow-100 text-yellow-800 rounded text-xs">
+                Mode navigateur détecté (Electron API indisponible)
+              </div>
+            )}
             {process.env.NODE_ENV === 'development' && ( 
                 <div className="mb-4 px-4 py-3 bg-yellow-50 border border-yellow-200 rounded-3xl text-yellow-800 text-sm font-medium">
                   Mode developpement actif - Si SKIP_AUTH est activé, vous pouvez <button className="underline font-bold" onClick={() => {onLogin('skip', 'skip')}}>vous connecter</button>.

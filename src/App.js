@@ -277,6 +277,14 @@ function App() {
           transition: "right 0.3s ease",
         }}
       >
+        <button
+          onClick={() => setShowTransferModal(true)}
+          className="bg-white p-2 rounded-md shadow-md hover:bg-gray-50 text-gray-700 flex items-center justify-center font-bold text-xs"
+          title="Connect Mobile"
+          style={{ width: '40px', height: '40px' }}
+        >
+          QR
+        </button>
         <ImportButton />
         <ExportPDFExcelButton
           onExportPDF={triggerExportPDF}
@@ -375,29 +383,29 @@ function App() {
           </div>
         </div>
 
-        {/* JSON Preview Modal */}
-        {readSampleApi.data && showModal && (
-          <JsonPreviewModal
-            data={readSampleApi.data}
-            onClose={() => setShowModal(false)}
-            onImport={handleImportSampleClick}
-            isLoading={readSampleApi.loading}
-          />
-        )}
-
-        {/* Transfer Modal */}
-        <TransferModal
-          isOpen={showTransferModal}
-          onClose={() => setShowTransferModal(false)}
-          onImportSuccess={handleTransferSuccess}
-        />
-
         {/* Import Notification */}
         <Notification
           notification={notification}
           onClose={() => showNotification(null)}
         />
       </div>
+
+      {/* JSON Preview Modal */}
+      {readSampleApi.data && showModal && (
+        <JsonPreviewModal
+          data={readSampleApi.data}
+          onClose={() => setShowModal(false)}
+          onImport={handleImportSampleClick}
+          isLoading={readSampleApi.loading}
+        />
+      )}
+
+      {/* Transfer Modal */}
+      <TransferModal
+        isOpen={showTransferModal}
+        onClose={() => setShowTransferModal(false)}
+        onImportSuccess={handleTransferSuccess}
+      />
     </div>
   );
 }

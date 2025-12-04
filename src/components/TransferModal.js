@@ -2,29 +2,73 @@ import React, { useState, useEffect } from 'react';
 import './TransferModal.css';
 import { useElectronApi } from '../hooks/useElectronApi';
 import api from '../services/api';
+import QRCode from 'qrcode'; 
 
 export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
   const importPoiApi = useElectronApi(api.poi.importMultiple);
   const [pendingPOIs, setPendingPOIs] = useState([]);
   const [isImporting, setIsImporting] = useState(false);
+  const [qrCodeUrl, setQrCodeUrl] = useState('');
+  const [connectionInfo, setConnectionInfo] = useState(null);
 
   // Listen for incoming POIs from socket server
   useEffect(() => {
     if (!window.electronAPI) return;
 
-    // This would be called by the socket server when POIs are received
-    // We'll need to set up IPC listeners for this
-    const handleIncomingPOIs = (event, pois) => {
-      console.log('Incoming POIs:', pois);
-      setPendingPOIs(pois);
+    // Listen for successful import from socket server
+    const handleImportResult = (result) => {
+      if (result.success) {
+        if (onImportSuccess) {
+          onImportSuccess(result.data || []);
+        }
+        onClose();
+      }
     };
 
-    // Note: This requires setting up an IPC listener in the main process
-    // For now, we'll use a polling mechanism or event emitter approach
+    if (window.electronAPI.onImportResult) {
+      window.electronAPI.onImportResult(handleImportResult);
+    }
+
     return () => {
-      // Cleanup
+      // Cleanup if needed
     };
-  }, []);
+  }, [onClose, onImportSuccess]);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadConnectionInfo();
+    }
+  }, [isOpen]);
+
+  const loadConnectionInfo = async () => {
+    console.log('Loading connection info...');
+    try {
+      const result = await api.sync.getConnectionInfo();
+      console.log('Connection info result:', result);
+      if (result.success) {
+        const info = result.data;
+        setConnectionInfo(info);
+        const connectionString = JSON.stringify({
+          ip: info.ip,
+          port: info.port,
+          projectName: info.projectName,
+          projectId: info.projectId
+        });
+        console.log('Connection string:', connectionString);
+        
+        try {
+          const url = await QRCode.toDataURL(connectionString);
+          setQrCodeUrl(url);
+        } catch (e) {
+          console.error('QR Generation failed:', e);
+        }
+      } else {
+        console.error('Failed to get connection info:', result.error);
+      }
+    } catch (error) {
+      console.error('Failed to load connection info:', error);
+    }
+  };
 
   const handleImport = async () => {
     if (pendingPOIs.length === 0) return;
@@ -73,6 +117,20 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
             <div className="empty-state">
               <p>No POIs to import</p>
               <p className="subtitle">Waiting for POIs from mobile device...</p>
+              
+              {connectionInfo && (
+                <div className="connection-info" style={{ marginTop: '20px', textAlign: 'center', padding: '10px', background: '#f5f5f5', borderRadius: '4px' }}>
+                  <p><strong>IP:</strong> {connectionInfo.ip}</p>
+                  <p><strong>Port:</strong> {connectionInfo.port}</p>
+                </div>
+              )}
+
+              {qrCodeUrl && (
+                <div className="qr-code-container" style={{ marginTop: '20px', textAlign: 'center' }}>
+                  <p style={{ marginBottom: '10px' }}>Scan to connect:</p>
+                  <img src={qrCodeUrl} alt="Connection QR Code" style={{ width: '200px', height: '200px' }} />
+                </div>
+              )}
             </div>
           ) : (
             <>
