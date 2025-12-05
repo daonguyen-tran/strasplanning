@@ -339,7 +339,7 @@ export default function EventPanel({
         setTeamForm({
             number: team.number,
             name: team.name,
-            memberIds: team.members.map(m => m.personId),
+            memberIds: team.members.map(m => m.id),
         });
         setShowTeamForm(true);
     };
@@ -674,7 +674,7 @@ export default function EventPanel({
                                                             <ul className="mt-1 ml-4 space-y-0.5">
                                                                 {team.members.slice(0, 3).map((member) => (
                                                                     <li key={member.id} className="text-gray-400">
-                                                                        • {member.person.firstName} {member.person.lastName}
+                                                                        • {member.firstName} {member.lastName}
                                                                     </li>
                                                                 ))}
                                                                 {team.members.length > 3 && (

@@ -11,8 +11,8 @@ import EventPanel from "./components/EventPanel";
 import ChronologicalListModal from "./components/ChronologicalListModal";
 import ZoneDrawingModal from "./components/ZoneDrawingModal";
 import ZoneEditModal from "./components/ZoneEditModal";
-import TransferModal from "./components/TransferModal";
-import TeamManagementModal from "./components/TeamManagementModal";
+import { TransferModal } from "./components/TransferModal";
+import { TeamManagementModal } from "./components/TeamManagementModal";
 import JsonPreviewModal from "./components/JsonPreviewModal";
 import { EventProvider, useEventContext } from "./contexts/EventContext";
 import { useAuth } from "./hooks/useAuth";
@@ -69,11 +69,28 @@ function AppContent() {
     handleSelectLocation,
     handlePreviewLocation,
     handleCancelPreview,
+    triggerMapRefresh,
   } = useMapState();
 
   // Panel state for point details
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
+
+  // Handle successful transfer from mobile
+  const handleTransferSuccess = useCallback(async (importedPoints) => {
+    showNotification(`${importedPoints?.length || 0} points importés avec succès`, "success");
+    
+    // Refresh data
+    if (selectedEvent) {
+      await refreshEventEquipments();
+    }
+    
+    triggerMapRefresh();
+    
+    if (window.refreshEventPoints) {
+      window.refreshEventPoints();
+    }
+  }, [selectedEvent, refreshEventEquipments, showNotification, triggerMapRefresh]);
 
   // Export handlers
   const triggerExportPDF = () => {
@@ -431,20 +448,20 @@ function AppContent() {
           onRestoreView={restoreViewRef}
           onExportRef={exportPDFRef}
           refreshTrigger={mapRefreshTrigger}
-          onMarkerSelect={isEditMode ? setSelectedMarker : null}
+          onMarkerSelect={setSelectedMarker}
           onEquipmentUpdate={setEquipmentOptions}
           onMarkerDelete={handleMarkerDelete}
           selectedMarkerId={selectedMarker?.customData?.markerId}
           isDrawingMode={zoneManagement.isDrawingMode}
           drawingPoints={zoneManagement.drawingPoints}
-          onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : (isEditMode ? undefined : null)}
+          onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : undefined}
           eventZones={eventZones}
           eventEquipments={eventEquipments}
           selectedEvent={selectedEvent}
           selectedZone={zoneManagement.selectedZone}
           onZoneClick={handleZoneClick}
           isEditingZone={zoneManagement.isEditingZone}
-          canPlaceMarkers={isEditMode && selectedEvent}
+          canPlaceMarkers={!!selectedEvent}
           // Zone geometry editing props
           editingPoints={zoneManagement.editingPoints}
           selectedVertexIndex={zoneManagement.selectedVertexIndex}
@@ -500,6 +517,7 @@ function AppContent() {
       <TransferModal
         isOpen={showTransferModal}
         onClose={() => setShowTransferModal(false)}
+        onImportSuccess={handleTransferSuccess}
       />
 
       {/* Team Management Modal */}
