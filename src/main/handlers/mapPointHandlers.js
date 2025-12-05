@@ -26,8 +26,7 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    },
-                    photos: true
+                    }
                 }
             });
             
@@ -55,7 +54,7 @@ function registerMapPointHandlers() {
                     description: pointData.description || null,
                     group: pointData.group || null,
                     order: pointData.order || 0,
-                    completed: pointData.completed || false,
+                    mobileId: pointData.mobileId || null,
                     timestamp: pointData.timestamp ? new Date(pointData.timestamp) : new Date()
                 },
                 include: {
@@ -68,8 +67,7 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    },
-                    photos: true
+                    }
                 }
             });
 
@@ -106,8 +104,7 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    },
-                    photos: true
+                    }
                 }
             });
 

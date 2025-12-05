@@ -24,76 +24,99 @@ model SearchHistory {
 }
 
 enum EquipmentCategory {
-  GBA            // Glissières béton armé
-  BLOC_BETON     // Blocs de béton
+  GBA // Glissières béton armé
+  BLOC_BETON // Blocs de béton
   BARRIERE_VAUBAN
   BARRIERE_HERAS
   OBSTACLE
   ENGINS_BLOCAGE
+  TRIBUNE // Tribunes
+  POINT_EAU // Points d'eau
+  PRISE_ELECTRIQUE // Prises électriques
+  SANITAIRE // Sanitaires
+  TENTE // Tentes / barnums
+  SIGNALISATION // Signalisation
+  ECLAIRAGE // Éclairage
+  SONO // Sonorisation
 }
 
 model Equipment {
-  id          Int                   @id @default(autoincrement())
-  slug        String                @unique
+  id   Int    @id @default(autoincrement())
+  slug String @unique
 
-  name        String
-  category    EquipmentCategory
+  name     String
+  category EquipmentCategory
 
-  width       Float?                // largeur (m)
-  height      Float?                // hauteur (m)
-  depth       Float?                // profondeur / épaisseur (m)
+  width  Float? // largeur (m)
+  height Float? // hauteur (m)
+  depth  Float? // profondeur / épaisseur (m)
 
   // occultation pour Heras
-  hasOccultation Boolean?           @default(false)
+  hasOccultation Boolean? @default(false)
 
   // allowed length variants
-  lengths     EquipmentLength[]
+  lengths EquipmentLength[]
   // reverse relation for usages on points
-  usages      PointEquipment[]
+  usages  PointEquipment[]
 }
 
 model EquipmentLength {
-  id          Int      @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   equipmentId Int
   equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
 
   // longueur de l'equipment
   lengthMeters Float
 
-  label        String?  // longueur/largeur/hauteur/épaisseur
+  label String? // longueur/largeur/hauteur/épaisseur
 
-  pointUsages  PointEquipment[]
+  pointUsages PointEquipment[]
 
   @@index([equipmentId])
 }
 
 model MapPoint {
-  id          Int               @id @default(autoincrement())
-  description String?   // instructions supplémentaires?
+  id          Int       @id @default(autoincrement())
+  description String? // instructions supplémentaires?
   lat         Float
   lng         Float
+  group       String? // grouping identifier
+  order       Int       @default(0)
+  mobileId    String? // ID from mobile device
+  timestamp   DateTime? // timestamp from mobile device
 
   // equipments placed on this point
-  equipments  PointEquipment[]
+  equipments PointEquipment[]
+  // events this point belongs to
+  events     EventMapPoint[]
 }
 
 model PointEquipment {
-  id               Int            @id @default(autoincrement())
-  pointId          Int
-  point            MapPoint       @relation(fields: [pointId], references: [id], onDelete: Cascade)
+  id      Int      @id @default(autoincrement())
+  pointId Int
+  point   MapPoint @relation(fields: [pointId], references: [id], onDelete: Cascade)
 
-  equipmentId      Int
-  equipment        Equipment      @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  equipmentId Int
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
 
   // chosen length (can reference EquipmentLength or be stored directly)
-  lengthOption     EquipmentLength? @relation(fields: [lengthOptionId], references: [id], onDelete: SetNull)
-  lengthOptionId   Int?
+  lengthOption   EquipmentLength? @relation(fields: [lengthOptionId], references: [id], onDelete: SetNull)
+  lengthOptionId Int?
 
   // quantity to place at this point
-  quantity         Int            @default(1)
+  quantity Int @default(1)
+
+  // Temporal fields for installation/removal
+  installationDateTime DateTime?
+  removalDateTime      DateTime?
+
+  // Link to event
+  eventId Int?
+  event   Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
 
   @@index([pointId])
   @@index([equipmentId])
+  @@index([eventId])
 }
 
 model Object {
@@ -105,33 +128,39 @@ model Object {
 }
 
 model Test {
-  id        Int     @id @default(autoincrement())
-  name      String  @unique
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+enum UserRole {
+  ADMIN
+  USER
 }
 
 model User {
   id        Int      @id @default(autoincrement())
   username  String   @unique
   password  String
+  role      UserRole @default(USER)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model PointOfInterest {
-  id                String    @id
-  latitude          Float
-  longitude         Float
-  comment           String    @default("")
-  equipmentType     String
-  equipmentDetails  String?   // JSON string
-  photos            String?   // JSON string
-  order             Int       @default(0)
-  sourceDevice      String    @default("desktop") // 'mobile' or 'desktop'
-  timestamp         DateTime  @default(now())
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id               String   @id
+  latitude         Float
+  longitude        Float
+  comment          String   @default("")
+  equipmentType    String
+  equipmentDetails String? // JSON string
+  photos           String? // JSON string
+  order            Int      @default(0)
+  sourceDevice     String   @default("desktop") // 'mobile' or 'desktop'
+  timestamp        DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }
 
 enum MapTileType {
@@ -147,3 +176,85 @@ model UserPreferences {
   updatedAt   DateTime    @updatedAt
 }
 
+// === EVENT MANAGEMENT MODELS ===
+
+model Person {
+  id        Int          @id @default(autoincrement())
+  firstName String
+  lastName  String
+  email     String?      @unique
+  phone     String?
+  teams     TeamMember[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([lastName, firstName])
+}
+
+model Team {
+  id        Int          @id @default(autoincrement())
+  number    String       @unique
+  name      String
+  members   TeamMember[]
+  events    Event[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([number])
+}
+
+model TeamMember {
+  id       Int    @id @default(autoincrement())
+  teamId   Int
+  team     Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  personId Int
+  person   Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, personId])
+  @@index([teamId])
+  @@index([personId])
+}
+
+model Event {
+  id          Int              @id @default(autoincrement())
+  name        String
+  startDate   DateTime
+  endDate     DateTime
+  description String?
+  geometries  EventGeometry[]
+  points      EventMapPoint[]
+  teams       Team[]
+  equipments  PointEquipment[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([startDate])
+  @@index([name])
+}
+
+model EventGeometry {
+  id          Int      @id @default(autoincrement())
+  eventId     Int
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  type        String // 'zone', 'route', etc.
+  name        String?
+  color       String   @default("#3B82F6")
+  geoJsonData String // Store GeoJSON as string
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([eventId])
+}
+
+model EventMapPoint {
+  id          Int      @id @default(autoincrement())
+  eventId     Int
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  mapPointId  Int
+  mapPoint    MapPoint @relation(fields: [mapPointId], references: [id], onDelete: Cascade)
+  description String?
+  createdAt   DateTime @default(now())
+
+  @@index([eventId])
+  @@index([mapPointId])
+}

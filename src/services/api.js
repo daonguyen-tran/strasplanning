@@ -211,6 +211,11 @@ const api = {
         return Promise.reject(new Error("electronAPI not available"));
       return window.electronAPI.importSample();
     },
+    getConnectionInfo: () => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.invoke("sync:getConnectionInfo");
+    },
   },
 
   // POI operations

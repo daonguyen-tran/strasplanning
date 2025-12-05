@@ -23,7 +23,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Export operations
   savePDF: (pdfData, fileName) =>
     ipcRenderer.invoke("export:savePDF", pdfData, fileName),
-  saveExcel: () => ipcRenderer.invoke("export:saveExcel"),
+  saveExcel: (eventId) => ipcRenderer.invoke("export:saveExcel", eventId),
 
   // Equipment operations
   getEquipments: () => ipcRenderer.invoke("equipment:getAll"),
@@ -38,6 +38,40 @@ contextBridge.exposeInMainWorld("electronAPI", {
   addEquipmentToPoint: (data) => ipcRenderer.invoke("mapPoint:addEquipment", data),
   updatePointEquipment: (data) => ipcRenderer.invoke("mapPoint:updateEquipment", data),
   removeEquipmentFromPoint: (pointEquipmentId) => ipcRenderer.invoke("mapPoint:removeEquipment", pointEquipmentId),
+
+  // Person operations
+  person: {
+    getAll: () => ipcRenderer.invoke("person:getAll"),
+    create: (data) => ipcRenderer.invoke("person:create", data),
+    update: (id, data) => ipcRenderer.invoke("person:update", id, data),
+    delete: (id) => ipcRenderer.invoke("person:delete", id),
+  },
+
+  // Team operations
+  team: {
+    getAll: () => ipcRenderer.invoke("team:getAll"),
+    create: (data) => ipcRenderer.invoke("team:create", data),
+    update: (id, data) => ipcRenderer.invoke("team:update", id, data),
+    delete: (id) => ipcRenderer.invoke("team:delete", id),
+  },
+
+  // Event operations
+  event: {
+    getAll: () => ipcRenderer.invoke("event:getAll"),
+    getById: (id) => ipcRenderer.invoke("event:getById", id),
+    create: (data) => ipcRenderer.invoke("event:create", data),
+    update: (id, data) => ipcRenderer.invoke("event:update", id, data),
+    delete: (id) => ipcRenderer.invoke("event:delete", id),
+    getPoints: (eventId) => ipcRenderer.invoke("event:getPoints", eventId),
+    getTeams: (eventId) => ipcRenderer.invoke("event:getTeams", eventId),
+    setTeams: (eventId, teamIds) => ipcRenderer.invoke("event:setTeams", eventId, teamIds),
+    getEquipments: (eventId) => ipcRenderer.invoke("event:getEquipments", eventId),
+    // Zone operations
+    createZone: (eventId, data) => ipcRenderer.invoke("event:createZone", eventId, data),
+    updateZone: (zoneId, data) => ipcRenderer.invoke("event:updateZone", zoneId, data),
+    deleteZone: (zoneId) => ipcRenderer.invoke("event:deleteZone", zoneId),
+    getZones: (eventId) => ipcRenderer.invoke("event:getZones", eventId),
+  },
 
   // Listen for import results
   onImportResult: (callback) => {
