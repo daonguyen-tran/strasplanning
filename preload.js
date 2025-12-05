@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   addEquipmentToPoint: (data) => ipcRenderer.invoke("mapPoint:addEquipment", data),
   updatePointEquipment: (data) => ipcRenderer.invoke("mapPoint:updateEquipment", data),
   removeEquipmentFromPoint: (pointEquipmentId) => ipcRenderer.invoke("mapPoint:removeEquipment", pointEquipmentId),
+  getChronologicalLists: () => ipcRenderer.invoke("mapPoint:getChronologicalLists"),
 
   // Person operations
   person: {
@@ -66,6 +67,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
     getTeams: (eventId) => ipcRenderer.invoke("event:getTeams", eventId),
     setTeams: (eventId, teamIds) => ipcRenderer.invoke("event:setTeams", eventId, teamIds),
     getEquipments: (eventId) => ipcRenderer.invoke("event:getEquipments", eventId),
+    getInstallationList: (eventId) => ipcRenderer.invoke("event:getInstallationList", eventId),
+    getRemovalList: (eventId) => ipcRenderer.invoke("event:getRemovalList", eventId),
     // Zone operations
     createZone: (eventId, data) => ipcRenderer.invoke("event:createZone", eventId, data),
     updateZone: (zoneId, data) => ipcRenderer.invoke("event:updateZone", zoneId, data),

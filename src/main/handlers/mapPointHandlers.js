@@ -270,6 +270,117 @@ function registerMapPointHandlers() {
             return { success: false, error: error.message };
         }
     });
+
+    /**
+     * Get chronological lists of installations and removals
+     */
+    ipcMain.handle('mapPoint:getChronologicalLists', async () => {
+        try {
+            const prisma = getPrismaClient();
+            if (!prisma) {
+                return { success: false, error: "Database not initialized" };
+            }
+
+            // Get all point equipments with installation dates
+            const installations = await prisma.pointEquipment.findMany({
+                where: {
+                    installationDateTime: { not: null }
+                },
+                include: {
+                    point: true,
+                    equipment: {
+                        include: {
+                            lengths: true
+                        }
+                    },
+                    lengthOption: true
+                },
+                orderBy: {
+                    installationDateTime: 'asc'
+                }
+            });
+
+            // Get all point equipments with removal dates
+            const removals = await prisma.pointEquipment.findMany({
+                where: {
+                    removalDateTime: { not: null }
+                },
+                include: {
+                    point: true,
+                    equipment: {
+                        include: {
+                            lengths: true
+                        }
+                    },
+                    lengthOption: true
+                },
+                orderBy: {
+                    removalDateTime: 'asc'
+                }
+            });
+
+            // Get all point equipments without dates (unscheduled)
+            const unscheduled = await prisma.pointEquipment.findMany({
+                where: {
+                    AND: [
+                        { installationDateTime: null },
+                        { removalDateTime: null }
+                    ]
+                },
+                include: {
+                    point: true,
+                    equipment: {
+                        include: {
+                            lengths: true
+                        }
+                    },
+                    lengthOption: true
+                },
+                orderBy: {
+                    id: 'desc'
+                }
+            });
+
+            // Transform data for frontend
+            const transformedInstallations = installations.map(item => ({
+                id: item.id,
+                installationDate: item.installationDateTime,
+                equipment: item.equipment,
+                lengthOption: item.lengthOption,
+                quantity: item.quantity,
+                point: item.point
+            }));
+
+            const transformedRemovals = removals.map(item => ({
+                id: item.id,
+                removalDate: item.removalDateTime,
+                equipment: item.equipment,
+                lengthOption: item.lengthOption,
+                quantity: item.quantity,
+                point: item.point
+            }));
+
+            const transformedUnscheduled = unscheduled.map(item => ({
+                id: item.id,
+                equipment: item.equipment,
+                lengthOption: item.lengthOption,
+                quantity: item.quantity,
+                point: item.point
+            }));
+
+            return { 
+                success: true, 
+                data: {
+                    installations: transformedInstallations,
+                    removals: transformedRemovals,
+                    unscheduled: transformedUnscheduled
+                }
+            };
+        } catch (error) {
+            console.error('Error getting chronological lists:', error);
+            return { success: false, error: error.message };
+        }
+    });
 }
 
 module.exports = { registerMapPointHandlers };

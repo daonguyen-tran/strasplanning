@@ -188,11 +188,12 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
             <div className="flex items-center gap-0.5" onBlur={handleBlur}>
                 <>
                     <div className="relative w-full z-[1003]">
+                        <SearchIcon size={18} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
                         <input
                             ref={inputRef}
                             type="text"
                             placeholder="Rechercher une adresse"
-                            className="w-full px-4 py-2 pr-10 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
                             onKeyDown={handleKeyDown}
                             onChange={handleSearch}
                             onFocus={handleFocus}
@@ -209,14 +210,6 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
                         )}
                     </div>
                 </>
-
-                <button className="text-gray-500"
-                    onClick={handleSearch}
-                >
-                    <div className="transition-all scale-100 hover:scale-105 px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10">
-                        <SearchIcon size={20} />
-                    </div>
-                </button>
             </div>
 
             {(results.length > 0 || (isFocused && recentSearches.length > 0 && !searchQuery)) && (

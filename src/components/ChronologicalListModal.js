@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { X, Calendar, Clock, MapPin, Package, Filter, ChevronDown } from 'lucide-react';
 import { EmptyState } from './ui';
 
@@ -14,6 +14,22 @@ export default function ChronologicalListModal({ isOpen, onClose, eventId, type 
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterDate, setFilterDate] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
+
+  // Handle Escape key to close modal
+  const handleKeyDown = useCallback((e) => {
+    if (e.key === 'Escape') {
+      onClose();
+    }
+  }, [onClose]);
+
+  useEffect(() => {
+    if (isOpen) {
+      document.addEventListener('keydown', handleKeyDown);
+      return () => {
+        document.removeEventListener('keydown', handleKeyDown);
+      };
+    }
+  }, [isOpen, handleKeyDown]);
 
   useEffect(() => {
     if (isOpen && eventId) {

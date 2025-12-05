@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Calendar, Clock, MapPin, ChevronDown, ChevronUp } from "lucide-react";
+import { Calendar, Clock, MapPin, ChevronDown, ChevronUp, Package } from "lucide-react";
 
 /**
  * Component to display chronological lists of equipment installation and removal
@@ -7,9 +7,10 @@ import { Calendar, Clock, MapPin, ChevronDown, ChevronUp } from "lucide-react";
 export default function ChronologicalPanel({ api, onPointClick }) {
   const [installations, setInstallations] = useState([]);
   const [removals, setRemovals] = useState([]);
+  const [unscheduled, setUnscheduled] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState("installation"); // "installation" or "removal"
+  const [activeTab, setActiveTab] = useState("all"); // "all", "installation" or "removal"
   const [isExpanded, setIsExpanded] = useState(true);
 
   useEffect(() => {
@@ -30,6 +31,7 @@ export default function ChronologicalPanel({ api, onPointClick }) {
       if (result && result.success) {
         setInstallations(result.data.installations || []);
         setRemovals(result.data.removals || []);
+        setUnscheduled(result.data.unscheduled || []);
       } else {
         setError("Erreur lors du chargement des données");
       }
@@ -74,7 +76,8 @@ export default function ChronologicalPanel({ api, onPointClick }) {
 
   const renderEquipmentItem = (item, type) => {
     const dateField =
-      type === "installation" ? item.installationDate : item.removalDate;
+      type === "installation" ? item.installationDate : 
+      type === "removal" ? item.removalDate : null;
     const equipment = item.equipment;
     const lengthLabel = item.lengthOption?.label || "N/A";
 
@@ -84,18 +87,25 @@ export default function ChronologicalPanel({ api, onPointClick }) {
         className="bg-white rounded-xl p-4 border border-gray-200 hover:shadow-md transition-all cursor-pointer"
         onClick={() => onPointClick && onPointClick(item.point)}
       >
-        <div className="flex items-start justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <Calendar className="text-blue-600" size={16} />
-            <span className="text-sm font-semibold text-gray-800">
-              {formatDate(dateField)}
-            </span>
+        {dateField ? (
+          <div className="flex items-start justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <Calendar className="text-blue-600" size={16} />
+              <span className="text-sm font-semibold text-gray-800">
+                {formatDate(dateField)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 text-gray-600">
+              <Clock size={14} />
+              <span className="text-xs font-medium">{formatTime(dateField)}</span>
+            </div>
           </div>
-          <div className="flex items-center gap-1 text-gray-600">
-            <Clock size={14} />
-            <span className="text-xs font-medium">{formatTime(dateField)}</span>
+        ) : (
+          <div className="flex items-center gap-2 mb-2">
+            <Package className="text-gray-400" size={16} />
+            <span className="text-sm font-medium text-gray-500">Non planifié</span>
           </div>
-        </div>
+        )}
 
         <div className="mb-3">
           <h4 className="text-base font-bold text-gray-900 mb-1">
@@ -134,7 +144,7 @@ export default function ChronologicalPanel({ api, onPointClick }) {
               Planning chronologique
             </span>
             <span className="text-xs text-gray-500">
-              ({installations.length} poses, {removals.length} déposes)
+              ({unscheduled.length + installations.length + removals.length} équipements)
             </span>
           </div>
           <ChevronUp className="text-gray-600" size={20} />
@@ -165,8 +175,18 @@ export default function ChronologicalPanel({ api, onPointClick }) {
         {/* Tabs */}
         <div className="flex gap-2 mt-4">
           <button
+            onClick={() => setActiveTab("all")}
+            className={`flex-1 px-3 py-2 rounded-full font-semibold text-sm transition-all ${
+              activeTab === "all"
+                ? "bg-gray-800 text-white"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}
+          >
+            Tous ({unscheduled.length + installations.length})
+          </button>
+          <button
             onClick={() => setActiveTab("installation")}
-            className={`flex-1 px-4 py-2 rounded-full font-semibold transition-all ${
+            className={`flex-1 px-3 py-2 rounded-full font-semibold text-sm transition-all ${
               activeTab === "installation"
                 ? "bg-blue-600 text-white"
                 : "bg-gray-100 text-gray-600 hover:bg-gray-200"
@@ -176,7 +196,7 @@ export default function ChronologicalPanel({ api, onPointClick }) {
           </button>
           <button
             onClick={() => setActiveTab("removal")}
-            className={`flex-1 px-4 py-2 rounded-full font-semibold transition-all ${
+            className={`flex-1 px-3 py-2 rounded-full font-semibold text-sm transition-all ${
               activeTab === "removal"
                 ? "bg-red-600 text-white"
                 : "bg-gray-100 text-gray-600 hover:bg-gray-200"
@@ -205,7 +225,23 @@ export default function ChronologicalPanel({ api, onPointClick }) {
           </div>
         ) : (
           <>
-            {activeTab === "installation" ? (
+            {activeTab === "all" ? (
+              (unscheduled.length > 0 || installations.length > 0) ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {unscheduled.map((item) =>
+                    renderEquipmentItem(item, "unscheduled")
+                  )}
+                  {installations.map((item) =>
+                    renderEquipmentItem(item, "installation")
+                  )}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-gray-500">
+                  <Package className="mx-auto mb-2 text-gray-400" size={48} />
+                  <p>Aucun équipement placé</p>
+                </div>
+              )
+            ) : activeTab === "installation" ? (
               installations.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {installations.map((item) =>

@@ -241,25 +241,24 @@ function registerEventHandlers() {
   // Get chronological installation list
   ipcMain.handle("event:getInstallationList", async (event, eventId) => {
     try {
-      // Get all equipment placements for this event with installation dates
+      // Get all equipment placements for this event
+      // Include those with installation dates AND those without (unscheduled)
       const equipments = await prisma.pointEquipment.findMany({
         where: {
           eventId: eventId,
-          installationDateTime: {
-            not: null,
-          },
         },
         include: {
           equipment: true,
           lengthOption: true,
           point: true,
         },
-        orderBy: {
-          installationDateTime: "asc",
-        },
+        orderBy: [
+          { installationDateTime: 'asc' },
+          { id: 'asc' }
+        ],
       });
 
-      // Format the data
+      // Format the data - mark unscheduled items
       const installations = equipments.map((eq) => ({
         mapPoint: {
           id: eq.point.id,
@@ -267,7 +266,10 @@ function registerEventHandlers() {
           lng: eq.point.lng,
           description: eq.point.description,
         },
-        equipment: eq,
+        equipment: {
+          ...eq,
+          installationDateTime: eq.installationDateTime || 'non-planifié',
+        },
       }));
 
       return { success: true, data: installations };
@@ -280,25 +282,24 @@ function registerEventHandlers() {
   // Get chronological removal list
   ipcMain.handle("event:getRemovalList", async (event, eventId) => {
     try {
-      // Get all equipment placements for this event with removal dates
+      // Get all equipment placements for this event
+      // Include those with removal dates AND those without (unscheduled)
       const equipments = await prisma.pointEquipment.findMany({
         where: {
           eventId: eventId,
-          removalDateTime: {
-            not: null,
-          },
         },
         include: {
           equipment: true,
           lengthOption: true,
           point: true,
         },
-        orderBy: {
-          removalDateTime: "asc",
-        },
+        orderBy: [
+          { removalDateTime: 'asc' },
+          { id: 'asc' }
+        ],
       });
 
-      // Format the data
+      // Format the data - mark unscheduled items
       const removals = equipments.map((eq) => ({
         mapPoint: {
           id: eq.point.id,
@@ -306,7 +307,10 @@ function registerEventHandlers() {
           lng: eq.point.lng,
           description: eq.point.description,
         },
-        equipment: eq,
+        equipment: {
+          ...eq,
+          removalDateTime: eq.removalDateTime || 'non-planifié',
+        },
       }));
 
       return { success: true, data: removals };

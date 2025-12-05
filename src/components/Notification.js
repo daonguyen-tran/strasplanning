@@ -5,6 +5,10 @@ export function useNotification() {
   const [notification, setNotification] = useState(null);
 
   const showNotification = (message, type = 'success') => {
+    // Only show error, warning notifications - skip success toasts
+    if (type === 'success') {
+      return;
+    }
     setNotification({ message, type });
     setTimeout(() => setNotification(null), 4000);
   };
@@ -39,21 +43,21 @@ export function Notification({ notification, onClose }) {
         @keyframes slideIn {
           from {
             opacity: 0;
-            transform: translateY(-20px);
+            transform: translateX(-50%) translateY(20px);
           }
           to {
             opacity: 1;
-            transform: translateY(0);
+            transform: translateX(-50%) translateY(0);
           }
         }
         @keyframes slideOut {
           from {
             opacity: 1;
-            transform: translateY(0);
+            transform: translateX(-50%) translateY(0);
           }
           to {
             opacity: 0;
-            transform: translateY(-20px);
+            transform: translateX(-50%) translateY(20px);
           }
         }
         .notification-enter {
@@ -65,7 +69,7 @@ export function Notification({ notification, onClose }) {
       `}</style>
       
       <div 
-        className={`fixed top-20 right-4 z-[10000] max-w-md ${isExiting ? 'notification-exit' : 'notification-enter'}`}
+        className={`fixed bottom-8 left-1/2 -translate-x-1/2 z-[10000] max-w-md ${isExiting ? 'notification-exit' : 'notification-enter'}`}
       >
         <div className={`${bgColor} border-l-4 ${borderColor} rounded-lg shadow-lg p-4 flex items-start gap-3`}>
           {notification.type === 'success' ? (

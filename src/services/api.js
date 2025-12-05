@@ -399,6 +399,16 @@ const api = {
       }
       return window.electronAPI.removeEquipmentFromPoint(pointEquipmentId);
     },
+    getChronologicalLists: () => {
+      if (!isElectronAvailable()) {
+        // Return empty lists for non-electron environment
+        return Promise.resolve({ 
+          success: true, 
+          data: { installations: [], removals: [] } 
+        });
+      }
+      return window.electronAPI.getChronologicalLists();
+    },
   },
 
   // User Preferences API

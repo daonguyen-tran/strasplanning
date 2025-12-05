@@ -556,14 +556,14 @@ function QrCodeButton({ onClick }) {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className={`transition-all duration-300 ${
-        isHovered ? "w-36" : "w-10"
+        isHovered ? "w-32" : "w-10"
       } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500`}
       title="Connecter mobile"
       style={{ overflow: 'hidden' }}
     >
       <QrCode size={20} className="flex-shrink-0" />
       {isHovered && (
-        <span className="text-sm ml-2 whitespace-nowrap">Connecter mobile</span>
+        <span className="text-sm ml-2 whitespace-nowrap">Connecter</span>
       )}
     </button>
   );

@@ -1192,7 +1192,7 @@ export default function EventPanel({
                                                     <button
                                                         onClick={onToggleEditZoneGeometry}
                                                         className={`flex-1 px-2 py-1.5 text-xs font-medium rounded flex items-center justify-center gap-1 transition-all ${isEditingZoneGeometry
-                                                            ? 'bg-green-600 text-white hover:bg-green-700'
+                                                            ? 'bg-gray-800 text-white hover:bg-gray-900'
                                                             : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                                                             }`}
                                                     >
