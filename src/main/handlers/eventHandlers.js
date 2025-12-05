@@ -27,6 +27,7 @@ function registerEventHandlers() {
                       lengthOption: true,
                     },
                   },
+                  photos: true,
                 },
               },
             },
@@ -68,7 +69,11 @@ function registerEventHandlers() {
             include: {
               equipment: true,
               lengthOption: true,
-              point: true, // Include the map point
+              point: {
+                include: {
+                  photos: true
+                }
+              }, // Include the map point
             },
           },
           teams: {
@@ -368,7 +373,11 @@ function registerEventHandlers() {
         include: {
           equipment: true,
           lengthOption: true,
-          point: true,
+          point: {
+            include: {
+              photos: true
+            }
+          },
         },
         orderBy: {
           point: {
@@ -387,6 +396,7 @@ function registerEventHandlers() {
             lng: eq.point.lng,
             description: eq.point.description,
             equipments: [],
+            photos: eq.point.photos || []
           });
         }
         pointsMap.get(eq.point.id).equipments.push(eq);

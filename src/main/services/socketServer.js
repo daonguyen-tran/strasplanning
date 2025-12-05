@@ -173,6 +173,10 @@ async function handleSendPOIs(ws, pois, prisma, requestId) {
 
         // Store pending data for later confirmation
         pendingPOIs = pois;
+        console.log(`[Socket] Received ${pois.length} POIs`);
+        pois.forEach((p, i) => {
+            console.log(`[Socket] POI ${i}: type=${p.equipmentType}, photos=${p.photos ? p.photos.length : 0}`);
+        });
         pendingWs = ws;
         pendingRequestId = requestId;
 
@@ -283,9 +287,18 @@ async function savePOIsWithEvent(eventId, pois) {
             });
 
             if (equipment) {
-                console.log(`[Socket] Converting POI to MapPoint: ${poi.equipmentType} -> ${category}`);
+                // Prepare photos for nested creation
+                const photosToCreate = (poi.photos || [])
+                    .filter(p => p.base64)
+                    .map(p => ({
+                        uri: p.uri || '',
+                        base64: p.base64,
+                        timestamp: p.timestamp ? new Date(p.timestamp) : new Date()
+                    }));
 
-                // Create MapPoint with eventId
+                console.log(`[Socket] Converting POI to MapPoint: ${poi.equipmentType} -> ${category} with ${photosToCreate.length} photos`);
+
+                // Create MapPoint with eventId AND photos
                 const mapPoint = await prisma.mapPoint.create({
                     data: {
                         mobileId: poi.id || null,
@@ -301,28 +314,17 @@ async function savePOIsWithEvent(eventId, pois) {
                                 eventId: eventId,
                                 description: poi.comment || null
                             }
+                        },
+                        photos: {
+                            create: photosToCreate
                         }
                     }
                 });
 
                 console.log(`[Socket] Created MapPoint ID ${mapPoint.id} for Event ${eventId}`);
 
-                // Save photos
-                if (Array.isArray(poi.photos) && poi.photos.length > 0) {
-                    console.log(`[Socket] Saving ${poi.photos.length} photos for MapPoint ${mapPoint.id}`);
-                    for (const photo of poi.photos) {
-                        if (photo.base64) {
-                            await prisma.pointPhoto.create({
-                                data: {
-                                    pointId: mapPoint.id,
-                                    uri: photo.uri || '',
-                                    base64: photo.base64,
-                                    timestamp: photo.timestamp ? new Date(photo.timestamp) : new Date()
-                                }
-                            });
-                        }
-                    }
-                }
+                // Photos are now created via nested write above
+
 
                 // Find appropriate length option based on equipmentDetails
                 let lengthOptionId = null;
@@ -349,15 +351,20 @@ async function savePOIsWithEvent(eventId, pois) {
                 }
 
                 // Add equipment to point
-                await prisma.pointEquipment.create({
-                    data: {
-                        pointId: mapPoint.id,
-                        equipmentId: equipment.id,
-                        lengthOptionId,
-                        quantity: details.quantity || 1,
-                        eventId: eventId
-                    }
-                });
+                try {
+                    await prisma.pointEquipment.create({
+                        data: {
+                            pointId: mapPoint.id,
+                            equipmentId: equipment.id,
+                            lengthOptionId,
+                            quantity: parseInt(details.quantity) || 1,
+                            eventId: eventId
+                        }
+                    });
+                    console.log(`[Socket] Created PointEquipment for MapPoint ${mapPoint.id}`);
+                } catch (equipError) {
+                    console.error(`[Socket] Error creating PointEquipment:`, equipError);
+                }
 
                 savedMapPoints.push(mapPoint);
             }
