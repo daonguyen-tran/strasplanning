@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
 import { X, Save, MapPin, Route, Shield, HelpCircle } from 'lucide-react';
 
+// Couleurs pastel prédéfinies
+const PASTEL_COLORS = [
+  '#FFB3BA', '#FFDFBA', '#FFFFBA', '#BAFFC9', '#BAE1FF', // Rang 1
+  '#E8B4BC', '#F5D0C5', '#F5F5DC', '#C5E8D3', '#C5D9F1', // Rang 2
+  '#D4A5A5', '#E6C9A8', '#E6E6B8', '#A8D8B9', '#A8C8E8', // Rang 3
+  '#C9B1D4', '#F0B8D0', '#B8D4E8', '#D4E8B8', '#E8D4B8', // Rang 4
+  '#A8A8D8', '#D8A8C8', '#A8D8D8', '#D8D8A8', '#D8B8A8', // Rang 5
+  '#9E9E9E', '#B0B0B0', '#C8C8C8', '#787878', '#606060', // Gris
+];
+
 // Types de géométrie disponibles
 const GEOMETRY_TYPES = [
   { value: 'ZONE', label: 'Zone', icon: MapPin, description: 'Zone de couverture générale' },
@@ -14,7 +24,7 @@ const GEOMETRY_TYPES = [
  */
 export default function ZoneDrawingModal({ isOpen, onClose, onSave, coordinates }) {
   const [zoneName, setZoneName] = useState('');
-  const [zoneColor, setZoneColor] = useState('#3B82F6');
+  const [zoneColor, setZoneColor] = useState('#FFB3BA');
   const [zoneType, setZoneType] = useState('ZONE');
 
   const handleSubmit = (e) => {
@@ -107,14 +117,21 @@ export default function ZoneDrawingModal({ isOpen, onClose, onSave, coordinates 
             <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
               Couleur *
             </label>
-            <div className="flex items-center gap-3">
-              <input
-                type="color"
-                value={zoneColor}
-                onChange={(e) => setZoneColor(e.target.value)}
-                className="w-16 h-10 rounded-lg cursor-pointer border border-gray-300"
-              />
-              <span className="text-sm text-gray-600 font-mono">{zoneColor}</span>
+            <div className="grid grid-cols-10 gap-1.5">
+              {PASTEL_COLORS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={() => setZoneColor(color)}
+                  className={`w-6 h-6 rounded-md border-2 transition-all ${
+                    zoneColor === color 
+                      ? 'border-gray-800 scale-110 ring-2 ring-gray-300' 
+                      : 'border-gray-200 hover:border-gray-400'
+                  }`}
+                  style={{ backgroundColor: color }}
+                  title={color}
+                />
+              ))}
             </div>
           </div>
 

@@ -892,15 +892,15 @@ const StaticOfflineMap = ({
     });
 
     if (isDrawingMode && drawingPoints.length > 0) {
-      // Add markers for each point
+      // Add markers for each point (blue pastel theme)
       drawingPoints.forEach((point, index) => {
         const marker = L.circleMarker(point, {
           radius: 6,
-          fillColor: '#FFD700',
-          color: '#FF4500',
+          fillColor: '#A7C7E7',
+          color: '#6B9BD1',
           weight: 2,
           opacity: 1,
-          fillOpacity: 0.8,
+          fillOpacity: 0.9,
           isDrawingLayer: true
         }).addTo(map);
 
@@ -910,9 +910,9 @@ const StaticOfflineMap = ({
       // Draw polyline connecting points
       if (drawingPoints.length > 1) {
         L.polyline(drawingPoints, {
-          color: '#FF4500',
+          color: '#6B9BD1',
           weight: 3,
-          opacity: 0.7,
+          opacity: 0.8,
           dashArray: '10, 5',
           isDrawingLayer: true
         }).addTo(map);
@@ -921,11 +921,11 @@ const StaticOfflineMap = ({
       // If we have at least 3 points, show preview polygon
       if (drawingPoints.length >= 3) {
         L.polygon(drawingPoints, {
-          color: '#FF4500',
+          color: '#6B9BD1',
           weight: 2,
-          opacity: 0.7,
-          fillColor: '#FFD700',
-          fillOpacity: 0.2,
+          opacity: 0.8,
+          fillColor: '#A7C7E7',
+          fillOpacity: 0.3,
           isDrawingLayer: true
         }).addTo(map);
       }
@@ -1099,6 +1099,25 @@ const StaticOfflineMap = ({
       zoneLayersRef.current[zone.id] = polygon;
     });
   }, [eventZones, selectedZone, isEditingZone, isDrawingMode, editingPoints, selectedVertexIndex, onMoveVertex, onAddVertex, onSelectVertex]);
+
+  // Zoom to selected zone when it changes
+  useEffect(() => {
+    if (!mapInstanceRef.current || !selectedZone) return;
+    
+    const map = mapInstanceRef.current;
+    const zoneLayer = zoneLayersRef.current[selectedZone.id];
+    
+    if (zoneLayer) {
+      const bounds = zoneLayer.getBounds();
+      if (bounds.isValid()) {
+        map.flyToBounds(bounds, {
+          padding: [50, 50],
+          duration: 0.5,
+          maxZoom: 17
+        });
+      }
+    }
+  }, [selectedZone?.id]);
 
   return (
     <div

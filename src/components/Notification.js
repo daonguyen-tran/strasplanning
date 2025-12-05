@@ -15,6 +15,7 @@ export function useNotification() {
 
 export function Notification({ notification, onClose }) {
   const [isExiting, setIsExiting] = useState(false);
+  const isDev = process.env.NODE_ENV === 'development';
 
   useEffect(() => {
     if (notification) {
@@ -22,10 +23,10 @@ export function Notification({ notification, onClose }) {
       const timer = setTimeout(() => {
         setIsExiting(true);
         setTimeout(onClose, 300);
-      }, 3700);
+      }, isDev ? 8000 : 3700); // Plus long en dev pour lire les détails
       return () => clearTimeout(timer);
     }
-  }, [notification, onClose]);
+  }, [notification, onClose, isDev]);
 
   if (!notification) return null;
 
@@ -88,6 +89,13 @@ export function Notification({ notification, onClose }) {
             <p className={`${textColor} text-sm font-medium`}>
               {notification.message}
             </p>
+            {isDev && notification.details && (
+              <pre className="mt-2 text-xs text-red-600 bg-red-100 p-2 rounded overflow-x-auto max-h-32 overflow-y-auto">
+                {typeof notification.details === 'string' 
+                  ? notification.details 
+                  : JSON.stringify(notification.details, null, 2)}
+              </pre>
+            )}
           </div>
           <button
             onClick={() => {

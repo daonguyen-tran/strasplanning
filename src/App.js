@@ -1,9 +1,9 @@
 import "leaflet/dist/leaflet.css";
 import { useState, useEffect, useCallback } from "react";
+import { QrCode } from "lucide-react";
 import StaticOfflineMap from "./components/StaticOfflineMap";
 import Search from "./components/Search";
 import ExportPDFExcelButton from "./components/ExportPDFExcelButton";
-import ImportButton from "./components/ImportButton";
 import PointDetailsPanel from "./components/PointPanel";
 import { Notification, useNotification } from "./components/Notification";
 import AuthModal from "./components/AuthModal";
@@ -12,7 +12,6 @@ import ChronologicalListModal from "./components/ChronologicalListModal";
 import ZoneDrawingModal from "./components/ZoneDrawingModal";
 import ZoneEditModal from "./components/ZoneEditModal";
 import { TransferModal } from "./components/TransferModal";
-import { TeamManagementModal } from "./components/TeamManagementModal";
 import JsonPreviewModal from "./components/JsonPreviewModal";
 import { EventProvider, useEventContext } from "./contexts/EventContext";
 import { useAuth } from "./hooks/useAuth";
@@ -38,8 +37,10 @@ function AppContent() {
   const [tempZoneCoords, setTempZoneCoords] = useState(null);
   const [showZoneEditModal, setShowZoneEditModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
-  const [showTeamModal, setShowTeamModal] = useState(false);
   const [showModal, setShowModal] = useState(false); // For JsonPreview
+
+  // Event points for order calculation
+  const [eventPoints, setEventPoints] = useState([]);
 
   // Notification system
   const { notification, showNotification } = useNotification();
@@ -75,6 +76,25 @@ function AppContent() {
   // Panel state for point details
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
+
+  // Load event points when event changes
+  useEffect(() => {
+    const loadEventPoints = async () => {
+      if (selectedEvent) {
+        try {
+          const result = await window.electronAPI.event.getPoints(selectedEvent.id);
+          if (result.success) {
+            setEventPoints(result.data);
+          }
+        } catch (error) {
+          console.error('Error loading event points:', error);
+        }
+      } else {
+        setEventPoints([]);
+      }
+    };
+    loadEventPoints();
+  }, [selectedEvent]);
 
   // Handle successful transfer from mobile
   const handleTransferSuccess = useCallback(async (importedPoints) => {
@@ -149,6 +169,7 @@ function AppContent() {
       marker.customData.equipmentId = formData.equipmentId;
       marker.customData.lengthOptionId = formData.lengthOptionId;
       marker.customData.quantity = formData.quantity;
+      marker.customData.group = formData.group || null;
       marker.customData.saved = true;
 
       const coords = marker.customData.coords;
@@ -164,6 +185,8 @@ function AppContent() {
           lat: coords.lat,
           lng: coords.lng,
           description: null,
+          group: formData.group || null,
+          order: formData.order || 0,
           equipments: [],
         });
 
@@ -182,6 +205,9 @@ function AppContent() {
             id: parseInt(marker.customData.dbPointEquipmentId, 10),
             lengthOptionId: parseInt(formData.lengthOptionId, 10),
             quantity: parseInt(formData.quantity, 10),
+            installationDateTime: formData.installationDateTime || null,
+            removalDateTime: formData.removalDateTime || null,
+            eventId: selectedEvent.id,
           });
 
           if (!updateResult || !updateResult.success) {
@@ -198,6 +224,9 @@ function AppContent() {
             equipmentId: parseInt(formData.equipmentId, 10),
             lengthOptionId: parseInt(formData.lengthOptionId, 10),
             quantity: parseInt(formData.quantity, 10),
+            installationDateTime: formData.installationDateTime || null,
+            removalDateTime: formData.removalDateTime || null,
+            eventId: selectedEvent.id,
           });
 
           if (!addResult || !addResult.success) {
@@ -418,23 +447,7 @@ function AppContent() {
             transition: "right 0.3s ease",
           }}
         >
-          <button
-            onClick={() => setShowTransferModal(true)}
-            className="bg-white p-2 rounded-md shadow-md hover:bg-gray-50 text-gray-700 flex items-center justify-center font-bold text-xs"
-            title="Connect Mobile"
-            style={{ width: '40px', height: '40px' }}
-          >
-            QR
-          </button>
-          <button
-            onClick={() => setShowTeamModal(true)}
-            className="bg-blue-600 p-2 rounded-md shadow-md hover:bg-blue-700 text-white flex items-center justify-center font-bold text-xs"
-            title="Gestion des équipes"
-            style={{ width: '40px', height: '40px' }}
-          >
-            Eq
-          </button>
-          <ImportButton />
+          <QrCodeButton onClick={() => setShowTransferModal(true)} />
           <ExportPDFExcelButton
             onExportPDF={triggerExportPDF}
             onExportExcel={triggerExportExcel}
@@ -461,7 +474,7 @@ function AppContent() {
           selectedZone={zoneManagement.selectedZone}
           onZoneClick={handleZoneClick}
           isEditingZone={zoneManagement.isEditingZone}
-          canPlaceMarkers={!!selectedEvent}
+          canPlaceMarkers={isEditMode && !!selectedEvent}
           // Zone geometry editing props
           editingPoints={zoneManagement.editingPoints}
           selectedVertexIndex={zoneManagement.selectedVertexIndex}
@@ -475,6 +488,9 @@ function AppContent() {
         <PointDetailsPanel
           marker={selectedMarker}
           equipmentOptions={equipmentOptions}
+          selectedEvent={selectedEvent}
+          eventZones={eventZones}
+          eventPoints={eventPoints}
           onClose={() => setSelectedMarker(null)}
           onEdit={() => {}}
           onDelete={handleMarkerDelete}
@@ -520,13 +536,6 @@ function AppContent() {
         onImportSuccess={handleTransferSuccess}
       />
 
-      {/* Team Management Modal */}
-      <TeamManagementModal
-        isOpen={showTeamModal}
-        onClose={() => setShowTeamModal(false)}
-      />
-
-
       {/* Notifications */}
       <Notification
         notification={notification}
@@ -534,6 +543,29 @@ function AppContent() {
 
       />
     </div>
+  );
+}
+
+// QR Code Button Component - same style as Export button
+function QrCodeButton({ onClick }) {
+  const [isHovered, setIsHovered] = useState(false);
+
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className={`transition-all duration-300 ${
+        isHovered ? "w-36" : "w-10"
+      } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500`}
+      title="Connecter mobile"
+      style={{ overflow: 'hidden' }}
+    >
+      <QrCode size={20} className="flex-shrink-0" />
+      {isHovered && (
+        <span className="text-sm ml-2 whitespace-nowrap">Connecter mobile</span>
+      )}
+    </button>
   );
 }
 

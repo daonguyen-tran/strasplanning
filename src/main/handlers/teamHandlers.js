@@ -9,16 +9,20 @@ function registerTeamHandlers() {
     try {
       const teams = await prisma.team.findMany({
         include: {
-          employees: true,
+          members: {
+            include: {
+              person: true,
+            },
+          },
           events: true,
         },
         orderBy: { number: 'asc' },
       });
       
-      // Map employees to members for frontend compatibility
+      // Map members for frontend compatibility (flatten person data)
       const teamsWithMembers = teams.map(team => ({
         ...team,
-        members: team.employees
+        members: team.members.map(m => m.person),
       }));
       
       return { success: true, data: teamsWithMembers };
@@ -52,26 +56,45 @@ function registerTeamHandlers() {
         };
       }
 
+      // Create team first
       const newTeam = await prisma.team.create({
         data: {
           number: String(number),
           name: name.trim(),
-          employees: {
-            connect: memberIds.map((id) => ({ id })),
-          },
         },
+      });
+
+      // Add members via TeamMember relation (using create loop for SQLite compatibility)
+      if (memberIds.length > 0) {
+        for (const personId of memberIds) {
+          await prisma.teamMember.create({
+            data: {
+              teamId: newTeam.id,
+              personId: personId,
+            },
+          });
+        }
+      }
+
+      // Fetch team with members
+      const teamWithMembers = await prisma.team.findUnique({
+        where: { id: newTeam.id },
         include: {
-          employees: true,
+          members: {
+            include: {
+              person: true,
+            },
+          },
         },
       });
       
-      // Map employees to members for frontend compatibility
-      const teamWithMembers = {
-        ...newTeam,
-        members: newTeam.employees
+      return { 
+        success: true, 
+        data: {
+          ...teamWithMembers,
+          members: teamWithMembers.members.map(m => m.person),
+        }
       };
-      
-      return { success: true, data: teamWithMembers };
     } catch (error) {
       console.error('Error creating team:', error);
       return { success: false, error: error.message };
@@ -97,33 +120,56 @@ function registerTeamHandlers() {
         }
       }
 
+      // Update team basic info
       const updateData = {
         ...(number && { number: String(number) }),
         ...(name && { name: name.trim() }),
       };
 
-      // Handle members update if provided
-      if (memberIds) {
-        updateData.employees = {
-          set: memberIds.map((id) => ({ id })),
-        };
-      }
-
-      const updatedTeam = await prisma.team.update({
+      await prisma.team.update({
         where: { id: teamId },
         data: updateData,
+      });
+
+      // Handle members update if provided
+      if (memberIds !== undefined) {
+        // Delete all existing members for this team
+        await prisma.teamMember.deleteMany({
+          where: { teamId: teamId },
+        });
+
+        // Add new members (using create loop for SQLite compatibility)
+        if (memberIds.length > 0) {
+          for (const personId of memberIds) {
+            await prisma.teamMember.create({
+              data: {
+                teamId: teamId,
+                personId: personId,
+              },
+            });
+          }
+        }
+      }
+
+      // Fetch updated team with members
+      const updatedTeam = await prisma.team.findUnique({
+        where: { id: teamId },
         include: {
-          employees: true,
+          members: {
+            include: {
+              person: true,
+            },
+          },
         },
       });
       
-      // Map employees to members for frontend compatibility
-      const teamWithMembers = {
-        ...updatedTeam,
-        members: updatedTeam.employees
+      return { 
+        success: true, 
+        data: {
+          ...updatedTeam,
+          members: updatedTeam.members.map(m => m.person),
+        }
       };
-      
-      return { success: true, data: teamWithMembers };
     } catch (error) {
       console.error('Error updating team:', error);
       return { success: false, error: error.message };
@@ -133,6 +179,7 @@ function registerTeamHandlers() {
   // Delete team
   ipcMain.handle('team:delete', async (event, teamId) => {
     try {
+      // TeamMember entries will be deleted by cascade
       await prisma.team.delete({
         where: { id: teamId },
       });
@@ -146,18 +193,31 @@ function registerTeamHandlers() {
   // Add member to team
   ipcMain.handle('team:addMember', async (event, teamId, personId) => {
     try {
-      const team = await prisma.team.update({
-        where: { id: teamId },
+      await prisma.teamMember.create({
         data: {
-          employees: {
-            connect: { id: personId }
-          }
-        },
-        include: {
-          employees: true,
+          teamId: teamId,
+          personId: personId,
         },
       });
-      return { success: true, data: team };
+
+      const team = await prisma.team.findUnique({
+        where: { id: teamId },
+        include: {
+          members: {
+            include: {
+              person: true,
+            },
+          },
+        },
+      });
+
+      return { 
+        success: true, 
+        data: {
+          ...team,
+          members: team.members.map(m => m.person),
+        }
+      };
     } catch (error) {
       console.error('Error adding team member:', error);
       return { success: false, error: error.message };
@@ -167,18 +227,33 @@ function registerTeamHandlers() {
   // Remove member from team
   ipcMain.handle('team:removeMember', async (event, teamId, personId) => {
     try {
-      const team = await prisma.team.update({
-        where: { id: teamId },
-        data: {
-          employees: {
-            disconnect: { id: personId }
-          }
-        },
-        include: {
-          employees: true,
+      await prisma.teamMember.delete({
+        where: {
+          teamId_personId: {
+            teamId: teamId,
+            personId: personId,
+          },
         },
       });
-      return { success: true, data: team };
+
+      const team = await prisma.team.findUnique({
+        where: { id: teamId },
+        include: {
+          members: {
+            include: {
+              person: true,
+            },
+          },
+        },
+      });
+
+      return { 
+        success: true, 
+        data: {
+          ...team,
+          members: team.members.map(m => m.person),
+        }
+      };
     } catch (error) {
       console.error('Error removing team member:', error);
       return { success: false, error: error.message };

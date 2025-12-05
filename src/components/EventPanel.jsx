@@ -70,6 +70,9 @@ export default function EventPanel({
         lists: false,
     });
 
+    // Expanded zones (to show points inside)
+    const [expandedZoneIds, setExpandedZoneIds] = useState(new Set());
+
     // Event points and teams
     const [eventPoints, setEventPoints] = useState([]);
     const [eventTeams, setEventTeams] = useState([]);
@@ -446,6 +449,52 @@ export default function EventPanel({
 
     const toggleSection = (section) => {
         setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));
+    };
+
+    // Toggle zone expansion
+    const toggleZoneExpansion = (zoneId) => {
+        setExpandedZoneIds(prev => {
+            const next = new Set(prev);
+            if (next.has(zoneId)) {
+                next.delete(zoneId);
+            } else {
+                next.add(zoneId);
+            }
+            return next;
+        });
+    };
+
+    // Check if a point is inside a zone polygon
+    const isPointInZone = (point, zone) => {
+        let geoJson = zone.geoJson;
+        if (!geoJson && zone.geoJsonData) {
+            try {
+                geoJson = JSON.parse(zone.geoJsonData);
+            } catch (e) {
+                return false;
+            }
+        }
+        if (!geoJson || !geoJson.coordinates || !geoJson.coordinates[0]) return false;
+        
+        const polygon = geoJson.coordinates[0];
+        const x = point.lng;
+        const y = point.lat;
+        
+        let inside = false;
+        for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+            const xi = polygon[i][0], yi = polygon[i][1];
+            const xj = polygon[j][0], yj = polygon[j][1];
+            
+            if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) {
+                inside = !inside;
+            }
+        }
+        return inside;
+    };
+
+    // Get points inside a zone
+    const getPointsInZone = (zone) => {
+        return eventPoints.filter(point => isPointInZone(point, zone));
     };
 
     const formatDate = (dateStr) => {
@@ -966,7 +1015,7 @@ export default function EventPanel({
                                         }`}
                                 >
                                     {isEditMode ? <EyeOff size={16} /> : <Pencil size={16} />}
-                                    {isEditMode ? 'Terminer l\'édition' : 'Mode édition'}
+                                    {isEditMode ? 'Quitter le mode placement ' : 'Mode placement d\'équipements'}
                                 </button>
                                 {isEditMode && (
                                     <p className="text-xs text-gray-500 mt-2 text-center">
@@ -997,12 +1046,12 @@ export default function EventPanel({
                                     <div className="px-4 pb-3">
                                         {/* Drawing mode controls */}
                                         {isDrawingMode ? (
-                                            <div className="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                                                <div className="flex items-center gap-2 text-amber-800 text-sm font-medium mb-2">
+                                            <div className="mb-3 p-3 bg-gray-100 border border-gray-300 rounded-lg">
+                                                <div className="flex items-center gap-2 text-gray-700 text-sm font-medium mb-2">
                                                     <Pencil size={14} />
                                                     Dessin en cours
                                                 </div>
-                                                <div className="text-xs text-amber-700 mb-2">
+                                                <div className="text-xs text-gray-600 mb-2">
                                                     Points: {drawingPoints.length} {drawingPoints.length < 3 && '(min. 3)'}
                                                 </div>
                                                 <div className="flex gap-2">
@@ -1021,7 +1070,7 @@ export default function EventPanel({
                                                     </button>
                                                 </div>
                                             </div>
-                                        ) : (
+                                        ) : eventZones.length === 0 && (
                                             <button
                                                 onClick={onToggleDrawingMode}
                                                 className="w-full px-3 py-2 mb-3 text-sm font-medium text-gray-600 border border-dashed border-gray-300 rounded-lg hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-2"
@@ -1038,38 +1087,102 @@ export default function EventPanel({
                                             </p>
                                         ) : (
                                             <div className="space-y-1">
-                                                {eventZones.map((zone) => (
-                                                    <div
-                                                        key={zone.id}
-                                                        className={`flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer ${selectedZone?.id === zone.id
-                                                            ? 'bg-gray-100 ring-1 ring-gray-300'
-                                                            : 'hover:bg-gray-50'
-                                                            }`}
-                                                        onClick={() => onZoneSelect(zone)}
-                                                    >
-                                                        <div
-                                                            className="w-3 h-3 rounded-full flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-gray-400"
-                                                            style={{ backgroundColor: zone.color || '#3B82F6' }}
-                                                            onDoubleClick={(e) => {
-                                                                e.stopPropagation();
-                                                                onZoneEdit(zone);
-                                                            }}
-                                                        />
-                                                        <span
-                                                            className="text-sm text-gray-700 flex-1 truncate cursor-pointer hover:text-gray-900"
-                                                            onDoubleClick={(e) => {
-                                                                e.stopPropagation();
-                                                                onZoneEdit(zone);
-                                                            }}
-                                                        >
-                                                            {zone.name}
-                                                        </span>
-                                                        <span className="text-xs text-gray-400 uppercase">
-                                                            {zone.type}
-                                                        </span>
-                                                    </div>
-                                                ))}
+                                                {eventZones.map((zone) => {
+                                                    const zonePoints = getPointsInZone(zone);
+                                                    const isExpanded = expandedZoneIds.has(zone.id);
+                                                    const isSelected = selectedZone?.id === zone.id;
+                                                    
+                                                    return (
+                                                        <div key={zone.id} className="border-b border-gray-100 last:border-b-0">
+                                                            <div
+                                                                className={`flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer ${isSelected
+                                                                    ? 'bg-gray-100 ring-1 ring-gray-300'
+                                                                    : 'hover:bg-gray-50'
+                                                                    }`}
+                                                                onClick={() => onZoneSelect(zone)}
+                                                            >
+                                                                {/* Expand toggle */}
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        toggleZoneExpansion(zone.id);
+                                                                    }}
+                                                                    className="p-0.5 text-gray-400 hover:text-gray-600"
+                                                                >
+                                                                    {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                                                                </button>
+                                                                <div
+                                                                    className="w-3 h-3 rounded-full flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-gray-400"
+                                                                    style={{ backgroundColor: zone.color || '#3B82F6' }}
+                                                                    onDoubleClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        onZoneEdit(zone);
+                                                                    }}
+                                                                />
+                                                                <span
+                                                                    className="text-sm text-gray-700 flex-1 truncate cursor-pointer hover:text-gray-900"
+                                                                    onDoubleClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        onZoneEdit(zone);
+                                                                    }}
+                                                                >
+                                                                    {zone.name}
+                                                                </span>
+                                                                <span className="text-xs text-gray-400">
+                                                                    {zonePoints.length} pt{zonePoints.length !== 1 ? 's' : ''}
+                                                                </span>
+                                                            </div>
+                                                            
+                                                            {/* Expanded zone content - points list */}
+                                                            {isExpanded && (
+                                                                <div className="ml-6 pl-2 border-l border-gray-200 py-1">
+                                                                    {zonePoints.length === 0 ? (
+                                                                        <p className="text-xs text-gray-400 py-1">Aucun point</p>
+                                                                    ) : (
+                                                                        <div className="space-y-0.5">
+                                                                            {zonePoints.map((point) => (
+                                                                                <button
+                                                                                    key={point.id}
+                                                                                    onClick={() => onNavigateToPoint && onNavigateToPoint(point)}
+                                                                                    className="w-full px-2 py-1 text-xs text-left text-gray-600 rounded hover:bg-gray-100 flex items-center gap-1.5 group"
+                                                                                >
+                                                                                    <MapPin size={10} className="text-gray-400 flex-shrink-0" />
+                                                                                    <span className="flex-1 truncate">{getPointLabel(point)}</span>
+                                                                                    <Navigation size={10} className="text-gray-400 opacity-0 group-hover:opacity-100" />
+                                                                                </button>
+                                                                            ))}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                            
+                                                            {/* Add zone button under selected zone */}
+                                                            {isSelected && !isDrawingMode && (
+                                                                <div className="mt-1 mb-1">
+                                                                    <button
+                                                                        onClick={onToggleDrawingMode}
+                                                                        className="w-full px-2 py-1.5 text-xs font-medium text-gray-500 border border-dashed border-gray-300 rounded hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-1"
+                                                                    >
+                                                                        <Plus size={12} />
+                                                                        Ajouter une zone
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
                                             </div>
+                                        )}
+
+                                        {/* Add zone button (when no zone selected or no zones exist) */}
+                                        {!selectedZone && !isDrawingMode && eventZones.length > 0 && (
+                                            <button
+                                                onClick={onToggleDrawingMode}
+                                                className="w-full px-3 py-2 mt-2 text-sm font-medium text-gray-600 border border-dashed border-gray-300 rounded-lg hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-2"
+                                            >
+                                                <Plus size={14} />
+                                                Dessiner une zone
+                                            </button>
                                         )}
 
                                         {/* Selected zone actions */}

@@ -1,12 +1,15 @@
-import React, { useState, useEffect } from "react";
-import { X, Edit, Trash2, Save, AlertCircle } from "lucide-react";
+import React, { useState, useEffect, useMemo } from "react";
+import { X, Edit, Trash2, Save, AlertCircle, ChevronDown } from "lucide-react";
 import { ConfirmDialog } from "./ui";
 import { validateInstallationDates, validateDatesWithinEvent } from "../utils/validators/equipmentValidators";
+import { findZoneContainingPoint, calculateNextOrder } from "../utils/geometry";
 
 export default function PointDetailsPanel({
   marker,
   equipmentOptions,
   selectedEvent,
+  eventZones = [],
+  eventPoints = [],
   onClose,
   onDelete,
   onSave,
@@ -15,6 +18,15 @@ export default function PointDetailsPanel({
   const [isEditing, setIsEditing] = useState(!marker?.customData?.saved);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [dateWarning, setDateWarning] = useState(null);
+  
+  // Validation errors state
+  const [validationErrors, setValidationErrors] = useState({});
+
+  // Find zone containing point coordinates
+  const coords = marker?.customData?.coords || { lat: 0, lng: 0 };
+  const detectedZone = useMemo(() => {
+    return findZoneContainingPoint(coords, eventZones);
+  }, [coords, eventZones]);
 
   // Initialize form data with marker data or defaults from selected event
   const [formData, setFormData] = useState(() => {
@@ -55,6 +67,23 @@ export default function PointDetailsPanel({
       ? formatDateForInput(markerRemoval)
       : defaultRemoval;
 
+    // Calculate default order based on existing points
+    const defaultOrder = calculateNextOrder(eventPoints, null);
+    const markerOrder = marker?.customData?.order;
+    const order = (typeof markerOrder === 'number' && markerOrder > 0) ? markerOrder : defaultOrder;
+
+    // Detect zone for new points
+    const markerGroup = marker?.customData?.group;
+    let defaultGroup = markerGroup || "";
+    
+    // For new unsaved points, try to detect zone from coordinates
+    if (!marker?.customData?.saved && !markerGroup) {
+      const detected = findZoneContainingPoint(coords, eventZones);
+      if (detected) {
+        defaultGroup = detected.name || detected.id?.toString() || "";
+      }
+    }
+
     return {
       equipmentId: marker?.customData?.equipmentId || "",
       lengthOptionId: marker?.customData?.lengthOptionId || "",
@@ -62,14 +91,14 @@ export default function PointDetailsPanel({
       installationDateTime: installationDate,
       removalDateTime: removalDate,
       description: marker?.customData?.description || "",
-      group: marker?.customData?.group || "",
-      order: marker?.customData?.order || 0,
+      group: defaultGroup,
+      zoneId: marker?.customData?.zoneId || (detectedZone?.id || null),
+      order: order,
       completed: marker?.customData?.completed || false,
     };
   });
 
   const customData = marker?.customData || {};
-  const coords = customData.coords || { lat: 0, lng: 0 };
   const selectedEquipment = equipmentOptions.find(
     (e) => String(e.value) === String(formData.equipmentId)
   );
@@ -123,14 +152,24 @@ export default function PointDetailsPanel({
   };
 
   const handleSaveClick = async () => {
+    // Validate all required fields
+    const errors = {};
+    
     if (!formData.equipmentId) {
-      alert("Veuillez sélectionner un équipement");
-      return;
+      errors.equipmentId = "Veuillez sélectionner un équipement";
     }
     if (!formData.lengthOptionId) {
-      alert("Veuillez sélectionner un type d'équipement (variante)");
+      errors.lengthOptionId = "Veuillez sélectionner une variante";
+    }
+    
+    // Set validation errors
+    setValidationErrors(errors);
+    
+    // If there are errors, don't save
+    if (Object.keys(errors).length > 0) {
       return;
     }
+    
     // Vérifier les warnings de date
     if (dateWarning) {
       const proceed = window.confirm(`Attention: ${dateWarning}\n\nVoulez-vous quand même enregistrer ?`);
@@ -144,6 +183,9 @@ export default function PointDetailsPanel({
         quantity: parseInt(formData.quantity, 10) || 1,
         installationDateTime: formData.installationDateTime || null,
         removalDateTime: formData.removalDateTime || null,
+        group: formData.group || null,
+        zoneId: formData.zoneId || null,
+        order: parseInt(formData.order, 10) || 0,
       };
 
       // If point exists in DB, update its details first
@@ -292,21 +334,6 @@ export default function PointDetailsPanel({
         </div>
 
         <div className="p-5">
-          {/* Warning if no event selected */}
-          {!selectedEvent && (
-            <div className="mb-4 bg-yellow-50 border-2 border-yellow-400 rounded-2xl p-4">
-              <div className="flex items-start gap-3">
-                <span className="text-2xl">⚠️</span>
-                <div>
-                  <div className="font-bold text-yellow-800 mb-1">Aucun événement sélectionné</div>
-                  <div className="text-sm text-yellow-700">
-                    Vous devez sélectionner un événement avant de pouvoir placer des équipements.
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
           {!isEditing ? (
             <>
               {/* Affichage du résumé */}
@@ -474,12 +501,17 @@ export default function PointDetailsPanel({
               {/* Formulaire d'édition */}
               <div className="mb-4">
                 <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                  Équipement
+                  Équipement *
                 </label>
                 <select
                   value={formData.equipmentId}
-                  onChange={handleEquipmentChange}
-                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  onChange={(e) => {
+                    handleEquipmentChange(e);
+                    setValidationErrors(prev => ({ ...prev, equipmentId: null }));
+                  }}
+                  className={`w-full px-3 py-2 border-2 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                    validationErrors.equipmentId ? 'border-red-400 bg-red-50' : 'border-gray-300'
+                  }`}
                 >
                   <option value="">Sélectionner un équipement</option>
                   {equipmentOptions.map((opt) => (
@@ -488,16 +520,19 @@ export default function PointDetailsPanel({
                     </option>
                   ))}
                 </select>
+                {validationErrors.equipmentId && (
+                  <p className="mt-1 text-xs text-red-600">{validationErrors.equipmentId}</p>
+                )}
               </div>
 
               {formData.equipmentId && selectedEquipment && (
                 <div className="mb-4">
                   <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                    Longueur / Variante
+                    Longueur / Variante *
                   </label>
                   {selectedEquipment.lengths &&
                     selectedEquipment.lengths.length > 0 ? (
-                    <div className="space-y-2">
+                    <div className={`space-y-2 p-3 rounded-xl ${validationErrors.lengthOptionId ? 'bg-red-50 border border-red-200' : ''}`}>
                       {selectedEquipment.lengths.map((len) => (
                         <label
                           key={len.id}
@@ -510,7 +545,10 @@ export default function PointDetailsPanel({
                             checked={
                               String(formData.lengthOptionId) === String(len.id)
                             }
-                            onChange={handleLengthChange}
+                            onChange={(e) => {
+                              handleLengthChange(e);
+                              setValidationErrors(prev => ({ ...prev, lengthOptionId: null }));
+                            }}
                             className="mr-2"
                           />
                           <span className="text-sm text-gray-700">
@@ -523,6 +561,9 @@ export default function PointDetailsPanel({
                     <div className="text-sm text-gray-500">
                       Aucune variante disponible
                     </div>
+                  )}
+                  {validationErrors.lengthOptionId && (
+                    <p className="mt-1 text-xs text-red-600">{validationErrors.lengthOptionId}</p>
                   )}
                 </div>
               )}
@@ -549,13 +590,26 @@ export default function PointDetailsPanel({
                   <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                     Groupe / Zone
                   </label>
-                  <input
-                    type="text"
-                    value={formData.group}
-                    onChange={(e) => setFormData({...formData, group: e.target.value})}
-                    placeholder="Ex: Zone Nord"
-                    className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
+                  <div className="relative">
+                    <select
+                      value={formData.group}
+                      onChange={(e) => setFormData({...formData, group: e.target.value})}
+                      className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent appearance-none bg-white"
+                    >
+                      <option value="">Aucune zone</option>
+                      {eventZones.map((zone) => (
+                        <option key={zone.id} value={zone.name || zone.id}>
+                          {zone.name || `Zone ${zone.id}`}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={16} className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  </div>
+                  {detectedZone && formData.group !== (detectedZone.name || detectedZone.id?.toString()) && (
+                    <p className="mt-1 text-xs text-blue-600">
+                      💡 Ce point est situé dans "{detectedZone.name || `Zone ${detectedZone.id}`}"
+                    </p>
+                  )}
                 </div>
 
                 <div className="mb-4">
@@ -623,7 +677,7 @@ export default function PointDetailsPanel({
 
               {/* Warning de validation des dates */}
               {dateWarning && (
-                <div className="flex items-start gap-2 p-3 bg-yellow-50 border border-yellow-200 rounded-xl">
+                <div className="flex items-start gap-2 p-3 bg-yellow-50 border border-yellow-200 rounded-xl mb-4">
                   <AlertCircle size={18} className="text-yellow-600 flex-shrink-0 mt-0.5" />
                   <p className="text-sm text-yellow-800">{dateWarning}</p>
                 </div>
@@ -632,9 +686,7 @@ export default function PointDetailsPanel({
               <div className="flex gap-2 pt-6 border-t border-gray-200">
                 <button
                   onClick={handleSaveClick}
-                  disabled={!selectedEvent}
-                  className="flex-1 px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white font-semibold rounded-3xl transition-all hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-gray-700"
-                  title={!selectedEvent ? "Sélectionnez d'abord un événement" : "Enregistrer"}
+                  className="flex-1 px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white font-semibold rounded-3xl transition-all hover:shadow-lg"
                 >
                   Enregistrer
                 </button>
