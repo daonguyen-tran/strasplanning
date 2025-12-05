@@ -3,6 +3,7 @@ import { X, Edit, Trash2, Save, AlertCircle, ChevronDown } from "lucide-react";
 import { ConfirmDialog } from "./ui";
 import { validateInstallationDates, validateDatesWithinEvent } from "../utils/validators/equipmentValidators";
 import { findZoneContainingPoint, calculateNextOrder } from "../utils/geometry";
+import api from "../services/api";
 
 export default function PointDetailsPanel({
   marker,

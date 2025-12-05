@@ -21,9 +21,9 @@ export default function ConfirmDialog({
   const variantStyles = {
     danger: {
       icon: Trash2,
-      iconBg: 'bg-red-100',
-      iconColor: 'text-red-600',
-      confirmBg: 'bg-red-600 hover:bg-red-700',
+      iconBg: 'bg-gray-100',
+      iconColor: 'text-gray-600',
+      confirmBg: 'bg-gray-900 hover:bg-black',
     },
     warning: {
       icon: AlertTriangle,
