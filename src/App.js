@@ -11,6 +11,9 @@ import EventPanel from "./components/EventPanel";
 import ChronologicalListModal from "./components/ChronologicalListModal";
 import ZoneDrawingModal from "./components/ZoneDrawingModal";
 import ZoneEditModal from "./components/ZoneEditModal";
+import { TransferModal } from "./components/TransferModal";
+import { TeamManagementModal } from "./components/TeamManagementModal";
+import JsonPreviewModal from "./components/JsonPreviewModal";
 import { EventProvider, useEventContext } from "./contexts/EventContext";
 import { useAuth } from "./hooks/useAuth";
 import { useMapState } from "./hooks/useMapState";
@@ -34,6 +37,9 @@ function AppContent() {
   const [showZoneModal, setShowZoneModal] = useState(false);
   const [tempZoneCoords, setTempZoneCoords] = useState(null);
   const [showZoneEditModal, setShowZoneEditModal] = useState(false);
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [showTeamModal, setShowTeamModal] = useState(false);
+  const [showModal, setShowModal] = useState(false); // For JsonPreview
 
   // Notification system
   const { notification, showNotification } = useNotification();
@@ -63,11 +69,28 @@ function AppContent() {
     handleSelectLocation,
     handlePreviewLocation,
     handleCancelPreview,
+    triggerMapRefresh,
   } = useMapState();
 
   // Panel state for point details
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
+
+  // Handle successful transfer from mobile
+  const handleTransferSuccess = useCallback(async (importedPoints) => {
+    showNotification(`${importedPoints?.length || 0} points importés avec succès`, "success");
+    
+    // Refresh data
+    if (selectedEvent) {
+      await refreshEventEquipments();
+    }
+    
+    triggerMapRefresh();
+    
+    if (window.refreshEventPoints) {
+      window.refreshEventPoints();
+    }
+  }, [selectedEvent, refreshEventEquipments, showNotification, triggerMapRefresh]);
 
   // Export handlers
   const triggerExportPDF = () => {
@@ -395,6 +418,22 @@ function AppContent() {
             transition: "right 0.3s ease",
           }}
         >
+          <button
+            onClick={() => setShowTransferModal(true)}
+            className="bg-white p-2 rounded-md shadow-md hover:bg-gray-50 text-gray-700 flex items-center justify-center font-bold text-xs"
+            title="Connect Mobile"
+            style={{ width: '40px', height: '40px' }}
+          >
+            QR
+          </button>
+          <button
+            onClick={() => setShowTeamModal(true)}
+            className="bg-blue-600 p-2 rounded-md shadow-md hover:bg-blue-700 text-white flex items-center justify-center font-bold text-xs"
+            title="Gestion des équipes"
+            style={{ width: '40px', height: '40px' }}
+          >
+            Eq
+          </button>
           <ImportButton />
           <ExportPDFExcelButton
             onExportPDF={triggerExportPDF}
@@ -409,20 +448,20 @@ function AppContent() {
           onRestoreView={restoreViewRef}
           onExportRef={exportPDFRef}
           refreshTrigger={mapRefreshTrigger}
-          onMarkerSelect={isEditMode ? setSelectedMarker : null}
+          onMarkerSelect={setSelectedMarker}
           onEquipmentUpdate={setEquipmentOptions}
           onMarkerDelete={handleMarkerDelete}
           selectedMarkerId={selectedMarker?.customData?.markerId}
           isDrawingMode={zoneManagement.isDrawingMode}
           drawingPoints={zoneManagement.drawingPoints}
-          onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : (isEditMode ? undefined : null)}
+          onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : undefined}
           eventZones={eventZones}
           eventEquipments={eventEquipments}
           selectedEvent={selectedEvent}
           selectedZone={zoneManagement.selectedZone}
           onZoneClick={handleZoneClick}
           isEditingZone={zoneManagement.isEditingZone}
-          canPlaceMarkers={isEditMode && selectedEvent}
+          canPlaceMarkers={!!selectedEvent}
           // Zone geometry editing props
           editingPoints={zoneManagement.editingPoints}
           selectedVertexIndex={zoneManagement.selectedVertexIndex}
@@ -463,7 +502,7 @@ function AppContent() {
         coordinates={tempZoneCoords}
       />
 
-      <ZoneEditModal
+            <ZoneEditModal
         isOpen={showZoneEditModal}
         onClose={() => {
           setShowZoneEditModal(false);
@@ -474,10 +513,25 @@ function AppContent() {
         onDelete={handleDeleteZone}
       />
 
+      {/* Transfer Modal */}
+      <TransferModal
+        isOpen={showTransferModal}
+        onClose={() => setShowTransferModal(false)}
+        onImportSuccess={handleTransferSuccess}
+      />
+
+      {/* Team Management Modal */}
+      <TeamManagementModal
+        isOpen={showTeamModal}
+        onClose={() => setShowTeamModal(false)}
+      />
+
+
       {/* Notifications */}
       <Notification
         notification={notification}
         onClose={() => showNotification(null)}
+
       />
     </div>
   );

@@ -9,16 +9,19 @@ function registerTeamHandlers() {
     try {
       const teams = await prisma.team.findMany({
         include: {
-          members: {
-            include: {
-              person: true,
-            },
-          },
+          employees: true,
           events: true,
         },
         orderBy: { number: 'asc' },
       });
-      return { success: true, data: teams };
+      
+      // Map employees to members for frontend compatibility
+      const teamsWithMembers = teams.map(team => ({
+        ...team,
+        members: team.employees
+      }));
+      
+      return { success: true, data: teamsWithMembers };
     } catch (error) {
       console.error('Error fetching teams:', error);
       return { success: false, error: error.message };
@@ -53,21 +56,22 @@ function registerTeamHandlers() {
         data: {
           number: String(number),
           name: name.trim(),
-          members: {
-            create: memberIds.map((personId) => ({
-              personId,
-            })),
+          employees: {
+            connect: memberIds.map((id) => ({ id })),
           },
         },
         include: {
-          members: {
-            include: {
-              person: true,
-            },
-          },
+          employees: true,
         },
       });
-      return { success: true, data: newTeam };
+      
+      // Map employees to members for frontend compatibility
+      const teamWithMembers = {
+        ...newTeam,
+        members: newTeam.employees
+      };
+      
+      return { success: true, data: teamWithMembers };
     } catch (error) {
       console.error('Error creating team:', error);
       return { success: false, error: error.message };
@@ -100,15 +104,8 @@ function registerTeamHandlers() {
 
       // Handle members update if provided
       if (memberIds) {
-        // Delete existing members
-        await prisma.teamMember.deleteMany({
-          where: { teamId },
-        });
-        // Create new members
-        updateData.members = {
-          create: memberIds.map((personId) => ({
-            personId,
-          })),
+        updateData.employees = {
+          set: memberIds.map((id) => ({ id })),
         };
       }
 
@@ -116,14 +113,17 @@ function registerTeamHandlers() {
         where: { id: teamId },
         data: updateData,
         include: {
-          members: {
-            include: {
-              person: true,
-            },
-          },
+          employees: true,
         },
       });
-      return { success: true, data: updatedTeam };
+      
+      // Map employees to members for frontend compatibility
+      const teamWithMembers = {
+        ...updatedTeam,
+        members: updatedTeam.employees
+      };
+      
+      return { success: true, data: teamWithMembers };
     } catch (error) {
       console.error('Error updating team:', error);
       return { success: false, error: error.message };
@@ -146,16 +146,18 @@ function registerTeamHandlers() {
   // Add member to team
   ipcMain.handle('team:addMember', async (event, teamId, personId) => {
     try {
-      const member = await prisma.teamMember.create({
+      const team = await prisma.team.update({
+        where: { id: teamId },
         data: {
-          teamId,
-          personId,
+          employees: {
+            connect: { id: personId }
+          }
         },
         include: {
-          person: true,
+          employees: true,
         },
       });
-      return { success: true, data: member };
+      return { success: true, data: team };
     } catch (error) {
       console.error('Error adding team member:', error);
       return { success: false, error: error.message };
@@ -165,13 +167,18 @@ function registerTeamHandlers() {
   // Remove member from team
   ipcMain.handle('team:removeMember', async (event, teamId, personId) => {
     try {
-      await prisma.teamMember.deleteMany({
-        where: {
-          teamId,
-          personId,
+      const team = await prisma.team.update({
+        where: { id: teamId },
+        data: {
+          employees: {
+            disconnect: { id: personId }
+          }
+        },
+        include: {
+          employees: true,
         },
       });
-      return { success: true };
+      return { success: true, data: team };
     } catch (error) {
       console.error('Error removing team member:', error);
       return { success: false, error: error.message };

@@ -51,6 +51,8 @@ const StaticOfflineMap = ({
 
   // store click-created markers
   const clickMarkersRef = useRef([]);
+  // store POI markers
+  const poiMarkersRef = useRef([]);
   // store equipment & equipment options
   const [equipmentOptions, setEquipmentOptions] = useState([]);
   // track if equipment has been loaded to prevent duplicate calls
@@ -489,6 +491,14 @@ const StaticOfflineMap = ({
       });
       clickMarkersRef.current = [];
 
+      // Clear POI markers
+      poiMarkersRef.current.forEach(marker => {
+        if (mapInstanceRef.current.hasLayer(marker)) {
+          mapInstanceRef.current.removeLayer(marker);
+        }
+      });
+      poiMarkersRef.current = [];
+
       const reloadMapPoints = async () => {
         try {
           console.log("Fetching map points from database...");
@@ -498,6 +508,7 @@ const StaticOfflineMap = ({
             return;
           }
 
+          // Load MapPoints
           const response = await api.mapPoint.getAll();
           console.log("API response:", response);
 
@@ -514,7 +525,12 @@ const StaticOfflineMap = ({
               marker.customData = {
                 dbPointId: point.id,
                 coords: { lat: point.lat, lng: point.lng },
-                saved: true
+                saved: true,
+                description: point.description,
+                group: point.group,
+                order: point.order,
+                completed: point.completed,
+                photos: point.photos || []
               };
 
               if (point.equipments && point.equipments.length > 0) {
@@ -546,6 +562,48 @@ const StaticOfflineMap = ({
           } else {
             console.warn("No map points data in response:", response);
           }
+
+          // Load POIs
+          if (api.poi) {
+            console.log("Fetching POIs from database...");
+            const poiResponse = await api.poi.getAll();
+            
+            if (poiResponse && poiResponse.success && poiResponse.data) {
+              const pois = poiResponse.data;
+              console.log(`Found ${pois.length} POIs to display`);
+              
+              const map = mapInstanceRef.current;
+              
+              pois.forEach(poi => {
+                // Use a slightly different marker or popup for POIs
+                const marker = L.marker([poi.coordinates.latitude, poi.coordinates.longitude], { 
+                  draggable: false,
+                  title: "POI Mobile"
+                }).addTo(map);
+
+                // Add popup with POI details
+                const dateStr = poi.timestamp ? new Date(poi.timestamp).toLocaleString() : 'N/A';
+                marker.bindPopup(`
+                  <div style="min-width: 200px">
+                    <h3 style="margin: 0 0 5px 0; color: #2563eb">POI Mobile</h3>
+                    <p style="margin: 5px 0"><strong>Date:</strong> ${dateStr}</p>
+                    ${poi.comment ? `<p style="margin: 5px 0"><strong>Commentaire:</strong> ${poi.comment}</p>` : ''}
+                    ${poi.equipmentType ? `<p style="margin: 5px 0"><strong>Équipement:</strong> ${poi.equipmentType}</p>` : ''}
+                  </div>
+                `);
+
+                marker.customData = {
+                  isPoi: true,
+                  ...poi
+                };
+
+                poiMarkersRef.current.push(marker);
+              });
+              
+              console.log(`Successfully loaded ${pois.length} POIs`);
+            }
+          }
+
         } catch (error) {
           console.error("Error reloading map points:", error);
         }

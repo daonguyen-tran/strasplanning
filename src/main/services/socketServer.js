@@ -74,6 +74,10 @@ function startSocketServer(port = 5555, prismaInstance = null) {
         console.log(`[Socket] Total clients: ${wss.clients.size}`);
         clients.push(ws);
 
+        // Setup heartbeat
+        ws.isAlive = true;
+        ws.on('pong', () => { ws.isAlive = true; });
+
         // Send welcome message
         try {
             ws.send(JSON.stringify({
@@ -107,13 +111,18 @@ function startSocketServer(port = 5555, prismaInstance = null) {
         });
     });
 
-    wss.on('error', (error) => {
-        if (error.code === 'EADDRINUSE') {
-            console.error(`[Socket] ✗ Port ${port} already in use`);
-            console.error('[Socket] Try a different port or kill the process using this port');
-        } else {
-            console.error('[Socket] ✗ WSS error:', error.message);
-        }
+    // Start heartbeat interval
+    const interval = setInterval(() => {
+        wss.clients.forEach((ws) => {
+            if (ws.isAlive === false) return ws.terminate();
+            
+            ws.isAlive = false;
+            ws.ping();
+        });
+    }, 30000);
+
+    wss.on('close', () => {
+        clearInterval(interval);
     });
 }
 
@@ -171,6 +180,13 @@ async function handleSendPOIs(ws, pois, prisma, requestId) {
             'Obstacles': 'OBSTACLE',
             'Engins de blocage': 'ENGINS_BLOCAGE'
         };
+
+        // Check if MapPoint model exists on prisma client
+        if (!prisma.mapPoint) {
+            console.error('[Socket] CRITICAL ERROR: prisma.mapPoint is undefined.');
+            console.error('[Socket] Available Prisma keys:', Object.keys(prisma).filter(k => !k.startsWith('_')));
+            throw new Error('Le modèle de base de données "MapPoint" est introuvable. Veuillez redémarrer l\'application pour mettre à jour le client de base de données.');
+        }
 
         // Get existing MapPoints to check for duplicates
         const existingMapPoints = await prisma.mapPoint.findMany({
@@ -256,13 +272,35 @@ async function handleSendPOIs(ws, pois, prisma, requestId) {
                     // Create MapPoint
                     const mapPoint = await prisma.mapPoint.create({
                         data: {
+                            mobileId: poi.id || null,
                             lat: poi.coordinates.latitude,
                             lng: poi.coordinates.longitude,
-                            description: poi.comment || null
+                            description: poi.comment || null,
+                            group: poi.group || null,
+                            order: typeof poi.order === 'number' ? poi.order : 0,
+                            completed: poi.completed === true,
+                            timestamp: poi.timestamp ? new Date(poi.timestamp) : new Date()
                         }
                     });
 
                     console.log(`[Socket] Created MapPoint ID ${mapPoint.id} at ${mapPoint.lat}, ${mapPoint.lng}`);
+
+                    // Save photos
+                    if (Array.isArray(poi.photos) && poi.photos.length > 0) {
+                        console.log(`[Socket] Saving ${poi.photos.length} photos for MapPoint ${mapPoint.id}`);
+                        for (const photo of poi.photos) {
+                            if (photo.base64) {
+                                await prisma.pointPhoto.create({
+                                    data: {
+                                        pointId: mapPoint.id,
+                                        uri: photo.uri || '',
+                                        base64: photo.base64,
+                                        timestamp: photo.timestamp ? new Date(photo.timestamp) : new Date()
+                                    }
+                                });
+                            }
+                        }
+                    }
 
                     // Find appropriate length option based on equipmentDetails
                     let lengthOptionId = null;

@@ -61,6 +61,10 @@ export default function PointDetailsPanel({
       quantity: marker?.customData?.quantity || 1,
       installationDateTime: installationDate,
       removalDateTime: removalDate,
+      description: marker?.customData?.description || "",
+      group: marker?.customData?.group || "",
+      order: marker?.customData?.order || 0,
+      completed: marker?.customData?.completed || false,
     };
   });
 
@@ -141,6 +145,27 @@ export default function PointDetailsPanel({
         installationDateTime: formData.installationDateTime || null,
         removalDateTime: formData.removalDateTime || null,
       };
+
+      // If point exists in DB, update its details first
+      if (marker.customData?.dbPointId && api && api.mapPoint && api.mapPoint.update) {
+          try {
+              await api.mapPoint.update({
+                  id: marker.customData.dbPointId,
+                  description: formData.description,
+                  group: formData.group,
+                  order: parseInt(formData.order) || 0,
+                  completed: formData.completed
+              });
+              // Update local marker data to reflect changes immediately
+              marker.customData.description = formData.description;
+              marker.customData.group = formData.group;
+              marker.customData.order = parseInt(formData.order) || 0;
+              marker.customData.completed = formData.completed;
+          } catch (err) {
+              console.error("Error updating point details:", err);
+          }
+      }
+
       await onSave(marker, formDataWithInts);
       setIsEditing(false);
       onClose();
@@ -163,6 +188,10 @@ export default function PointDetailsPanel({
         quantity: marker?.customData?.quantity || 1,
         installationDateTime: marker?.customData?.installationDateTime || "",
         removalDateTime: marker?.customData?.removalDateTime || "",
+        description: marker?.customData?.description || "",
+        group: marker?.customData?.group || "",
+        order: marker?.customData?.order || 0,
+        completed: marker?.customData?.completed || false,
       });
     }
   };
@@ -366,7 +395,52 @@ export default function PointDetailsPanel({
 
               <div className="mb-6">
                 <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
-                  État
+                  Détails Import
+                </h3>
+                {customData.group && (
+                  <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600 font-medium">Groupe</span>
+                    <span className="text-sm text-gray-900 font-semibold">{customData.group}</span>
+                  </div>
+                )}
+                {typeof customData.order === 'number' && (
+                  <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600 font-medium">Ordre</span>
+                    <span className="text-sm text-gray-900 font-semibold">{customData.order}</span>
+                  </div>
+                )}
+                {customData.completed && (
+                  <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600 font-medium">État</span>
+                    <span className="text-sm text-green-600 font-bold">Terminé</span>
+                  </div>
+                )}
+                {customData.photos && customData.photos.length > 0 && (
+                  <div className="mt-2">
+                    <span className="text-sm text-gray-600 font-medium block mb-2">Photos</span>
+                    <div className="flex gap-2 overflow-x-auto pb-2">
+                      {customData.photos.map((photo, idx) => {
+                         let src = photo.base64 || photo.uri;
+                         if (photo.base64 && !photo.base64.startsWith('data:')) {
+                             src = `data:image/jpeg;base64,${photo.base64}`;
+                         }
+                         return (
+                           <img 
+                             key={idx} 
+                             src={src} 
+                             alt={`Photo ${idx+1}`} 
+                             className="w-16 h-16 object-cover rounded-md border border-gray-200"
+                           />
+                         );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="mb-6">
+                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
+                  Système
                 </h3>
                 <div className="flex justify-between items-center pb-2">
                   <span className="text-sm text-gray-600 font-medium">
@@ -464,6 +538,62 @@ export default function PointDetailsPanel({
                   onChange={handleQuantityChange}
                   className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
+              </div>
+
+              <div className="mb-6 border-t border-gray-200 pt-4">
+                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
+                  Détails supplémentaires
+                </h3>
+                
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Groupe / Zone
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.group}
+                    onChange={(e) => setFormData({...formData, group: e.target.value})}
+                    placeholder="Ex: Zone Nord"
+                    className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Ordre
+                  </label>
+                  <input
+                    type="number"
+                    value={formData.order}
+                    onChange={(e) => setFormData({...formData, order: e.target.value})}
+                    className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Commentaire
+                  </label>
+                  <textarea
+                    value={formData.description}
+                    onChange={(e) => setFormData({...formData, description: e.target.value})}
+                    className="w-full px-3 py-2 border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    rows="3"
+                  />
+                </div>
+
+                <div className="mb-4 flex items-center">
+                  <input
+                    type="checkbox"
+                    id="completed-check"
+                    checked={formData.completed}
+                    onChange={(e) => setFormData({...formData, completed: e.target.checked})}
+                    className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500 border-gray-300"
+                  />
+                  <label htmlFor="completed-check" className="ml-2 text-sm text-gray-700 font-medium">
+                    Marquer comme terminé
+                  </label>
+                </div>
               </div>
 
               {/* Temporal planning */}

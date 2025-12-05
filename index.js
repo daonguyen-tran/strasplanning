@@ -361,16 +361,11 @@ app.whenReady().then(async () => {
   console.log('========================================');
   
   // Start WebSocket server for mobile sync
-  const prisma = getPrismaClient();
-  if (prisma) {
-    console.log(
-      "[Main] Prisma initialized, starting socket server on port 5555..."
-    );
-    startSocketServer(5555, prisma);
-    console.log("[Main] Socket server start command sent");
-  } else {
-    console.error('[Main] Cannot start socket server: Database not initialized');
-  }
+  console.log(
+    "[Main] Starting socket server on port 5555..."
+  );
+  startSocketServer(5555);
+  console.log("[Main] Socket server start command sent");
 
   console.log('========================================');
   console.log('STARTING TILE SERVER...');
