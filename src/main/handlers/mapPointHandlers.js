@@ -26,7 +26,8 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    }
+                    },
+                    photos: true
                 }
             });
             
@@ -67,7 +68,8 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    }
+                    },
+                    photos: true
                 }
             });
 
@@ -104,7 +106,8 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    }
+                    },
+                    photos: true
                 }
             });
 
@@ -260,7 +263,8 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    }
+                    },
+                    photos: true
                 }
             });
 

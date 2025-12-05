@@ -5,11 +5,13 @@ const { getPrismaClient } = require('../services/database');
  * Register all person-related IPC handlers
  */
 function registerPersonHandlers() {
-  const prisma = getPrismaClient();
-
   // Get all persons
   ipcMain.handle('person:getAll', async () => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const persons = await prisma.person.findMany({
         include: {
           teams: {
@@ -40,6 +42,10 @@ function registerPersonHandlers() {
   // Create person
   ipcMain.handle('person:create', async (event, personData) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const { firstName, lastName, email, phone } = personData;
 
       if (!firstName?.trim() || !lastName?.trim()) {
@@ -74,6 +80,10 @@ function registerPersonHandlers() {
   // Update person
   ipcMain.handle('person:update', async (event, personId, personData) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const { firstName, lastName, email, phone } = personData;
 
       if (!firstName?.trim() || !lastName?.trim()) {
@@ -109,6 +119,10 @@ function registerPersonHandlers() {
   // Delete person
   ipcMain.handle('person:delete', async (event, personId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       // First remove from all teams
       await prisma.teamMember.deleteMany({
         where: { personId },
@@ -129,6 +143,10 @@ function registerPersonHandlers() {
   // Get person by ID
   ipcMain.handle('person:getById', async (event, personId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const person = await prisma.person.findUnique({
         where: { id: personId },
         include: {

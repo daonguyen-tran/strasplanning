@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { X, Edit, Trash2, Save, AlertCircle, ChevronDown } from "lucide-react";
+import { X, Edit, Trash2, Save, AlertCircle, ChevronDown, Image, ZoomIn } from "lucide-react";
 import { ConfirmDialog } from "./ui";
 import { validateInstallationDates, validateDatesWithinEvent } from "../utils/validators/equipmentValidators";
 import { findZoneContainingPoint, calculateNextOrder } from "../utils/geometry";
@@ -19,6 +19,7 @@ export default function PointDetailsPanel({
   const [isEditing, setIsEditing] = useState(!marker?.customData?.saved);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [dateWarning, setDateWarning] = useState(null);
+  const [selectedPhoto, setSelectedPhoto] = useState(null); // For photo modal
   
   // Validation errors state
   const [validationErrors, setValidationErrors] = useState({});
@@ -444,21 +445,32 @@ export default function PointDetailsPanel({
                   </div>
                 )}
                 {customData.photos && customData.photos.length > 0 && (
-                  <div className="mt-2">
-                    <span className="text-sm text-gray-600 font-medium block mb-2">Photos</span>
-                    <div className="flex gap-2 overflow-x-auto pb-2">
+                  <div className="mt-4">
+                    <div className="flex items-center gap-2 mb-3">
+                      <Image size={16} className="text-gray-500" />
+                      <span className="text-sm text-gray-600 font-medium">Photos ({customData.photos.length})</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
                       {customData.photos.map((photo, idx) => {
                          let src = photo.base64 || photo.uri;
                          if (photo.base64 && !photo.base64.startsWith('data:')) {
                              src = `data:image/jpeg;base64,${photo.base64}`;
                          }
                          return (
-                           <img 
-                             key={idx} 
-                             src={src} 
-                             alt={`Photo ${idx+1}`} 
-                             className="w-16 h-16 object-cover rounded-md border border-gray-200"
-                           />
+                           <div 
+                             key={photo.id || idx} 
+                             className="relative group cursor-pointer"
+                             onClick={() => setSelectedPhoto(src)}
+                           >
+                             <img 
+                               src={src} 
+                               alt={`Photo ${idx+1}`} 
+                               className="w-full h-24 object-cover rounded-lg border border-gray-200 hover:border-blue-400 transition-all"
+                             />
+                             <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 rounded-lg transition-all flex items-center justify-center">
+                               <ZoomIn size={20} className="text-white opacity-0 group-hover:opacity-100 transition-all" />
+                             </div>
+                           </div>
                          );
                       })}
                     </div>
@@ -717,6 +729,28 @@ export default function PointDetailsPanel({
           variant="danger"
         />
       </div>
+
+      {/* Modal de visualisation photo */}
+      {selectedPhoto && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center"
+          style={{ zIndex: 10001 }}
+          onClick={() => setSelectedPhoto(null)}
+        >
+          <button
+            className="absolute top-4 right-4 text-white hover:text-gray-300 transition-colors"
+            onClick={() => setSelectedPhoto(null)}
+          >
+            <X size={32} />
+          </button>
+          <img 
+            src={selectedPhoto} 
+            alt="Photo en plein écran" 
+            className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </>
   );
 }

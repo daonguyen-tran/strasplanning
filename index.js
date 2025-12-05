@@ -10,10 +10,10 @@ const { registerAllHandlers } = require("./src/main/handlers/index");
 const { 
   startSocketServer, 
   stopSocketServer, 
-  requestPOIsFromClients,
   getConnectedClientsCount,
   hasConnectedClients,
   setMainWindow,
+  setupPOIConfirmationHandlers,
 } = require("./src/main/services/socketServer");
 const TileServer = require("./src/main/services/tileServer");
 
@@ -359,6 +359,9 @@ app.whenReady().then(async () => {
   console.log('========================================');
   console.log('STARTING WEBSOCKET SERVER...');
   console.log('========================================');
+  
+  // Setup IPC handlers for POI confirmation
+  setupPOIConfirmationHandlers();
   
   // Start WebSocket server for mobile sync
   console.log(

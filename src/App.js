@@ -99,18 +99,36 @@ function AppContent() {
   // Handle successful transfer from mobile
   const handleTransferSuccess = useCallback(async (importedPoints) => {
     showNotification(`${importedPoints?.length || 0} points importés avec succès`, "success");
-    
+
     // Refresh data
     if (selectedEvent) {
       await refreshEventEquipments();
     }
-    
+
     triggerMapRefresh();
-    
+
     if (window.refreshEventPoints) {
       window.refreshEventPoints();
     }
   }, [selectedEvent, refreshEventEquipments, showNotification, triggerMapRefresh]);
+
+  // Listen for pending POIs to open transfer modal
+  useEffect(() => {
+    if (!window.electronAPI) return;
+
+    const handlePendingPOIs = (data) => {
+      console.log('App received pending POIs, opening modal');
+      setShowTransferModal(true);
+    };
+
+    if (window.electronAPI.onPendingPOIs) {
+      window.electronAPI.onPendingPOIs(handlePendingPOIs);
+    }
+
+    return () => {
+      // Cleanup if API supports it
+    };
+  }, []);
 
   // Export handlers
   const triggerExportPDF = () => {
@@ -492,7 +510,7 @@ function AppContent() {
           eventZones={eventZones}
           eventPoints={eventPoints}
           onClose={() => setSelectedMarker(null)}
-          onEdit={() => {}}
+          onEdit={() => { }}
           onDelete={handleMarkerDelete}
           onSave={handleMarkerSave}
         />
@@ -518,7 +536,7 @@ function AppContent() {
         coordinates={tempZoneCoords}
       />
 
-            <ZoneEditModal
+      <ZoneEditModal
         isOpen={showZoneEditModal}
         onClose={() => {
           setShowZoneEditModal(false);
@@ -555,9 +573,8 @@ function QrCodeButton({ onClick }) {
       onClick={onClick}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className={`transition-all duration-300 ${
-        isHovered ? "w-32" : "w-10"
-      } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500`}
+      className={`transition-all duration-300 ${isHovered ? "w-32" : "w-10"
+        } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500`}
       title="Connecter mobile"
       style={{ overflow: 'hidden' }}
     >

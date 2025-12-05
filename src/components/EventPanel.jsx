@@ -207,6 +207,10 @@ export default function EventPanel({
     }, [selectedEvent]);
 
     const loadEventTeams = async () => {
+        if (!window.electronAPI?.event || !selectedEvent?.id) {
+            return;
+        }
+        
         try {
             const result = await window.electronAPI.event.getTeams(selectedEvent.id);
             if (result.success) {
@@ -230,6 +234,11 @@ export default function EventPanel({
     };
 
     const loadPersons = async () => {
+        if (!window.electronAPI?.person) {
+            console.warn('Person API not available');
+            return;
+        }
+        
         try {
             const result = await window.electronAPI.person.getAll();
             if (result.success) {
@@ -241,6 +250,11 @@ export default function EventPanel({
     };
 
     const loadTeams = async () => {
+        if (!window.electronAPI?.team) {
+            console.warn('Team API not available');
+            return;
+        }
+        
         try {
             const result = await window.electronAPI.team.getAll();
             if (result.success) {
@@ -255,6 +269,14 @@ export default function EventPanel({
     // === PERSON HANDLERS ===
     const handlePersonSubmit = async (e) => {
         e.preventDefault();
+        
+        // Check if API is available
+        if (!window.electronAPI?.person) {
+            console.error('Person API not available');
+            alert('Erreur: API non disponible. Veuillez redémarrer l\'application.');
+            return;
+        }
+        
         try {
             let result;
             if (editingPerson) {
@@ -276,6 +298,12 @@ export default function EventPanel({
         if (!window.confirm('Êtes-vous sûr de vouloir supprimer cette personne ?')) {
             return;
         }
+        
+        if (!window.electronAPI?.person) {
+            console.error('Person API not available');
+            return;
+        }
+        
         try {
             const result = await window.electronAPI.person.delete(personId);
             if (result.success) {
@@ -306,6 +334,14 @@ export default function EventPanel({
     // === TEAM HANDLERS ===
     const handleTeamSubmit = async (e) => {
         e.preventDefault();
+        
+        // Check if API is available
+        if (!window.electronAPI?.team) {
+            console.error('Team API not available');
+            alert('Erreur: API non disponible. Veuillez redémarrer l\'application.');
+            return;
+        }
+        
         try {
             let result;
             if (editingTeam) {
@@ -327,6 +363,12 @@ export default function EventPanel({
         if (!window.confirm('Êtes-vous sûr de vouloir supprimer cette équipe ?')) {
             return;
         }
+        
+        if (!window.electronAPI?.team) {
+            console.error('Team API not available');
+            return;
+        }
+        
         try {
             const result = await window.electronAPI.team.delete(teamId);
             if (result.success) {
@@ -364,6 +406,11 @@ export default function EventPanel({
 
     // === EVENT HANDLERS ===
     const handleToggleTeam = async (teamId) => {
+        if (!window.electronAPI?.event || !selectedEvent?.id) {
+            console.error('Event API not available');
+            return;
+        }
+        
         const currentTeamIds = eventTeams.map(t => t.id);
         const newTeamIds = currentTeamIds.includes(teamId)
             ? currentTeamIds.filter(id => id !== teamId)
@@ -386,6 +433,14 @@ export default function EventPanel({
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        
+        // Check if API is available
+        if (!window.electronAPI?.event) {
+            console.error('Event API not available');
+            alert('Erreur: API non disponible. Veuillez redémarrer l\'application.');
+            return;
+        }
+        
         try {
             const eventData = {
                 ...formData,
@@ -416,6 +471,11 @@ export default function EventPanel({
 
     const handleDelete = async (eventId) => {
         if (!window.confirm('Supprimer cet événement et toutes ses données ?')) return;
+
+        if (!window.electronAPI?.event) {
+            console.error('Event API not available');
+            return;
+        }
 
         try {
             const result = await window.electronAPI.event.delete(eventId);

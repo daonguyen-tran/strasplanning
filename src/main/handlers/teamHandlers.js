@@ -2,11 +2,13 @@ const { ipcMain } = require('electron');
 const { getPrismaClient } = require('../services/database');
 
 function registerTeamHandlers() {
-  const prisma = getPrismaClient();
-
   // Get all teams
   ipcMain.handle('team:getAll', async () => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const teams = await prisma.team.findMany({
         include: {
           members: {
@@ -18,13 +20,13 @@ function registerTeamHandlers() {
         },
         orderBy: { number: 'asc' },
       });
-      
+
       // Map members for frontend compatibility (flatten person data)
       const teamsWithMembers = teams.map(team => ({
         ...team,
         members: team.members.map(m => m.person),
       }));
-      
+
       return { success: true, data: teamsWithMembers };
     } catch (error) {
       console.error('Error fetching teams:', error);
@@ -35,6 +37,10 @@ function registerTeamHandlers() {
   // Create team
   ipcMain.handle('team:create', async (event, teamData) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const { number, name, memberIds = [] } = teamData;
 
       if (!number || !name?.trim()) {
@@ -87,9 +93,9 @@ function registerTeamHandlers() {
           },
         },
       });
-      
-      return { 
-        success: true, 
+
+      return {
+        success: true,
         data: {
           ...teamWithMembers,
           members: teamWithMembers.members.map(m => m.person),
@@ -104,6 +110,10 @@ function registerTeamHandlers() {
   // Update team
   ipcMain.handle('team:update', async (event, teamId, teamData) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const { number, name, memberIds } = teamData;
 
       // Check if new team number already exists (for other teams)
@@ -162,9 +172,9 @@ function registerTeamHandlers() {
           },
         },
       });
-      
-      return { 
-        success: true, 
+
+      return {
+        success: true,
         data: {
           ...updatedTeam,
           members: updatedTeam.members.map(m => m.person),
@@ -179,6 +189,10 @@ function registerTeamHandlers() {
   // Delete team
   ipcMain.handle('team:delete', async (event, teamId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       // TeamMember entries will be deleted by cascade
       await prisma.team.delete({
         where: { id: teamId },
@@ -193,6 +207,10 @@ function registerTeamHandlers() {
   // Add member to team
   ipcMain.handle('team:addMember', async (event, teamId, personId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       await prisma.teamMember.create({
         data: {
           teamId: teamId,
@@ -211,8 +229,8 @@ function registerTeamHandlers() {
         },
       });
 
-      return { 
-        success: true, 
+      return {
+        success: true,
         data: {
           ...team,
           members: team.members.map(m => m.person),
@@ -227,6 +245,10 @@ function registerTeamHandlers() {
   // Remove member from team
   ipcMain.handle('team:removeMember', async (event, teamId, personId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       await prisma.teamMember.delete({
         where: {
           teamId_personId: {
@@ -247,8 +269,8 @@ function registerTeamHandlers() {
         },
       });
 
-      return { 
-        success: true, 
+      return {
+        success: true,
         data: {
           ...team,
           members: team.members.map(m => m.person),

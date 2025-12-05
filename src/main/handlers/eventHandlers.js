@@ -5,13 +5,15 @@ const { getPrismaClient } = require("../services/database");
  * Register all event-related IPC handlers
  */
 function registerEventHandlers() {
-  const prisma = getPrismaClient();
-
   // ===== EVENT MANAGEMENT =====
 
   // Get all events
   ipcMain.handle("event:getAll", async () => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const events = await prisma.event.findMany({
         include: {
           geometries: true,
@@ -53,6 +55,10 @@ function registerEventHandlers() {
   // Get event by ID
   ipcMain.handle("event:getById", async (event, eventId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const eventData = await prisma.event.findUnique({
         where: { id: eventId },
         include: {
@@ -86,6 +92,10 @@ function registerEventHandlers() {
   // Create event
   ipcMain.handle("event:create", async (event, eventData) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const { name, startDate, endDate, description, geometries = [], teamIds = [] } = eventData;
 
       const newEvent = await prisma.event.create({
@@ -121,6 +131,10 @@ function registerEventHandlers() {
   // Update event
   ipcMain.handle("event:update", async (event, eventId, eventData) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const { name, startDate, endDate, description, geometries, teamIds } = eventData;
 
       const updateData = {
@@ -183,6 +197,10 @@ function registerEventHandlers() {
   // Delete event
   ipcMain.handle("event:delete", async (event, eventId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       await prisma.event.delete({
         where: { id: eventId },
       });
@@ -196,6 +214,10 @@ function registerEventHandlers() {
   // Add map point to event
   ipcMain.handle("event:addMapPoint", async (event, eventId, mapPointId, description) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const eventMapPoint = await prisma.eventMapPoint.create({
         data: {
           eventId,
@@ -225,6 +247,10 @@ function registerEventHandlers() {
   // Remove map point from event
   ipcMain.handle("event:removeMapPoint", async (event, eventId, mapPointId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       await prisma.eventMapPoint.deleteMany({
         where: {
           eventId,
@@ -241,6 +267,10 @@ function registerEventHandlers() {
   // Get chronological installation list
   ipcMain.handle("event:getInstallationList", async (event, eventId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       // Get all equipment placements for this event
       // Include those with installation dates AND those without (unscheduled)
       const equipments = await prisma.pointEquipment.findMany({
@@ -282,6 +312,10 @@ function registerEventHandlers() {
   // Get chronological removal list
   ipcMain.handle("event:getRemovalList", async (event, eventId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       // Get all equipment placements for this event
       // Include those with removal dates AND those without (unscheduled)
       const equipments = await prisma.pointEquipment.findMany({
@@ -323,6 +357,10 @@ function registerEventHandlers() {
   // Get all points for an event
   ipcMain.handle("event:getPoints", async (event, eventId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const equipments = await prisma.pointEquipment.findMany({
         where: {
           eventId: eventId,
@@ -364,6 +402,10 @@ function registerEventHandlers() {
   // Get teams assigned to an event
   ipcMain.handle("event:getTeams", async (event, eventId) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const eventData = await prisma.event.findUnique({
         where: { id: eventId },
         include: {
@@ -388,6 +430,10 @@ function registerEventHandlers() {
   // Assign teams to an event
   ipcMain.handle("event:setTeams", async (event, eventId, teamIds) => {
     try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
       const updatedEvent = await prisma.event.update({
         where: { id: eventId },
         data: {

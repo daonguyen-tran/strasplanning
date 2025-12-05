@@ -434,7 +434,12 @@ const StaticOfflineMap = ({
             marker.customData = {
               dbPointId: point.id,
               coords: { lat: point.lat, lng: point.lng },
-              saved: true
+              saved: true,
+              description: point.description || '',
+              group: point.group || '',
+              order: point.order || 0,
+              completed: point.completed || false,
+              photos: point.photos || []
             };
 
             // If point has equipment, load it
