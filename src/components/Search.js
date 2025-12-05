@@ -1,139 +1,23 @@
-import React from 'react';
-import { useState, useEffect, useRef } from 'react';
-import { Search as SearchIcon } from 'lucide-react';
-import Fuse from 'fuse.js';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { Search as SearchIcon, XCircle } from 'lucide-react';
+import { useSearchWorker } from '../hooks/useSearchWorker';
+import { useRecentSearches } from '../hooks/useRecentSearches';
+import { useKeyboardNavigation } from '../hooks/useKeyboardNavigation';
+import { TIMEOUTS } from '../utils/constants';
 
 export default function Search({ onSelectLocation, onPreviewLocation, onCancelPreview }) {
-
-    const [results, setResults] = useState([]);
-    const [selectedIndex, setSelectedIndex] = useState(-1);
-    const [placesData, setPlacesData] = useState([]);
-    const [fuse, setFuse] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const [isWorkerReady, setIsWorkerReady] = useState(false);
     const [isExiting, setIsExiting] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
-    const [recentSearches, setRecentSearches] = useState([]);
     const inputRef = useRef(null);
     const hoverTimeoutRef = useRef(null);
     const searchTimeoutRef = useRef(null);
-    const workerRef = useRef(null);
 
-    useEffect(() => {
-        const loadRecentSearches = async () => {
-            if (window.electronAPI && window.electronAPI.getRecentSearches) {
-                const response = await window.electronAPI.getRecentSearches();
-                if (response.success) {
-                    setRecentSearches(response.data);
-                }
-            }
-        };
+    // Use custom hooks
+    const { results, search, clearResults } = useSearchWorker();
+    const { recentSearches, saveSearch, deleteAllRecentSearches } = useRecentSearches();
 
-        loadRecentSearches();
-
-        workerRef.current = new Worker('./search.worker.js');
-
-        workerRef.current.onmessage = (e) => {
-            const { type, results } = e.data;
-
-            if (type === 'READY') {
-                setIsWorkerReady(true);
-            } else if (type === 'RESULTS') {
-                setResults(results);
-                setSelectedIndex(-1);
-            }
-        };
-
-        fetch('./data/places.json')
-            .then(response => response.json())
-            .then(data => {
-                const places = data.features.map((feature, index) => ({
-                    id: index,
-                    name: feature.properties.name,
-                    address: feature.properties.address,
-                    type: feature.properties.type,
-                    coordinates: feature.geometry.coordinates
-                }));
-                setPlacesData(places);
-
-                if (workerRef.current) {
-                    workerRef.current.postMessage({ type: 'INIT', data: { places } });
-                }
-            })
-            .catch(error => console.error('Erreur chargement données:', error));
-
-        return () => {
-            if (workerRef.current) {
-                workerRef.current.terminate();
-            }
-        };
-    }, []);
-
-    function getResults(query) {
-        if (!isWorkerReady || !query || query.trim().length < 2) {
-            setResults([]);
-            setSelectedIndex(-1);
-            return;
-        }
-
-        if (workerRef.current) {
-            workerRef.current.postMessage({ type: 'SEARCH', data: { query } });
-        }
-    }
-
-    const handleSelectResult = async (result) => {
-        if (window.electronAPI && window.electronAPI.saveSearch) {
-            if (!recentSearches.find(search => search.name === result.name && search.address === result.address))
-                await window.electronAPI.saveSearch({
-                    name: result.name,
-                    address: result.address,
-                    lat: result.coordinates[1],
-                    lng: result.coordinates[0],
-                    type: result.type
-                });
-
-            const response = await window.electronAPI.getRecentSearches();
-            if (response.success) {
-                setRecentSearches(response.data);
-            }
-        }
-
-        if (onSelectLocation) {
-            onSelectLocation({
-                lat: result.coordinates[1],
-                lng: result.coordinates[0],
-                name: result.name
-            }, true);
-        }
-        setIsExiting(true);
-        setTimeout(() => {
-            setResults([]);
-            setSelectedIndex(-1);
-            setSearchQuery('');
-            setIsExiting(false);
-            setIsFocused(false);
-            if (inputRef.current) {
-                inputRef.current.value = '';
-                inputRef.current.blur();
-            }
-        }, 300);
-    }
-
-    const handleDeleteRecentSearches = async () => {
-        if (window.electronAPI && window.electronAPI.deleteAllRecentSearches) {
-            await window.electronAPI.deleteAllRecentSearches();
-            const response = await window.electronAPI.getRecentSearches();
-            if (response.success) {
-                setRecentSearches(response.data);
-            } else {
-                console.error('Erreur suppression recherches récentes:', response.error);
-            }
-        } else {
-            console.error('Erreur suppression recherches récentes:', 'window.electronAPI.deleteAllRecentSearches not found');
-        }
-    }
-
-    const handleHoverResult = (result) => {
+    const handleHoverResult = useCallback((result) => {
         if (hoverTimeoutRef.current) {
             clearTimeout(hoverTimeoutRef.current);
         }
@@ -146,17 +30,16 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
                     name: result.name
                 });
             }
-        }, 500);
-    }
+        }, TIMEOUTS.HOVER_DELAY);
+    }, [onPreviewLocation]);
 
-    const handleCancelSearch = () => {
+    const handleCancelSearch = useCallback(() => {
         if (hoverTimeoutRef.current) {
             clearTimeout(hoverTimeoutRef.current);
         }
         setIsExiting(true);
         setTimeout(() => {
-            setResults([]);
-            setSelectedIndex(-1);
+            clearResults();
             setIsExiting(false);
             setIsFocused(false);
             if (inputRef.current) {
@@ -165,70 +48,65 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
             if (onCancelPreview) {
                 onCancelPreview();
             }
-        }, 300);
-    }
+        }, TIMEOUTS.ANIMATION_EXIT);
+    }, [clearResults, onCancelPreview]);
+
+    const handleSelectResult = useCallback(async (result) => {
+        await saveSearch(result);
+
+        if (onSelectLocation) {
+            onSelectLocation({
+                lat: result.coordinates[1],
+                lng: result.coordinates[0],
+                name: result.name
+            }, true);
+        }
+        
+        setIsExiting(true);
+        setTimeout(() => {
+            clearResults();
+            setSearchQuery('');
+            setIsExiting(false);
+            setIsFocused(false);
+            if (inputRef.current) {
+                inputRef.current.value = '';
+                inputRef.current.blur();
+            }
+        }, TIMEOUTS.ANIMATION_EXIT);
+    }, [saveSearch, onSelectLocation, clearResults]);
+
+    const { selectedIndex, handleKeyDown, resetSelection } = useKeyboardNavigation(
+        results,
+        handleSelectResult,
+        handleHoverResult,
+        handleCancelSearch
+    );
 
     const handleSearch = (e) => {
         const value = e.target.value;
         setSearchQuery(value);
+        resetSelection();
 
         if (searchTimeoutRef.current) {
             clearTimeout(searchTimeoutRef.current);
         }
 
         searchTimeoutRef.current = setTimeout(() => {
-            getResults(value);
-        }, 150);
-    }
+            search(value);
+        }, TIMEOUTS.SEARCH_DEBOUNCE);
+    };
 
     const handleFocus = () => {
         setIsFocused(true);
-        if (!searchQuery || searchQuery.trim().length < 2) {
-            setRecentSearches(recentSearches);
-        }
     };
 
     const handleBlur = (e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) {
             setTimeout(() => {
                 setIsFocused(false);
-            }, 200);
+            }, TIMEOUTS.BLUR_DELAY);
         }
     };
-
-    const handleKeyDown = (e) => {
-        if (results.length === 0) {
-            if (e.key === 'Enter') {
-                handleSearch(e);
-            }
-            return;
-        }
-
-        if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setSelectedIndex((prevIndex) => {
-                const newIndex = prevIndex < results.length - 1 ? prevIndex + 1 : 0;
-                handleHoverResult(results[newIndex]);
-                return newIndex;
-            });
-        } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setSelectedIndex((prevIndex) => {
-                const newIndex = prevIndex > 0 ? prevIndex - 1 : results.length - 1;
-                handleHoverResult(results[newIndex]);
-                return newIndex;
-            });
-        } else if (e.key === 'Enter') {
-            if (selectedIndex >= 0) {
-                e.preventDefault();
-                handleSelectResult(results[selectedIndex]);
-            } else {
-                handleSearch(e);
-            }
-        } else if (e.key === 'Escape') {
-            handleCancelSearch();
-        }
-    }
 
     useEffect(() => {
         return () => {
@@ -310,12 +188,11 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
             <div className="flex items-center gap-0.5" onBlur={handleBlur}>
                 <>
                     <div className="relative w-full z-[1003]">
-                        <SearchIcon size={18} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
                         <input
                             ref={inputRef}
                             type="text"
                             placeholder="Rechercher une adresse"
-                            className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-gray-400 focus:border-transparent"
+                            className="w-full px-4 py-2 pr-10 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                             onKeyDown={handleKeyDown}
                             onChange={handleSearch}
                             onFocus={handleFocus}
@@ -324,12 +201,22 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
                         {searchQuery && (
                             <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 cursor-pointer" onClick={() => {
                                 setSearchQuery('');
-                                setResults([]);
-                                setSelectedIndex(-1);
-                            }}><ClearSearchBarIcon /></span>
+                                clearResults();
+                                resetSelection();
+                            }}>
+                                <XCircle size={20} />
+                            </span>
                         )}
                     </div>
                 </>
+
+                <button className="text-gray-500"
+                    onClick={handleSearch}
+                >
+                    <div className="transition-all scale-100 hover:scale-105 px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10">
+                        <SearchIcon size={20} />
+                    </div>
+                </button>
             </div>
 
             {(results.length > 0 || (isFocused && recentSearches.length > 0 && !searchQuery)) && (
@@ -396,9 +283,7 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
                                     <li>
                                         <button
                                             className="w-full text-gray-500 bg-gray-100 hover:bg-gray-200 transition-all duration-150 cursor-pointer rounded-3xl px-6 py-1"
-                                            onClick={() => {
-                                                handleDeleteRecentSearches();
-                                            }}
+                                            onClick={deleteAllRecentSearches}
                                         >
                                             Supprimer les recherches récentes
                                         </button>
@@ -411,28 +296,5 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
                 </>
             )}
         </div>
-    )
-}
-
-function ClearSearchBarIcon() {
-    return (
-        <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-        >
-            <path
-                d="M16.3394 9.32245C16.7434 8.94589 16.7657 8.31312 16.3891 7.90911C16.0126 7.50509 15.3798 7.48283 14.9758 7.85938L12.0497 10.5866L9.32245 7.66048C8.94589 7.25647 8.31312 7.23421 7.90911 7.61076C7.50509 7.98731 7.48283 8.62008 7.85938 9.0241L10.5866 11.9502L7.66048 14.6775C7.25647 15.054 7.23421 15.6868 7.61076 16.0908C7.98731 16.4948 8.62008 16.5171 9.0241 16.1405L11.9502 13.4133L14.6775 16.3394C15.054 16.7434 15.6868 16.7657 16.0908 16.3891C16.4948 16.0126 16.5171 15.3798 16.1405 14.9758L13.4133 12.0497L16.3394 9.32245Z"
-                fill="currentColor"
-            />
-            <path
-                fill-rule="evenodd"
-                clip-rule="evenodd"
-                d="M1 12C1 5.92487 5.92487 1 12 1C18.0751 1 23 5.92487 23 12C23 18.0751 18.0751 23 12 23C5.92487 23 1 18.0751 1 12ZM12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12C21 16.9706 16.9706 21 12 21Z"
-                fill="currentColor"
-            />
-        </svg>
     )
 }

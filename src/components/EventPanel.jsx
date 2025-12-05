@@ -1015,7 +1015,7 @@ export default function EventPanel({
                                         }`}
                                 >
                                     {isEditMode ? <EyeOff size={16} /> : <Pencil size={16} />}
-                                    {isEditMode ? 'Quitter le mode placement ' : 'Mode placement d\'équipements'}
+                                    {isEditMode ? 'Terminer l\'édition' : 'Mode édition'}
                                 </button>
                                 {isEditMode && (
                                     <p className="text-xs text-gray-500 mt-2 text-center">
