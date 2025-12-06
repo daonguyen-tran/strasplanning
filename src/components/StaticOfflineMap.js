@@ -977,10 +977,21 @@ const StaticOfflineMap = ({
         coords = geoJson.coordinates[0].map(c => [c[1], c[0]]);
       }
 
+      // Fonction pour assombrir une couleur hex
+      const darkenColor = (color) => {
+        const hex = color.replace('#', '');
+        const r = Math.max(0, parseInt(hex.substring(0, 2), 16) - 60);
+        const g = Math.max(0, parseInt(hex.substring(2, 4), 16) - 60);
+        const b = Math.max(0, parseInt(hex.substring(4, 6), 16) - 60);
+        return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+      };
+
+      const darkerColor = darkenColor(zoneColor);
+
       const polygon = L.polygon(coords, {
-        color: isSelected ? '#FF4500' : zoneColor,
-        weight: isSelected ? 4 : 3,
-        opacity: isSelected ? 1 : 0.8,
+        color: isSelected ? '#C41E3A' : darkerColor,
+        weight: isSelected ? 6 : 4,
+        opacity: isSelected ? 1 : 0.95,
         fillColor: zoneColor,
         fillOpacity: isSelected ? 0.4 : 0.3,
         isZoneLayer: true,
