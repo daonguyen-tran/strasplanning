@@ -339,30 +339,6 @@ export default function PointDetailsPanel({
           {!isEditing ? (
             <>
               {/* Affichage du résumé */}
-              <div className="mb-6">
-                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
-                  Localisation
-                </h3>
-                <div className="space-y-2">
-                  <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-                    <span className="text-sm text-gray-600 font-medium">
-                      Latitude
-                    </span>
-                    <span className="text-sm text-gray-900 font-semibold">
-                      {coords.lat?.toFixed(6) || "N/A"}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center pb-2">
-                    <span className="text-sm text-gray-600 font-medium">
-                      Longitude
-                    </span>
-                    <span className="text-sm text-gray-900 font-semibold">
-                      {coords.lng?.toFixed(6) || "N/A"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
               {selectedEquipment && (
                 <div className="mb-6">
                   <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
@@ -404,7 +380,7 @@ export default function PointDetailsPanel({
                           Date de pose
                         </span>
                         <span className="text-sm text-gray-900 font-semibold">
-                          {new Date(formData.installationDateTime).toLocaleString('fr-FR')}
+                          {new Date(formData.installationDateTime).toLocaleString('fr-FR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
                     )}
@@ -414,7 +390,7 @@ export default function PointDetailsPanel({
                           Date de dépose
                         </span>
                         <span className="text-sm text-gray-900 font-semibold">
-                          {new Date(formData.removalDateTime).toLocaleString('fr-FR')}
+                          {new Date(formData.removalDateTime).toLocaleString('fr-FR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
                     )}
@@ -430,12 +406,6 @@ export default function PointDetailsPanel({
                   <div className="flex justify-between items-center pb-2 border-b border-gray-100">
                     <span className="text-sm text-gray-600 font-medium">Groupe</span>
                     <span className="text-sm text-gray-900 font-semibold">{customData.group}</span>
-                  </div>
-                )}
-                {typeof customData.order === 'number' && (
-                  <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-                    <span className="text-sm text-gray-600 font-medium">Ordre</span>
-                    <span className="text-sm text-gray-900 font-semibold">{customData.order}</span>
                   </div>
                 )}
                 {customData.completed && (
@@ -476,20 +446,6 @@ export default function PointDetailsPanel({
                     </div>
                   </div>
                 )}
-              </div>
-
-              <div className="mb-6">
-                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
-                  Système
-                </h3>
-                <div className="flex justify-between items-center pb-2">
-                  <span className="text-sm text-gray-600 font-medium">
-                    Statut
-                  </span>
-                  <span className="text-sm text-gray-900 font-semibold">
-                    {customData.saved ? "Enregistré" : "En attente"}
-                  </span>
-                </div>
               </div>
 
               <div className="flex gap-2 pt-6 border-t border-gray-200">
