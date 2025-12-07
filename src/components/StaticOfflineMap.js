@@ -67,7 +67,7 @@ const StaticOfflineMap = ({
   const STRASBOURG_CENTER = [48.583328, 7.75];
   const DEFAULT_ZOOM = 15;
   const MIN_ZOOM = 12;
-  const MAX_ZOOM = 18;
+  const MAX_ZOOM = 20;
 
   // Define bounds for the downloaded area - expanded to cover all downloaded tiles
   const MAP_BOUNDS = [
