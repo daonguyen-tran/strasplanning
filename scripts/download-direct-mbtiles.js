@@ -18,7 +18,7 @@ const TILE_SERVER = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}
 // const TILE_SERVER = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 
 const MIN_ZOOM = 11;
-const MAX_ZOOM = 19;
+const MAX_ZOOM = 20;
 const CONCURRENT_DOWNLOADS = 2000; // High concurrency
 const BATCH_SIZE = 1000; // Database commit batch size
 const MAX_RETRIES = 3;
