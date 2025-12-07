@@ -45,7 +45,7 @@
     "generate:addresses": "node scripts/generate-addresses.js",
     "db:seed": "prisma db seed",
     "db:reset": "npx prisma db push --force-reset && npm run db:seed",
-    "map:download": "node scrits/download-direct-mbtiles.js",
+    "map:download": "node scripts/download-direct-mbtiles.js",
     
     
     "build-react": "react-scripts build",
