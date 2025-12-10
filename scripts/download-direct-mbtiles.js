@@ -13,7 +13,7 @@ const http = require('http');
 const sqlite3 = require('sqlite3');
 
 // --- CONFIGURATION ---
-const OUTPUT_FILE = path.join(__dirname, '..', 'tiles-data', 'base.mbtiles');
+const OUTPUT_FILE = path.join(__dirname, '..', 'tiles-data', 'standard.mbtiles');
 const TILE_SERVER = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png';
 // const TILE_SERVER = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 
@@ -154,7 +154,7 @@ function downloadBuffer(url, attempt = 1) {
 // --- MAIN ---
 async function main() {
     console.log('🚀 Starting Direct-to-MBTiles Downloader');
-    
+
     // Ensure output dir
     const dir = path.dirname(OUTPUT_FILE);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -191,7 +191,7 @@ async function main() {
     let failed = 0;
     let bytes = 0;
     const startTime = Date.now();
-    
+
     // Database Writer Loop
     const writeQueue = [];
     let isWriting = false;
@@ -199,20 +199,20 @@ async function main() {
     const flushDB = async () => {
         if (writeQueue.length === 0 || isWriting) return;
         isWriting = true;
-        
+
         const batch = writeQueue.splice(0, BATCH_SIZE);
-        
+
         return new Promise((resolve) => {
             db.serialize(() => {
                 db.run('BEGIN TRANSACTION');
                 const stmt = db.prepare('INSERT OR REPLACE INTO tiles (zoom_level, tile_column, tile_row, tile_data) VALUES (?, ?, ?, ?)');
-                
+
                 for (const item of batch) {
                     // Convert Google Y to TMS Y
                     const tmsY = (Math.pow(2, item.z) - 1) - item.y;
                     stmt.run(item.z, item.x, tmsY, item.data);
                 }
-                
+
                 stmt.finalize();
                 db.run('COMMIT', () => {
                     isWriting = false;
@@ -229,7 +229,7 @@ async function main() {
             try {
                 const url = TILE_SERVER.replace('{z}', tile.z).replace('{x}', tile.x).replace('{y}', tile.y);
                 const data = await downloadBuffer(url);
-                
+
                 writeQueue.push({ ...tile, data });
                 bytes += data.length;
                 processed++;
@@ -249,7 +249,7 @@ async function main() {
                 const speed = Math.round(processed / elapsed);
                 const pct = Math.round((processed / (processed + queue.length)) * 100);
                 const mb = (bytes / 1024 / 1024).toFixed(1);
-                
+
                 // Find current zoom
                 const currentZ = tile.z;
                 const zInfo = zoomStats[currentZ] ? `[Z${currentZ}]` : '';
@@ -273,7 +273,7 @@ async function main() {
     console.log('\n\nFinalizing metadata...');
     const bounds = "-180,-85,180,85"; // Simplified
     const center = "7.75,48.57,12";
-    
+
     db.serialize(() => {
         const stmt = db.prepare('INSERT OR REPLACE INTO metadata (name, value) VALUES (?, ?)');
         stmt.run('name', 'Strasbourg Offline');
@@ -286,7 +286,7 @@ async function main() {
         stmt.run('minzoom', MIN_ZOOM);
         stmt.run('maxzoom', MAX_ZOOM);
         stmt.finalize();
-        
+
         console.log('Optimizing DB...');
         db.run('PRAGMA optimize', () => {
             db.close();
