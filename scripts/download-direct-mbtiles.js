@@ -19,7 +19,7 @@ const TILE_SERVER = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}
 
 const MIN_ZOOM = 11;
 const MAX_ZOOM = 20;
-const CONCURRENT_DOWNLOADS = 2000; // High concurrency
+const CONCURRENT_DOWNLOADS = 2500; // High concurrency
 const BATCH_SIZE = 1000; // Database commit batch size
 const MAX_RETRIES = 3;
 
