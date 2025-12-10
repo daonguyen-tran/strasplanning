@@ -1,0 +1,988 @@
+import React, { useState, useEffect, useMemo } from "react";
+import { X, Edit, Trash2, Save, AlertCircle, ChevronDown, Image, ZoomIn } from "lucide-react";
+import { ConfirmDialog } from "../ui";
+import { validateInstallationDates, validateDatesWithinEvent } from "../../utils/validators/equipmentValidators";
+import { findZoneContainingPoint, calculateNextOrder } from "../../utils/geometry";
+import api from "../../services/api";
+
+export default function PointDetailsPanel({
+  marker,
+  equipmentOptions,
+  selectedEvent,
+  eventZones = [],
+  eventPoints = [],
+  onClose,
+  onDelete,
+  onSave,
+}) {
+  // Auto-open in edit mode if marker is not saved
+  const [isEditing, setIsEditing] = useState(!marker?.customData?.saved);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [dateWarning, setDateWarning] = useState(null);
+  const [selectedPhoto, setSelectedPhoto] = useState(null); // For photo modal
+  
+  // Validation errors state
+  const [validationErrors, setValidationErrors] = useState({});
+
+  // Find zone containing point coordinates
+  const coords = marker?.customData?.coords || { lat: 0, lng: 0 };
+  const detectedZone = useMemo(() => {
+    return findZoneContainingPoint(coords, eventZones);
+  }, [coords, eventZones]);
+
+  // Initialize form data with marker data or defaults from selected event
+  const [formData, setFormData] = useState(() => {
+    // Convert dates to ISO string format for datetime-local input
+    const formatDateForInput = (date) => {
+      if (!date) return "";
+      const d = typeof date === 'string' ? new Date(date) : date;
+      if (isNaN(d.getTime())) return "";
+      return d.toISOString().slice(0, 16);
+    };
+
+    // Get marker dates if they exist and are not empty
+    const markerInstallation = marker?.customData?.installationDateTime;
+    const markerRemoval = marker?.customData?.removalDateTime;
+
+    // Calculate default dates: start + 1h and end - 1h
+    let defaultInstallation = "";
+    let defaultRemoval = "";
+
+    if (selectedEvent?.startDate) {
+      const startDate = new Date(selectedEvent.startDate);
+      startDate.setHours(startDate.getHours() + 1); // +1 heure après le début
+      defaultInstallation = formatDateForInput(startDate);
+    }
+
+    if (selectedEvent?.endDate) {
+      const endDate = new Date(selectedEvent.endDate);
+      endDate.setHours(endDate.getHours() - 1); // -1 heure avant la fin
+      defaultRemoval = formatDateForInput(endDate);
+    }
+
+    // Use marker dates if valid, otherwise use calculated defaults
+    const installationDate = markerInstallation && markerInstallation.length > 0
+      ? formatDateForInput(markerInstallation)
+      : defaultInstallation;
+
+    const removalDate = markerRemoval && markerRemoval.length > 0
+      ? formatDateForInput(markerRemoval)
+      : defaultRemoval;
+
+    // Calculate default order based on existing points
+    const defaultOrder = calculateNextOrder(eventPoints, null);
+    const markerOrder = marker?.customData?.order;
+    const order = (typeof markerOrder === 'number' && markerOrder > 0) ? markerOrder : defaultOrder;
+
+    // Detect zone for new points
+    const markerGroup = marker?.customData?.group;
+    let defaultGroup = markerGroup || "";
+    
+    // For new unsaved points, try to detect zone from coordinates
+    if (!marker?.customData?.saved && !markerGroup) {
+      const detected = findZoneContainingPoint(coords, eventZones);
+      if (detected) {
+        defaultGroup = detected.name || detected.id?.toString() || "";
+      }
+    }
+
+    return {
+      equipmentId: marker?.customData?.equipmentId || "",
+      lengthOptionId: marker?.customData?.lengthOptionId || "",
+      quantity: marker?.customData?.quantity || 1,
+      installationDateTime: installationDate,
+      removalDateTime: removalDate,
+      description: marker?.customData?.description || "",
+      group: defaultGroup,
+      zoneId: marker?.customData?.zoneId || (detectedZone?.id || null),
+      order: order,
+      completed: marker?.customData?.completed || false,
+    };
+  });
+
+  const customData = marker?.customData || {};
+  const selectedEquipment = equipmentOptions.find(
+    (e) => String(e.value) === String(formData.equipmentId)
+  );
+
+  // Unique radio group name based on marker ID
+  const radioGroupName = `panel-length-${marker?.customData?.markerId || 'default'}`;
+
+  // Validation des dates à chaque changement
+  useEffect(() => {
+    if (formData.installationDateTime || formData.removalDateTime) {
+      // Validation ordre des dates
+      const orderValidation = validateInstallationDates(
+        formData.installationDateTime,
+        formData.removalDateTime
+      );
+      if (!orderValidation.valid) {
+        setDateWarning(orderValidation.error);
+        return;
+      }
+
+      // Validation dans la période de l'événement
+      if (selectedEvent) {
+        const eventValidation = validateDatesWithinEvent(
+          formData.installationDateTime,
+          formData.removalDateTime,
+          selectedEvent.startDate,
+          selectedEvent.endDate
+        );
+        if (!eventValidation.valid) {
+          setDateWarning(eventValidation.error);
+          return;
+        }
+      }
+    }
+    setDateWarning(null);
+  }, [formData.installationDateTime, formData.removalDateTime, selectedEvent]);
+
+  const handleEditClick = () => {
+    setIsEditing(true);
+  };
+
+  const handleDeleteClick = () => {
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDelete = () => {
+    if (onDelete) {
+      onDelete(marker);
+      onClose();
+    }
+  };
+
+  const handleSaveClick = async () => {
+    // Validate all required fields
+    const errors = {};
+    
+    if (!formData.equipmentId) {
+      errors.equipmentId = "Veuillez sélectionner un équipement";
+    }
+    if (!formData.lengthOptionId) {
+      errors.lengthOptionId = "Veuillez sélectionner une variante";
+    }
+    
+    // Set validation errors
+    setValidationErrors(errors);
+    
+    // If there are errors, don't save
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+    
+    // Vérifier les warnings de date
+    if (dateWarning) {
+      const proceed = window.confirm(`Attention: ${dateWarning}\n\nVoulez-vous quand même enregistrer ?`);
+      if (!proceed) return;
+    }
+    if (onSave) {
+      // Convert IDs to integers before saving
+      const formDataWithInts = {
+        equipmentId: parseInt(formData.equipmentId, 10),
+        lengthOptionId: parseInt(formData.lengthOptionId, 10),
+        quantity: parseInt(formData.quantity, 10) || 1,
+        installationDateTime: formData.installationDateTime || null,
+        removalDateTime: formData.removalDateTime || null,
+        group: formData.group || null,
+        zoneId: formData.zoneId || null,
+        order: parseInt(formData.order, 10) || 0,
+      };
+
+      // If point exists in DB, update its details first
+      if (marker.customData?.dbPointId && api && api.mapPoint && api.mapPoint.update) {
+          try {
+              await api.mapPoint.update({
+                  id: marker.customData.dbPointId,
+                  description: formData.description,
+                  group: formData.group,
+                  order: parseInt(formData.order) || 0,
+                  completed: formData.completed
+              });
+              // Update local marker data to reflect changes immediately
+              marker.customData.description = formData.description;
+              marker.customData.group = formData.group;
+              marker.customData.order = parseInt(formData.order) || 0;
+              marker.customData.completed = formData.completed;
+          } catch (err) {
+              console.error("Error updating point details:", err);
+          }
+      }
+
+      await onSave(marker, formDataWithInts);
+      setIsEditing(false);
+      onClose();
+    }
+  };
+
+  const handleCancelEdit = () => {
+    // If marker is not saved, delete it (user cancelled creation)
+    if (!marker?.customData?.saved) {
+      if (onDelete) {
+        onDelete(marker);
+      }
+      onClose();
+    } else {
+      // Otherwise just exit edit mode
+      setIsEditing(false);
+      setFormData({
+        equipmentId: marker?.customData?.equipmentId || "",
+        lengthOptionId: marker?.customData?.lengthOptionId || "",
+        quantity: marker?.customData?.quantity || 1,
+        installationDateTime: marker?.customData?.installationDateTime || "",
+        removalDateTime: marker?.customData?.removalDateTime || "",
+        description: marker?.customData?.description || "",
+        group: marker?.customData?.group || "",
+        order: marker?.customData?.order || 0,
+        completed: marker?.customData?.completed || false,
+      });
+    }
+  };
+
+  const handleEquipmentChange = (e) => {
+    setFormData({
+      ...formData,
+      equipmentId: e.target.value,
+      lengthOptionId: "",
+    });
+  };
+
+  const handleLengthChange = (e) => {
+    setFormData({
+      ...formData,
+      lengthOptionId: e.target.value,
+    });
+  };
+
+  const handleQuantityChange = (e) => {
+    setFormData({
+      ...formData,
+      quantity: parseInt(e.target.value) || 1,
+    });
+  };
+
+  const handleBackdropClick = () => {
+    // If marker is not saved and user closes, delete it
+    if (!marker?.customData?.saved && onDelete) {
+      onDelete(marker);
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    const handleEscapeKey = (e) => {
+      if (e.key === "Escape") {
+        handleBackdropClick();
+      }
+    };
+
+    window.addEventListener("keydown", handleEscapeKey);
+    return () => {
+      window.removeEventListener("keydown", handleEscapeKey);
+    };
+  }, [marker, onDelete, onClose]);
+
+  return (
+    <>
+      {/* Backdrop overlay */}
+      <div
+        className="fixed inset-0 bg-black bg-opacity-30"
+        style={{ zIndex: 9998 }}
+        onClick={handleBackdropClick}
+      />
+
+      {/* Panel */}
+      <div
+        className="fixed top-0 right-0 h-screen w-96 bg-white shadow-xl overflow-y-auto"
+        style={{
+          animation: "slideInRight 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)",
+          zIndex: 9999,
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <style>{`
+        @keyframes slideInRight {
+          from {
+            transform: translateX(100%);
+            opacity: 0;
+          }
+          to {
+            transform: translateX(0);
+            opacity: 1;
+          }
+        }
+      `}</style>
+        {/* Header */}
+        <div
+          className="sticky top-0 flex justify-between items-center px-5 py-5 bg-white border-b border-gray-200"
+          style={{ zIndex: 10 }}
+        >
+          <h2 className="text-lg font-semibold text-gray-800">
+            {marker?.customData?.saved ? "Détails du point" : "Nouveau point"}
+          </h2>
+          <button
+            onClick={() => {
+              // If marker is not saved and user closes, delete it
+              if (!marker?.customData?.saved && onDelete) {
+                onDelete(marker);
+              }
+              onClose();
+            }}
+            className="bg-gray-100 hover:bg-gray-200 text-gray-500 w-8 h-8 rounded-full flex items-center justify-center transition-all"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="p-5">
+          {!isEditing ? (
+            <>
+              {/* Affichage du résumé */}
+              {selectedEquipment && (
+                <div className="mb-6">
+                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
+                    Équipement
+                  </h3>
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+                      <span className="text-sm text-gray-600 font-medium">
+                        Type
+                      </span>
+                      <span className="text-sm text-gray-900 font-semibold">
+                        {selectedEquipment.label}
+                      </span>
+                    </div>
+                    {formData.lengthOptionId && (
+                      <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+                        <span className="text-sm text-gray-600 font-medium">
+                          Longueur/Variante
+                        </span>
+                        <span className="text-sm text-gray-900 font-semibold">
+                          {selectedEquipment.lengths?.find(
+                            (l) =>
+                              String(l.id) === String(formData.lengthOptionId)
+                          )?.label || "N/A"}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+                      <span className="text-sm text-gray-600 font-medium">
+                        Quantité
+                      </span>
+                      <span className="text-sm text-gray-900 font-semibold">
+                        {formData.quantity}
+                      </span>
+                    </div>
+                    {formData.installationDateTime && (
+                      <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+                        <span className="text-sm text-gray-600 font-medium">
+                          Date de pose
+                        </span>
+                        <span className="text-sm text-gray-900 font-semibold">
+                          {new Date(formData.installationDateTime).toLocaleString('fr-FR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                    )}
+                    {formData.removalDateTime && (
+                      <div className="flex justify-between items-center pb-2">
+                        <span className="text-sm text-gray-600 font-medium">
+                          Date de dépose
+                        </span>
+                        <span className="text-sm text-gray-900 font-semibold">
+                          {new Date(formData.removalDateTime).toLocaleString('fr-FR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="mb-6">
+                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
+                  Détails Import
+                </h3>
+                {customData.group && (
+                  <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600 font-medium">Groupe</span>
+                    <span className="text-sm text-gray-900 font-semibold">{customData.group}</span>
+                  </div>
+                )}
+                {customData.completed && (
+                  <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600 font-medium">État</span>
+                    <span className="text-sm text-green-600 font-bold">Terminé</span>
+                  </div>
+                )}
+                {customData.photos && customData.photos.length > 0 && (
+                  <div className="mt-4">
+                    <div className="flex items-center gap-2 mb-3">
+                      <Image size={16} className="text-gray-500" />
+                      <span className="text-sm text-gray-600 font-medium">Photos ({customData.photos.length})</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {customData.photos.map((photo, idx) => {
+                         let src = photo.base64 || photo.uri;
+                         if (photo.base64 && !photo.base64.startsWith('data:')) {
+                             src = `data:image/jpeg;base64,${photo.base64}`;
+                         }
+                         return (
+                           <div 
+                             key={photo.id || idx} 
+                             className="relative group cursor-pointer"
+                             onClick={() => setSelectedPhoto(src)}
+                           >
+                             <img 
+                               src={src} 
+                               alt={`Photo ${idx+1}`} 
+                               className="w-full h-24 object-cover rounded-lg border border-gray-200 hover:border-blue-400 transition-all"
+                             />
+                             <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 rounded-lg transition-all flex items-center justify-center">
+                               <ZoomIn size={20} className="text-white opacity-0 group-hover:opacity-100 transition-all" />
+                             </div>
+                           </div>
+                         );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex gap-2 pt-6 border-t border-gray-200">
+                <button
+                  onClick={handleEditClick}
+                  className="flex-1 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-500 font-medium rounded-3xl transition-all flex items-center justify-center gap-2"
+                >
+                  <Edit size={16} />
+                  <span>Modifier</span>
+                </button>
+                <button
+                  onClick={handleDeleteClick}
+                  className="flex-1 px-4 py-2 bg-red-100 hover:bg-red-200 text-red-600 font-medium rounded-3xl transition-all flex items-center justify-center gap-2"
+                >
+                  <Trash2 size={16} />
+                  <span>Supprimer</span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Formulaire d'édition */}
+              <div className="mb-4">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                  Équipement *
+                </label>
+                <select
+                  value={formData.equipmentId}
+                  onChange={(e) => {
+                    handleEquipmentChange(e);
+                    setValidationErrors(prev => ({ ...prev, equipmentId: null }));
+                  }}
+                  className={`w-full px-3 py-2 border-2 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                    validationErrors.equipmentId ? 'border-red-400 bg-red-50' : 'border-gray-300'
+                  }`}
+                >
+                  <option value="">Sélectionner un équipement</option>
+                  {equipmentOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                {validationErrors.equipmentId && (
+                  <p className="mt-1 text-xs text-red-600">{validationErrors.equipmentId}</p>
+                )}
+              </div>
+
+              {formData.equipmentId && selectedEquipment && (
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Longueur / Variante *
+                  </label>
+                  {selectedEquipment.lengths &&
+                    selectedEquipment.lengths.length > 0 ? (
+                    <div className={`space-y-2 p-3 rounded-xl ${validationErrors.lengthOptionId ? 'bg-red-50 border border-red-200' : ''}`}>
+                      {selectedEquipment.lengths.map((len) => (
+                        <label
+                          key={len.id}
+                          className="flex items-center cursor-pointer"
+                        >
+                          <input
+                            type="radio"
+                            name={radioGroupName}
+                            value={len.id}
+                            checked={
+                              String(formData.lengthOptionId) === String(len.id)
+                            }
+                            onChange={(e) => {
+                              handleLengthChange(e);
+                              setValidationErrors(prev => ({ ...prev, lengthOptionId: null }));
+                            }}
+                            className="mr-2"
+                          />
+                          <span className="text-sm text-gray-700">
+                            {len.label}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-sm text-gray-500">
+                      Aucune variante disponible
+                    </div>
+                  )}
+                  {validationErrors.lengthOptionId && (
+                    <p className="mt-1 text-xs text-red-600">{validationErrors.lengthOptionId}</p>
+                  )}
+                </div>
+              )}
+
+              <div className="mb-6">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                  Quantité
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={formData.quantity}
+                  onChange={handleQuantityChange}
+                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+
+              <div className="mb-6 border-t border-gray-200 pt-4">
+                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
+                  Détails supplémentaires
+                </h3>
+                
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Groupe / Zone
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={formData.group}
+                      onChange={(e) => setFormData({...formData, group: e.target.value})}
+                      className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent appearance-none bg-white"
+                    >
+                      <option value="">Aucune zone</option>
+                      {eventZones.map((zone) => (
+                        <option key={zone.id} value={zone.name || zone.id}>
+                          {zone.name || `Zone ${zone.id}`}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={16} className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  </div>
+                  {detectedZone && formData.group !== (detectedZone.name || detectedZone.id?.toString()) && (
+                    <p className="mt-1 text-xs text-blue-600">
+                      💡 Ce point est situé dans "{detectedZone.name || `Zone ${detectedZone.id}`}"
+                    </p>
+                  )}
+                </div>
+
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Ordre
+                  </label>
+                  <input
+                    type="number"
+                    value={formData.order}
+                    onChange={(e) => setFormData({...formData, order: e.target.value})}
+                    className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Commentaire
+                  </label>
+                  <textarea
+                    value={formData.description}
+                    onChange={(e) => setFormData({...formData, description: e.target.value})}
+                    className="w-full px-3 py-2 border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    rows="3"
+                  />
+                </div>
+
+                <div className="mb-4 flex items-center">
+                  <input
+                    type="checkbox"
+                    id="completed-check"
+                    checked={formData.completed}
+                    onChange={(e) => setFormData({...formData, completed: e.target.checked})}
+                    className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500 border-gray-300"
+                  />
+                  <label htmlFor="completed-check" className="ml-2 text-sm text-gray-700 font-medium">
+                    Marquer comme terminé
+                  </label>
+                </div>
+              </div>
+
+              {/* Temporal planning */}
+              <div className="mb-6">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                  Date et heure de pose
+                </label>
+                <input
+                  type="datetime-local"
+                  value={formData.installationDateTime}
+                  onChange={(e) => setFormData({ ...formData, installationDateTime: e.target.value })}
+                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+
+              <div className="mb-6">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                  Date et heure de dépose
+                </label>
+                <input
+                  type="datetime-local"
+                  value={formData.removalDateTime}
+                  onChange={(e) => setFormData({ ...formData, removalDateTime: e.target.value })}
+                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+
+              {/* Warning de validation des dates */}
+              {dateWarning && (
+                <div className="flex items-start gap-2 p-3 bg-yellow-50 border border-yellow-200 rounded-xl mb-4">
+                  <AlertCircle size={18} className="text-yellow-600 flex-shrink-0 mt-0.5" />
+                  <p className="text-sm text-yellow-800">{dateWarning}</p>
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-6 border-t border-gray-200">
+                <button
+                  onClick={handleSaveClick}
+                  className="flex-1 px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white font-semibold rounded-3xl transition-all hover:shadow-lg"
+                >
+                  Enregistrer
+                </button>
+                <button
+                  onClick={handleCancelEdit}
+                  className="flex-1 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-500 font-medium rounded-3xl transition-all"
+                >
+                  Annuler
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Modal de confirmation de suppression */}
+        <ConfirmDialog
+          isOpen={showDeleteConfirm}
+          onClose={() => setShowDeleteConfirm(false)}
+          onConfirm={confirmDelete}
+          title="Supprimer cet équipement ?"
+          message="Cette action est irréversible. L'équipement sera supprimé de la carte."
+          details={selectedEquipment ? [
+            `${selectedEquipment.label}`,
+            `Quantité: ${formData.quantity}`,
+            `Position: ${coords.lat?.toFixed(4)}, ${coords.lng?.toFixed(4)}`
+          ] : null}
+          variant="danger"
+        />
+      </div>
+
+      {/* Modal de visualisation photo */}
+      {selectedPhoto && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center"
+          style={{ zIndex: 10001 }}
+          onClick={() => setSelectedPhoto(null)}
+        >
+          <button
+            className="absolute top-4 right-4 text-white hover:text-gray-300 transition-colors"
+            onClick={() => setSelectedPhoto(null)}
+          >
+            <X size={32} />
+          </button>
+          <img 
+            src={selectedPhoto} 
+            alt="Photo en plein écran" 
+            className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+// Keep the old functions for backward compatibility with popups (if needed)
+export function createFormForMarker(
+  m,
+  map,
+  equipmentOptions,
+  onSave,
+  onCancel,
+  api
+) {
+  const container = document.createElement("div");
+  container.style.minWidth = "240px";
+
+  const data = m.customData || {
+    equipmentId: null,
+    lengthOptionId: null,
+    quantity: 1,
+  };
+
+  container.innerHTML = `
+    <div>
+      <label style="font-weight:600">Équipement</label><br/>
+      <select id="equip-select" style="width:100%; margin-bottom:6px;"></select>
+
+      <label style="font-weight:600">Longueur / Variante</label><br/>
+      <div id="length-group" style="margin-bottom:6px;"></div>
+
+      <label style="font-weight:600">Quantité</label><br/>
+      <input id="qty-input" type="number" min="1" value="${data.quantity || 1
+    }" style="width:100%; margin-bottom:8px;">
+
+      <div style="display:flex; gap:6px; justify-content:flex-end;">
+        <button id="save-btn" style="padding:4px 8px;">Enregistrer</button>
+        <button id="cancel-btn" style="padding:4px 8px;">Annuler</button>
+      </div>
+    </div>
+  `;
+
+  const select = container.querySelector("#equip-select");
+  const lengthGroup = container.querySelector("#length-group");
+  const qtyInput = container.querySelector("#qty-input");
+  const saveBtn = container.querySelector("#save-btn");
+  const cancelBtn = container.querySelector("#cancel-btn");
+
+  if (!equipmentOptions || equipmentOptions.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.text = "Aucun équipement disponible";
+    opt.disabled = true;
+    select.appendChild(opt);
+  } else {
+    equipmentOptions.forEach((opt) => {
+      const o = document.createElement("option");
+      o.value = opt.value;
+      o.text = opt.label;
+      if (data.equipmentId && String(data.equipmentId) === String(opt.value)) {
+        o.selected = true;
+      }
+      select.appendChild(o);
+    });
+  }
+
+  function renderLengthOptions(equipmentId) {
+    lengthGroup.innerHTML = "";
+
+    if (!equipmentId) {
+      lengthGroup.innerHTML = `<div style="color:#666; font-size:0.9em;">Sélectionnez un équipement</div>`;
+      return;
+    }
+
+    const equipment = equipmentOptions.find(
+      (e) => String(e.value) === String(equipmentId)
+    );
+    if (!equipment) return;
+
+    const lengths = equipment.lengths || [];
+    if (lengths.length === 0) {
+      lengthGroup.innerHTML = `<div style="color:#666; font-size:0.9em;">Aucune variante</div>`;
+      return;
+    }
+
+    lengths.forEach((len, idx) => {
+      const id = `len-${equipmentId}-${len.id}`;
+      const wrapper = document.createElement("label");
+      wrapper.style.display = "block";
+      wrapper.style.marginBottom = "4px";
+
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = `length-${equipmentId}`;
+      radio.value = String(len.id);
+
+      if (
+        data.lengthOptionId &&
+        String(data.lengthOptionId) === String(len.id)
+      ) {
+        radio.checked = true;
+      } else if (idx === 0 && !data.lengthOptionId) {
+        radio.checked = true;
+      }
+
+      wrapper.appendChild(radio);
+      wrapper.appendChild(
+        document.createTextNode(` ${len.label || len.lengthMeters + " m"}`)
+      );
+      lengthGroup.appendChild(wrapper);
+    });
+  }
+
+  if (select.value) {
+    renderLengthOptions(select.value);
+  }
+
+  select.addEventListener("change", () => {
+    renderLengthOptions(select.value);
+  });
+
+  const updateFromForm = () => {
+    const equipId = select.value;
+    const checkedRadio = lengthGroup.querySelector(
+      'input[type="radio"]:checked'
+    );
+    const lengthId = checkedRadio ? checkedRadio.value : null;
+    const qty = Math.max(1, parseInt(qtyInput.value || "1", 10));
+
+    m.customData = {
+      ...m.customData,
+      equipmentId: equipId ? Number(equipId) : null,
+      lengthOptionId: lengthId ? Number(lengthId) : null,
+      quantity: qty,
+      coords: m.getLatLng
+        ? { lat: m.getLatLng().lat, lng: m.getLatLng().lng }
+        : m.customData?.coords,
+    };
+  };
+
+  saveBtn.addEventListener("click", async (evt) => {
+    evt.preventDefault();
+    updateFromForm();
+
+    if (api && m.customData.equipmentId) {
+      try {
+        const coords = m.getLatLng ? m.getLatLng() : m.customData.coords;
+
+        if (!m.customData.dbPointId) {
+          const pointResult = await api.mapPoint.create({
+            lat: coords.lat,
+            lng: coords.lng,
+            description: null,
+          });
+
+          if (pointResult.success && pointResult.data) {
+            m.customData.dbPointId = pointResult.data.id;
+          } else {
+            alert("Erreur lors de la sauvegarde du point");
+            return;
+          }
+        }
+
+        if (m.customData.dbPointEquipmentId) {
+          const updateResult = await api.mapPoint.updateEquipment({
+            id: m.customData.dbPointEquipmentId,
+            lengthOptionId: m.customData.lengthOptionId,
+            quantity: m.customData.quantity,
+          });
+
+          if (!updateResult.success) {
+            alert("Erreur lors de la mise à jour de l'équipement");
+            return;
+          }
+        } else {
+          const equipResult = await api.mapPoint.addEquipment({
+            pointId: m.customData.dbPointId,
+            equipmentId: m.customData.equipmentId,
+            lengthOptionId: m.customData.lengthOptionId,
+            quantity: m.customData.quantity,
+          });
+
+          if (equipResult.success && equipResult.data) {
+            m.customData.dbPointEquipmentId = equipResult.data.id;
+          } else {
+            alert("Erreur lors de l'ajout de l'équipement");
+            return;
+          }
+        }
+      } catch (error) {
+        alert("Erreur lors de la sauvegarde: " + error.message);
+        return;
+      }
+    }
+
+    m.customData.saved = true;
+    if (typeof onSave === "function") onSave(m);
+  });
+
+  cancelBtn.addEventListener("click", (evt) => {
+    evt.preventDefault();
+    if (typeof onCancel === "function") onCancel(m);
+  });
+
+  return container;
+}
+
+export function createSummaryForMarker(
+  m,
+  equipmentOptions,
+  onEdit,
+  onDelete,
+  api
+) {
+  const data = m.customData || {};
+  const container = document.createElement("div");
+  container.style.minWidth = "220px";
+
+  let equipmentLabel = "";
+  let lengthLabel = "";
+
+  if (data.equipmentId && equipmentOptions) {
+    const equipment = equipmentOptions.find(
+      (e) => String(e.value) === String(data.equipmentId)
+    );
+    if (equipment) {
+      equipmentLabel = equipment.label;
+
+      if (data.lengthOptionId && equipment.lengths) {
+        const length = equipment.lengths.find(
+          (l) => String(l.id) === String(data.lengthOptionId)
+        );
+        if (length) {
+          lengthLabel = length.label || length.lengthMeters + " m";
+        }
+      }
+    }
+  }
+
+  container.innerHTML = `
+    <div>
+      <div style="font-weight:600; margin-bottom:6px;">Point</div>
+      <div><strong>Équipement:</strong> ${equipmentLabel}</div>
+      <div><strong>Longueur:</strong> ${lengthLabel}</div>
+      <div><strong>Quantité:</strong> ${data.quantity || ""}</div>
+      <div style="margin-top:8px; display:flex; gap:6px; justify-content:flex-end;">
+        <button id="edit-btn" style="padding:4px 8px;">Modifier</button>
+        <button id="delete-btn" style="padding:4px 8px;">Supprimer</button>
+      </div>
+    </div>
+  `;
+
+  const editBtn = container.querySelector("#edit-btn");
+  const deleteBtn = container.querySelector("#delete-btn");
+
+  if (editBtn) {
+    editBtn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      if (typeof onEdit === "function") onEdit(m);
+    });
+  }
+
+  if (deleteBtn) {
+    deleteBtn.addEventListener("click", async (ev) => {
+      ev.preventDefault();
+
+      if (m.customData.dbPointId && api) {
+        try {
+          await api.mapPoint.delete(m.customData.dbPointId);
+        } catch (error) {
+          console.error("Erreur lors de la suppression:", error);
+        }
+      }
+
+      if (typeof onDelete === "function") onDelete(m);
+    });
+  }
+
+  return container;
+}

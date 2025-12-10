@@ -1,12 +1,16 @@
 const WebSocket = require('ws');
 const { getPrismaClient } = require('./database');
 const Bonjour = require('bonjour-service');
+const { ipcMain } = require('electron');
 
 let wss = null;
 let clients = [];
 let bonjourInstance = null;
 let bonjourService = null;
 let mainWindow = null;
+let pendingPOIs = null; // Store pending POIs awaiting event selection
+let pendingWs = null;   // Store WebSocket for response
+let pendingRequestId = null; // Store request ID for response
 
 // Allow main process to set the window reference for notifications
 function setMainWindow(window) {
@@ -74,6 +78,10 @@ function startSocketServer(port = 5555, prismaInstance = null) {
         console.log(`[Socket] Total clients: ${wss.clients.size}`);
         clients.push(ws);
 
+        // Setup heartbeat
+        ws.isAlive = true;
+        ws.on('pong', () => { ws.isAlive = true; });
+
         // Send welcome message
         try {
             ws.send(JSON.stringify({
@@ -107,13 +115,18 @@ function startSocketServer(port = 5555, prismaInstance = null) {
         });
     });
 
-    wss.on('error', (error) => {
-        if (error.code === 'EADDRINUSE') {
-            console.error(`[Socket] ✗ Port ${port} already in use`);
-            console.error('[Socket] Try a different port or kill the process using this port');
-        } else {
-            console.error('[Socket] ✗ WSS error:', error.message);
-        }
+    // Start heartbeat interval
+    const interval = setInterval(() => {
+        wss.clients.forEach((ws) => {
+            if (ws.isAlive === false) return ws.terminate();
+
+            ws.isAlive = false;
+            ws.ping();
+        });
+    }, 30000);
+
+    wss.on('close', () => {
+        clearInterval(interval);
     });
 }
 
@@ -136,10 +149,6 @@ async function handleMessage(ws, message, prisma) {
             await handleSendPOIs(ws, message.payload, prisma, requestId);
             break;
 
-        case 'request_pois':
-            await handleRequestPOIs(ws, prisma, requestId);
-            break;
-
         default:
             sendError(ws, `Unknown message type: ${type}`, requestId);
     }
@@ -147,349 +156,294 @@ async function handleMessage(ws, message, prisma) {
 
 /**
  * Handle POI data sent from mobile app
- * Converts POIs to MapPoints with proper equipment references
+ * Sends POIs to renderer for event selection before saving
  */
 async function handleSendPOIs(ws, pois, prisma, requestId) {
     try {
         if (!Array.isArray(pois) || pois.length === 0) {
             sendError(ws, 'Invalid POI data', requestId);
             if (mainWindow) {
-                mainWindow.webContents.send('import:result', { 
-                    success: false, 
-                    error: 'Aucune donnée reçue' 
+                mainWindow.webContents.send('import:result', {
+                    success: false,
+                    error: 'Aucune donnée reçue'
                 });
             }
             return;
         }
 
-        // Map mobile equipment types to desktop categories
-        const equipmentTypeToCategory = {
-            'Glissières béton armé (GBA)': 'GBA',
-            'Blocs de béton': 'BLOC_BETON',
-            'Barrières Vauban': 'BARRIERE_VAUBAN',
-            'Barrières Héras': 'BARRIERE_HERAS',
-            'Obstacles': 'OBSTACLE',
-            'Engins de blocage': 'ENGINS_BLOCAGE'
-        };
-
-        // Get existing MapPoints to check for duplicates
-        const existingMapPoints = await prisma.mapPoint.findMany({
-            include: {
-                equipments: {
-                    include: {
-                        equipment: true,
-                        lengthOption: true
-                    }
-                }
-            }
+        // Store pending data for later confirmation
+        pendingPOIs = pois;
+        console.log(`[Socket] Received ${pois.length} POIs`);
+        pois.forEach((p, i) => {
+            console.log(`[Socket] POI ${i}: type=${p.equipmentType}, photos=${p.photos ? p.photos.length : 0}`);
         });
+        pendingWs = ws;
+        pendingRequestId = requestId;
 
-        const savedPOIs = [];
-        const savedMapPoints = [];
-        let skippedDuplicates = 0;
-
-        for (const [index, poi] of pois.entries()) {
-            if (!poi || !poi.coordinates || typeof poi.coordinates.latitude !== 'number' || typeof poi.coordinates.longitude !== 'number') {
-                throw new Error(`POI at index ${index} is missing coordinates`);
-            }
-
-            const category = equipmentTypeToCategory[poi.equipmentType];
-
-            if (category) {
-                // Check if a similar MapPoint already exists
-                const tolerance = 0.00001; // ~1 meter tolerance for coordinates
-                const isDuplicate = existingMapPoints.some(existingPoint => {
-                    const latMatch = Math.abs(existingPoint.lat - poi.coordinates.latitude) < tolerance;
-                    const lngMatch = Math.abs(existingPoint.lng - poi.coordinates.longitude) < tolerance;
-                    
-                    if (latMatch && lngMatch && existingPoint.equipments.length > 0) {
-                        const existingEquip = existingPoint.equipments[0];
-                        const details = poi.equipmentDetails || {};
-                        
-                        // Check if equipment type matches
-                        if (existingEquip.equipment.category !== category) {
-                            return false;
-                        }
-                        
-                        // Check if quantity matches
-                        if (existingEquip.quantity !== (details.quantity || 1)) {
-                            return false;
-                        }
-                        
-                        // Check if length/variant matches
-                        let lengthMatches = true;
-                        if (category === 'GBA' && details.gbaLength) {
-                            const expectedLength = details.gbaLength === '1m' ? 1 : 2;
-                            lengthMatches = existingEquip.lengthOption?.lengthMeters === expectedLength;
-                        } else if (category === 'BLOC_BETON' && details.blockLength) {
-                            const expectedLength = details.blockLength === '1m' ? 1 : 2.5;
-                            lengthMatches = existingEquip.lengthOption?.lengthMeters === expectedLength;
-                        } else if (category === 'OBSTACLE' && details.obstacleWidth) {
-                            const expectedLength = details.obstacleWidth === '0.95m' ? 0.95 : 1.05;
-                            lengthMatches = existingEquip.lengthOption?.lengthMeters === expectedLength;
-                        } else if (category === 'ENGINS_BLOCAGE' && details.vehicleLength) {
-                            const expectedLength = parseFloat(details.vehicleLength);
-                            lengthMatches = existingEquip.lengthOption?.lengthMeters === expectedLength;
-                        }
-                        
-                        return lengthMatches;
-                    }
-                    
-                    return false;
-                });
-
-                if (isDuplicate) {
-                    console.log(`[Socket] Skipping duplicate POI at ${poi.coordinates.latitude}, ${poi.coordinates.longitude}`);
-                    skippedDuplicates++;
-                    continue;
-                }
-
-                // Convert POI to MapPoint with equipment
-                const equipment = await prisma.equipment.findFirst({
-                    where: { category },
-                    include: { lengths: true }
-                });
-
-                if (equipment) {
-                    console.log(`[Socket] Converting POI to MapPoint: ${poi.equipmentType} -> ${category}`);
-                    
-                    // Create MapPoint
-                    const mapPoint = await prisma.mapPoint.create({
-                        data: {
-                            lat: poi.coordinates.latitude,
-                            lng: poi.coordinates.longitude,
-                            description: poi.comment || null
-                        }
-                    });
-
-                    console.log(`[Socket] Created MapPoint ID ${mapPoint.id} at ${mapPoint.lat}, ${mapPoint.lng}`);
-
-                    // Find appropriate length option based on equipmentDetails
-                    let lengthOptionId = null;
-                    const details = poi.equipmentDetails || {};
-
-                    if (category === 'GBA' && details.gbaLength) {
-                        const lengthMeters = details.gbaLength === '1m' ? 1 : 2;
-                        const lengthOption = equipment.lengths.find(l => l.lengthMeters === lengthMeters);
-                        lengthOptionId = lengthOption?.id || null;
-                        console.log(`[Socket] GBA length: ${details.gbaLength} -> ${lengthMeters}m, option ID: ${lengthOptionId}`);
-                    } else if (category === 'BLOC_BETON' && details.blockLength) {
-                        const lengthMeters = details.blockLength === '1m' ? 1 : 2.5;
-                        const lengthOption = equipment.lengths.find(l => l.lengthMeters === lengthMeters);
-                        lengthOptionId = lengthOption?.id || null;
-                    } else if (category === 'OBSTACLE' && details.obstacleWidth) {
-                        const lengthMeters = details.obstacleWidth === '0.95m' ? 0.95 : 1.05;
-                        const lengthOption = equipment.lengths.find(l => l.lengthMeters === lengthMeters);
-                        lengthOptionId = lengthOption?.id || null;
-                    } else if (category === 'ENGINS_BLOCAGE' && details.vehicleLength) {
-                        const lengthMeters = parseFloat(details.vehicleLength);
-                        const lengthOption = equipment.lengths.find(l => l.lengthMeters === lengthMeters);
-                        lengthOptionId = lengthOption?.id || null;
-                    } else if (equipment.lengths.length > 0) {
-                        // Default to first length option
-                        lengthOptionId = equipment.lengths[0].id;
-                        console.log(`[Socket] Using default length option ID: ${lengthOptionId}`);
-                    }
-
-                    // Add equipment to point
-                    const pointEquipment = await prisma.pointEquipment.create({
-                        data: {
-                            pointId: mapPoint.id,
-                            equipmentId: equipment.id,
-                            lengthOptionId,
-                            quantity: details.quantity || 1
-                        }
-                    });
-
-                    console.log(`[Socket] Created PointEquipment ID ${pointEquipment.id}: equipment ${equipment.id}, quantity ${pointEquipment.quantity}`);
-
-                    savedMapPoints.push(mapPoint);
-                }
-            } else {
-                // Keep as legacy PointOfInterest if no category mapping
-                const poiId = poi.id || `poi_${Date.now()}_${index}`;
-                const timestamp = poi.timestamp ? new Date(poi.timestamp) : new Date();
-
-                if (Number.isNaN(timestamp.getTime())) {
-                    throw new Error(`POI ${poiId} has invalid timestamp`);
-                }
-
-                const equipmentDetails = poi.equipmentDetails
-                    ? (typeof poi.equipmentDetails === 'string'
-                        ? poi.equipmentDetails
-                        : JSON.stringify(poi.equipmentDetails))
-                    : null;
-
-                const photos = poi.photos
-                    ? (typeof poi.photos === 'string'
-                        ? poi.photos
-                        : JSON.stringify(poi.photos))
-                    : null;
-
-                const poiData = {
-                    latitude: poi.coordinates.latitude,
-                    longitude: poi.coordinates.longitude,
-                    comment: poi.comment || '',
-                    equipmentType: poi.equipmentType || 'unknown',
-                    equipmentDetails,
-                    photos,
-                    order: typeof poi.order === 'number' ? poi.order : 0,
-                    sourceDevice: 'mobile',
-                    timestamp
-                };
-
-                const saved = await prisma.pointOfInterest.upsert({
-                    where: { id: poiId },
-                    create: {
-                        id: poiId,
-                        ...poiData
-                    },
-                    update: {
-                        ...poiData
-                    }
-                });
-                savedPOIs.push(saved);
-            }
-        }
-
-        const totalSaved = savedPOIs.length + savedMapPoints.length;
-
-        ws.send(JSON.stringify({
-            type: 'pois_imported',
-            message: `Received and saved ${totalSaved} POIs (${savedMapPoints.length} as MapPoints, ${savedPOIs.length} as legacy POIs, ${skippedDuplicates} duplicates ignored)`,
-            count: totalSaved,
-            requestId
-        }));
-
-        console.log(`[Socket] Saved ${totalSaved} POIs from mobile (${savedMapPoints.length} MapPoints, ${savedPOIs.length} legacy, ${skippedDuplicates} duplicates ignored)`);
-        
+        // Send POIs to renderer for event selection
         if (mainWindow) {
-            mainWindow.webContents.send('import:result', { 
-                success: true, 
-                count: totalSaved 
+            mainWindow.webContents.send('pois:pending', {
+                pois: pois,
+                count: pois.length
             });
+        } else {
+            sendError(ws, 'Desktop window not available', requestId);
         }
+
     } catch (error) {
         console.error('[Socket] Error handling send_pois:', error);
         sendError(ws, error.message, requestId);
-        
-        // Notify main window of failed import
+
         if (mainWindow) {
-            mainWindow.webContents.send('import:result', { 
-                success: false, 
-                error: error.message 
+            mainWindow.webContents.send('import:result', {
+                success: false,
+                error: error.message
             });
         }
     }
 }
 
 /**
- * Send all POIs from database to requesting client
- * Includes both PointOfInterest and MapPoint data (converted to POI format)
+ * Save POIs with selected event
+ * Called when user confirms event selection from renderer
  */
-async function handleRequestPOIs(ws, prisma, requestId) {
-    try {
-        // Get traditional POIs
-        const pois = await prisma.pointOfInterest.findMany({
-            orderBy: { order: 'asc' }
-        });
+async function savePOIsWithEvent(eventId, pois) {
+    const prisma = getPrismaClient();
 
-        const formattedPOIs = pois.map(poi => ({
-            id: poi.id,
-            coordinates: {
-                latitude: poi.latitude,
-                longitude: poi.longitude
-            },
-            comment: poi.comment,
-            equipmentType: poi.equipmentType,
-            equipmentDetails: poi.equipmentDetails ? JSON.parse(poi.equipmentDetails) : undefined,
-            photos: poi.photos ? JSON.parse(poi.photos) : [],
-            timestamp: poi.timestamp.getTime(),
-            order: poi.order,
-            sourceDevice: poi.sourceDevice
-        }));
+    // Map mobile equipment types to desktop categories
+    const equipmentTypeToCategory = {
+        'Glissières béton armé (GBA)': 'GBA',
+        'Blocs de béton': 'BLOC_BETON',
+        'Barrières Vauban': 'BARRIERE_VAUBAN',
+        'Barrières Héras': 'BARRIERE_HERAS',
+        'Obstacles': 'OBSTACLE',
+        'Engins de blocage': 'ENGINS_BLOCAGE'
+    };
 
-        // Get MapPoints with equipment and convert to POI format
-        const mapPoints = await prisma.mapPoint.findMany({
-            include: {
-                equipments: {
-                    include: {
-                        equipment: true,
-                        lengthOption: true
-                    }
+    // Check if MapPoint model exists on prisma client
+    if (!prisma.mapPoint) {
+        throw new Error('Le modèle de base de données "MapPoint" est introuvable.');
+    }
+
+    // Get existing MapPoints to check for duplicates
+    const existingMapPoints = await prisma.mapPoint.findMany({
+        include: {
+            equipments: {
+                include: {
+                    equipment: true,
+                    lengthOption: true
                 }
             }
-        });
+        }
+    });
 
-        // Convert MapPoints to POI format for mobile compatibility
-        const convertedMapPoints = mapPoints
-            .filter(mp => mp.equipments.length > 0) // Only include points with equipment
-            .map(mp => {
-                const equip = mp.equipments[0]; // Take first equipment
-                const equipment = equip.equipment;
-                
-                // Map equipment category to mobile EquipmentType
-                const equipmentTypeMap = {
-                    'GBA': 'Glissières béton armé (GBA)',
-                    'BLOC_BETON': 'Blocs de béton',
-                    'BARRIERE_VAUBAN': 'Barrières Vauban',
-                    'BARRIERE_HERAS': 'Barrières Héras',
-                    'OBSTACLE': 'Obstacles',
-                    'ENGINS_BLOCAGE': 'Engins de blocage'
-                };
+    const savedMapPoints = [];
+    let skippedDuplicates = 0;
 
-                // Build equipment details object based on category
-                const equipmentDetails = {
-                    quantity: equip.quantity
-                };
+    for (const [index, poi] of pois.entries()) {
+        if (!poi || !poi.coordinates || typeof poi.coordinates.latitude !== 'number' || typeof poi.coordinates.longitude !== 'number') {
+            throw new Error(`POI at index ${index} is missing coordinates`);
+        }
 
-                if (equipment.category === 'GBA' && equip.lengthOption) {
-                    const lengthMeters = equip.lengthOption.lengthMeters;
-                    equipmentDetails.gbaLength = lengthMeters === 1 ? '1m' : '2m';
-                } else if (equipment.category === 'BLOC_BETON' && equip.lengthOption) {
-                    const lengthMeters = equip.lengthOption.lengthMeters;
-                    equipmentDetails.blockLength = lengthMeters === 1 ? '1m' : '2.5m';
-                } else if (equipment.category === 'BARRIERE_HERAS') {
-                    equipmentDetails.hasOccultation = equipment.hasOccultation || false;
-                } else if (equipment.category === 'OBSTACLE' && equip.lengthOption) {
-                    const lengthMeters = equip.lengthOption.lengthMeters;
-                    equipmentDetails.obstacleWidth = lengthMeters === 0.95 ? '0.95m' : '1.05m';
-                } else if (equipment.category === 'ENGINS_BLOCAGE' && equip.lengthOption) {
-                    const lengthMeters = equip.lengthOption.lengthMeters;
-                    equipmentDetails.vehicleLength = `${lengthMeters}m`;
+        const category = equipmentTypeToCategory[poi.equipmentType];
+
+        if (category) {
+            // Check if a similar MapPoint already exists
+            const tolerance = 0.00001; // ~1 meter tolerance for coordinates
+            const isDuplicate = existingMapPoints.some(existingPoint => {
+                const latMatch = Math.abs(existingPoint.lat - poi.coordinates.latitude) < tolerance;
+                const lngMatch = Math.abs(existingPoint.lng - poi.coordinates.longitude) < tolerance;
+
+                if (latMatch && lngMatch && existingPoint.equipments.length > 0) {
+                    const existingEquip = existingPoint.equipments[0];
+                    const details = poi.equipmentDetails || {};
+
+                    // Check if equipment type matches
+                    if (existingEquip.equipment.category !== category) {
+                        return false;
+                    }
+
+                    // Check if quantity matches
+                    if (existingEquip.quantity !== (details.quantity || 1)) {
+                        return false;
+                    }
+
+                    return true;
                 }
 
-                return {
-                    id: `mappoint_${mp.id}`,
-                    coordinates: {
-                        latitude: mp.lat,
-                        longitude: mp.lng
-                    },
-                    comment: mp.description || equipment.name || '',
-                    equipmentType: equipmentTypeMap[equipment.category] || equipment.category,
-                    equipmentDetails,
-                    photos: [],
-                    timestamp: Date.now(),
-                    order: formattedPOIs.length + mp.id,
-                    sourceDevice: 'desktop'
-                };
+                return false;
             });
 
-        // Combine both types of POIs
-        const allPOIs = [...formattedPOIs, ...convertedMapPoints];
+            if (isDuplicate) {
+                console.log(`[Socket] Skipping duplicate POI at ${poi.coordinates.latitude}, ${poi.coordinates.longitude}`);
+                skippedDuplicates++;
+                continue;
+            }
 
-        ws.send(JSON.stringify({
-            type: 'pois_response',
-            pois: allPOIs,
-            count: allPOIs.length,
-            requestId
-        }));
+            // Convert POI to MapPoint with equipment
+            const equipment = await prisma.equipment.findFirst({
+                where: { category },
+                include: { lengths: true }
+            });
 
-        console.log(`[Socket] Sent ${allPOIs.length} POIs to client (${formattedPOIs.length} POIs + ${convertedMapPoints.length} MapPoints)`);
-    } catch (error) {
-        console.error('[Socket] Error retrieving POIs:', error);
-        sendError(ws, `Failed to retrieve POIs: ${error.message}`, requestId);
+            if (equipment) {
+                // Prepare photos for nested creation
+                const photosToCreate = (poi.photos || [])
+                    .filter(p => p.base64)
+                    .map(p => ({
+                        uri: p.uri || '',
+                        base64: p.base64,
+                        timestamp: p.timestamp ? new Date(p.timestamp) : new Date()
+                    }));
+
+                console.log(`[Socket] Converting POI to MapPoint: ${poi.equipmentType} -> ${category} with ${photosToCreate.length} photos`);
+
+                // Create MapPoint with eventId AND photos
+                const mapPoint = await prisma.mapPoint.create({
+                    data: {
+                        mobileId: poi.id || null,
+                        lat: poi.coordinates.latitude,
+                        lng: poi.coordinates.longitude,
+                        description: poi.comment || null,
+                        group: poi.group || null,
+                        order: typeof poi.order === 'number' ? poi.order : 0,
+                        completed: poi.completed === true,
+                        timestamp: poi.timestamp ? new Date(poi.timestamp) : new Date(),
+                        events: {
+                            create: {
+                                eventId: eventId,
+                                description: poi.comment || null
+                            }
+                        },
+                        photos: {
+                            create: photosToCreate
+                        }
+                    }
+                });
+
+                console.log(`[Socket] Created MapPoint ID ${mapPoint.id} for Event ${eventId}`);
+
+                // Photos are now created via nested write above
+
+
+                // Find appropriate length option based on equipmentDetails
+                let lengthOptionId = null;
+                const details = poi.equipmentDetails || {};
+
+                if (category === 'GBA' && details.gbaLength) {
+                    const lengthMeters = details.gbaLength === '1m' ? 1 : 2;
+                    const lengthOption = equipment.lengths.find(l => l.lengthMeters === lengthMeters);
+                    lengthOptionId = lengthOption?.id || null;
+                } else if (category === 'BLOC_BETON' && details.blockLength) {
+                    const lengthMeters = details.blockLength === '1m' ? 1 : 2.5;
+                    const lengthOption = equipment.lengths.find(l => l.lengthMeters === lengthMeters);
+                    lengthOptionId = lengthOption?.id || null;
+                } else if (category === 'OBSTACLE' && details.obstacleWidth) {
+                    const lengthMeters = details.obstacleWidth === '0.95m' ? 0.95 : 1.05;
+                    const lengthOption = equipment.lengths.find(l => l.lengthMeters === lengthMeters);
+                    lengthOptionId = lengthOption?.id || null;
+                } else if (category === 'ENGINS_BLOCAGE' && details.vehicleLength) {
+                    const lengthMeters = parseFloat(details.vehicleLength);
+                    const lengthOption = equipment.lengths.find(l => l.lengthMeters === lengthMeters);
+                    lengthOptionId = lengthOption?.id || null;
+                } else if (equipment.lengths.length > 0) {
+                    lengthOptionId = equipment.lengths[0].id;
+                }
+
+                // Add equipment to point
+                try {
+                    await prisma.pointEquipment.create({
+                        data: {
+                            pointId: mapPoint.id,
+                            equipmentId: equipment.id,
+                            lengthOptionId,
+                            quantity: parseInt(details.quantity) || 1,
+                            eventId: eventId
+                        }
+                    });
+                    console.log(`[Socket] Created PointEquipment for MapPoint ${mapPoint.id}`);
+                } catch (equipError) {
+                    console.error(`[Socket] Error creating PointEquipment:`, equipError);
+                }
+
+                savedMapPoints.push(mapPoint);
+            }
+        }
     }
+
+    return { savedMapPoints, skippedDuplicates };
+}
+
+/**
+ * Setup IPC handlers for POI confirmation
+ */
+function setupPOIConfirmationHandlers() {
+    // Handler for confirming POI import with selected event
+    ipcMain.handle('pois:confirmImport', async (event, eventId, pois) => {
+        try {
+            const poisToSave = pois || pendingPOIs;
+
+            if (!poisToSave || poisToSave.length === 0) {
+                return { success: false, error: 'No pending POIs to import' };
+            }
+
+            if (!eventId) {
+                return { success: false, error: 'No event selected' };
+            }
+
+            const { savedMapPoints, skippedDuplicates } = await savePOIsWithEvent(eventId, poisToSave);
+
+            const totalSaved = savedMapPoints.length;
+
+            // Send success response to mobile
+            if (pendingWs && pendingWs.readyState === WebSocket.OPEN) {
+                pendingWs.send(JSON.stringify({
+                    type: 'pois_imported',
+                    message: `Received and saved ${totalSaved} POIs (${skippedDuplicates} duplicates ignored)`,
+                    count: totalSaved,
+                    requestId: pendingRequestId
+                }));
+            }
+
+            console.log(`[Socket] Saved ${totalSaved} POIs to Event ${eventId} (${skippedDuplicates} duplicates ignored)`);
+
+            // Clear pending data
+            pendingPOIs = null;
+            pendingWs = null;
+            pendingRequestId = null;
+
+            return { success: true, count: totalSaved, skippedDuplicates };
+        } catch (error) {
+            console.error('[Socket] Error confirming POI import:', error);
+
+            if (pendingWs && pendingWs.readyState === WebSocket.OPEN) {
+                sendError(pendingWs, error.message, pendingRequestId);
+            }
+
+            return { success: false, error: error.message };
+        }
+    });
+
+    // Handler for canceling POI import
+    ipcMain.handle('pois:cancelImport', async () => {
+        try {
+            if (pendingWs && pendingWs.readyState === WebSocket.OPEN) {
+                pendingWs.send(JSON.stringify({
+                    type: 'pois_cancelled',
+                    message: 'Import cancelled by user',
+                    requestId: pendingRequestId
+                }));
+            }
+
+            pendingPOIs = null;
+            pendingWs = null;
+            pendingRequestId = null;
+
+            return { success: true };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    });
 }
 
 /**
@@ -517,31 +471,6 @@ function stopSocketServer() {
 }
 
 /**
- * Broadcast a message to all connected clients
- */
-function broadcastMessage(message) {
-    if (!wss) return;
-    const data = JSON.stringify(message);
-    wss.clients.forEach(client => {
-        try {
-            if (client.readyState === WebSocket.OPEN) {
-                client.send(data);
-            }
-        } catch (error) {
-            console.error('[Socket] Error broadcasting to client:', error);
-        }
-    });
-}
-
-/**
- * Request POIs from all connected mobile clients
- */
-function requestPOIsFromClients() {
-    console.log('[Socket] Requesting POIs from all connected clients...');
-    broadcastMessage({ type: 'request_pois_from_mobile' });
-}
-
-/**
  * Get number of connected clients
  */
 function getConnectedClientsCount() {
@@ -558,9 +487,8 @@ function hasConnectedClients() {
 module.exports = {
     startSocketServer,
     stopSocketServer,
-    broadcastMessage,
-    requestPOIsFromClients,
     getConnectedClientsCount,
     hasConnectedClients,
-    setMainWindow
+    setMainWindow,
+    setupPOIConfirmationHandlers
 };

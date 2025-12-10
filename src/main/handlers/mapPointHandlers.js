@@ -26,7 +26,8 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    }
+                    },
+                    photos: true
                 }
             });
             
@@ -51,7 +52,11 @@ function registerMapPointHandlers() {
                 data: {
                     lat: pointData.lat,
                     lng: pointData.lng,
-                    description: pointData.description || null
+                    description: pointData.description || null,
+                    group: pointData.group || null,
+                    order: pointData.order || 0,
+                    mobileId: pointData.mobileId || null,
+                    timestamp: pointData.timestamp ? new Date(pointData.timestamp) : new Date()
                 },
                 include: {
                     equipments: {
@@ -63,7 +68,8 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    }
+                    },
+                    photos: true
                 }
             });
 
@@ -75,13 +81,56 @@ function registerMapPointHandlers() {
     });
 
     /**
-     * Add equipment to a map point
+     * Update a map point details (lat, lng, description, group, etc.)
      */
-    ipcMain.handle('mapPoint:addEquipment', async (event, { pointId, equipmentId, lengthOptionId, quantity }) => {
+    ipcMain.handle('mapPoint:update', async (event, { id, ...data }) => {
         try {
             const prisma = getPrismaClient();
             if (!prisma) {
                 return { success: false, error: "Database not initialized" };
+            }
+
+            const point = await prisma.mapPoint.update({
+                where: { id },
+                data: {
+                    ...data,
+                    timestamp: data.timestamp ? new Date(data.timestamp) : undefined
+                },
+                include: {
+                    equipments: {
+                        include: {
+                            equipment: {
+                                include: {
+                                    lengths: true
+                                }
+                            },
+                            lengthOption: true
+                        }
+                    },
+                    photos: true
+                }
+            });
+
+            return { success: true, data: point };
+        } catch (error) {
+            console.error('Error updating map point:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    /**
+     * Add equipment to a map point
+     */
+    ipcMain.handle('mapPoint:addEquipment', async (event, { pointId, equipmentId, lengthOptionId, quantity, installationDateTime, removalDateTime, eventId }) => {
+        try {
+            const prisma = getPrismaClient();
+            if (!prisma) {
+                return { success: false, error: "Database not initialized" };
+            }
+
+            // Validate that eventId is provided
+            if (!eventId) {
+                return { success: false, error: "Event ID is required for equipment placement" };
             }
 
             const pointEquipment = await prisma.pointEquipment.create({
@@ -89,7 +138,10 @@ function registerMapPointHandlers() {
                     pointId,
                     equipmentId,
                     lengthOptionId: lengthOptionId || null,
-                    quantity: quantity || 1
+                    quantity: quantity || 1,
+                    installationDateTime: installationDateTime ? new Date(installationDateTime) : null,
+                    removalDateTime: removalDateTime ? new Date(removalDateTime) : null,
+                    eventId: eventId, // Link to event
                 },
                 include: {
                     equipment: {
@@ -97,7 +149,8 @@ function registerMapPointHandlers() {
                             lengths: true
                         }
                     },
-                    lengthOption: true
+                    lengthOption: true,
+                    event: true // Include event details
                 }
             });
 
@@ -111,7 +164,7 @@ function registerMapPointHandlers() {
     /**
      * Update equipment on a map point
      */
-    ipcMain.handle('mapPoint:updateEquipment', async (event, { id, lengthOptionId, quantity }) => {
+    ipcMain.handle('mapPoint:updateEquipment', async (event, { id, lengthOptionId, quantity, installationDateTime, removalDateTime, eventId }) => {
         try {
             const prisma = getPrismaClient();
             if (!prisma) {
@@ -121,6 +174,9 @@ function registerMapPointHandlers() {
             const updateData = {};
             if (lengthOptionId !== undefined) updateData.lengthOptionId = lengthOptionId;
             if (quantity !== undefined) updateData.quantity = quantity;
+            if (installationDateTime !== undefined) updateData.installationDateTime = installationDateTime ? new Date(installationDateTime) : null;
+            if (removalDateTime !== undefined) updateData.removalDateTime = removalDateTime ? new Date(removalDateTime) : null;
+            if (eventId !== undefined) updateData.eventId = eventId; // Update event link if provided
 
             const pointEquipment = await prisma.pointEquipment.update({
                 where: { id },
@@ -131,7 +187,8 @@ function registerMapPointHandlers() {
                             lengths: true
                         }
                     },
-                    lengthOption: true
+                    lengthOption: true,
+                    event: true // Include event details
                 }
             });
 
@@ -206,13 +263,125 @@ function registerMapPointHandlers() {
                             },
                             lengthOption: true
                         }
-                    }
+                    },
+                    photos: true
                 }
             });
 
             return { success: true, data: point };
         } catch (error) {
             console.error('Error getting map point:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    /**
+     * Get chronological lists of installations and removals
+     */
+    ipcMain.handle('mapPoint:getChronologicalLists', async () => {
+        try {
+            const prisma = getPrismaClient();
+            if (!prisma) {
+                return { success: false, error: "Database not initialized" };
+            }
+
+            // Get all point equipments with installation dates
+            const installations = await prisma.pointEquipment.findMany({
+                where: {
+                    installationDateTime: { not: null }
+                },
+                include: {
+                    point: true,
+                    equipment: {
+                        include: {
+                            lengths: true
+                        }
+                    },
+                    lengthOption: true
+                },
+                orderBy: {
+                    installationDateTime: 'asc'
+                }
+            });
+
+            // Get all point equipments with removal dates
+            const removals = await prisma.pointEquipment.findMany({
+                where: {
+                    removalDateTime: { not: null }
+                },
+                include: {
+                    point: true,
+                    equipment: {
+                        include: {
+                            lengths: true
+                        }
+                    },
+                    lengthOption: true
+                },
+                orderBy: {
+                    removalDateTime: 'asc'
+                }
+            });
+
+            // Get all point equipments without dates (unscheduled)
+            const unscheduled = await prisma.pointEquipment.findMany({
+                where: {
+                    AND: [
+                        { installationDateTime: null },
+                        { removalDateTime: null }
+                    ]
+                },
+                include: {
+                    point: true,
+                    equipment: {
+                        include: {
+                            lengths: true
+                        }
+                    },
+                    lengthOption: true
+                },
+                orderBy: {
+                    id: 'desc'
+                }
+            });
+
+            // Transform data for frontend
+            const transformedInstallations = installations.map(item => ({
+                id: item.id,
+                installationDate: item.installationDateTime,
+                equipment: item.equipment,
+                lengthOption: item.lengthOption,
+                quantity: item.quantity,
+                point: item.point
+            }));
+
+            const transformedRemovals = removals.map(item => ({
+                id: item.id,
+                removalDate: item.removalDateTime,
+                equipment: item.equipment,
+                lengthOption: item.lengthOption,
+                quantity: item.quantity,
+                point: item.point
+            }));
+
+            const transformedUnscheduled = unscheduled.map(item => ({
+                id: item.id,
+                equipment: item.equipment,
+                lengthOption: item.lengthOption,
+                quantity: item.quantity,
+                point: item.point
+            }));
+
+            return { 
+                success: true, 
+                data: {
+                    installations: transformedInstallations,
+                    removals: transformedRemovals,
+                    unscheduled: transformedUnscheduled
+                }
+            };
+        } catch (error) {
+            console.error('Error getting chronological lists:', error);
             return { success: false, error: error.message };
         }
     });

@@ -35,8 +35,14 @@ package-lock.json
 /public/tiles-satellite
 /public/tiles-simplified
 /build/tiles
+/tiles-base
 
 # sattelite in gitignore
 /tiles-data/satellite.mbtiles
 /tiles-data/simplified.mbtiles
 /tiles-data/standard.mbtiles
+/tiles-data/*
+
+NEXT_EDITS.md
+
+electron.log
