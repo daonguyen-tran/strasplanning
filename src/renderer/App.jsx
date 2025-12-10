@@ -1,18 +1,19 @@
 import "leaflet/dist/leaflet.css";
 import { useState, useEffect, useCallback } from "react";
 import { QrCode } from "lucide-react";
-import StaticOfflineMap from "./components/StaticOfflineMap";
-import Search from "./components/Search";
-import ExportPDFExcelButton from "./components/ExportPDFExcelButton";
-import PointDetailsPanel from "./components/PointPanel";
-import { Notification, useNotification } from "./components/Notification";
-import AuthModal from "./components/AuthModal";
-import EventPanel from "./components/EventPanel";
-import ChronologicalListModal from "./components/ChronologicalListModal";
-import ZoneDrawingModal from "./components/ZoneDrawingModal";
-import ZoneEditModal from "./components/ZoneEditModal";
-import { TransferModal } from "./components/TransferModal";
-import JsonPreviewModal from "./components/JsonPreviewModal";
+import StaticOfflineMap from "./components/map/StaticOfflineMap";
+import Search from "./components/search/Search";
+import ExportPDFExcelButton from "./components/controls/ExportPDFExcelButton";
+import PointDetailsPanel from "./components/panels/PointDetailsPanel";
+import { Notification, useNotification } from "./components/feedback/Notification";
+import EventSidebar from "./components/panels/EventSidebar";
+import ChronologicalListModal from "./components/modals/ChronologicalListModal";
+import ZoneDrawingModal from "./components/modals/ZoneDrawingModal";
+import ZoneEditModal from "./components/modals/ZoneEditModal";
+import { TransferModal } from "./components/modals/TransferModal";
+import JsonPreviewModal from "./components/modals/JsonPreviewModal";
+import { LoadingScreen } from "./components/app-shell/LoadingScreen";
+import { AuthView } from "./components/app-shell/AuthView";
 import { EventProvider, useEventContext } from "./contexts/EventContext";
 import { useAuth } from "./hooks/useAuth";
 import { useMapState } from "./hooks/useMapState";
@@ -23,7 +24,7 @@ import api from "./services/api";
 
 const DEFAULT_PANEL_WIDTH = 320;
 
-function AppContent() {
+function AppContent({ setIsExporting = () => { } }) {
   // Panel width state for resizable panel
   const [panelWidth, setPanelWidth] = useState(DEFAULT_PANEL_WIDTH);
 
@@ -131,21 +132,33 @@ function AppContent() {
   }, []);
 
   // Export handlers
-  const triggerExportPDF = () => {
-    if (exportPDFRef.current) {
-      exportPDFRef.current();
+  const triggerExportPDF = async () => {
+    if (!exportPDFRef.current) return;
+    setIsExporting(true);
+    try {
+      await exportPDFRef.current();
+    } catch (error) {
+      console.error("Export PDF error:", error);
+      showNotification(MESSAGES.EXPORT.PDF_UNAVAILABLE || "Export PDF indisponible", "error");
+    } finally {
+      setIsExporting(false);
     }
   };
 
   const triggerExportExcel = async () => {
-    const result = await withElectronAPI(
-      () => window.electronAPI.saveExcel(selectedEvent?.id || null),
-      showNotification,
-      MESSAGES.EXPORT.EXCEL_UNAVAILABLE
-    );
+    setIsExporting(true);
+    try {
+      const result = await withElectronAPI(
+        () => window.electronAPI.saveExcel(selectedEvent?.id || null),
+        showNotification,
+        MESSAGES.EXPORT.EXCEL_UNAVAILABLE
+      );
 
-    if (result.success) {
-      showNotification(MESSAGES.EXPORT.EXCEL_SUCCESS, "success");
+      if (result.success) {
+        showNotification(MESSAGES.EXPORT.EXCEL_SUCCESS, "success");
+      }
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -265,7 +278,7 @@ function AppContent() {
       // Refresh the equipments in context (to update map markers)
       await refreshEventEquipments();
 
-      // Refresh the points list in EventPanel
+      // Refresh the points list in Event sidebar
       if (window.refreshEventPoints) {
         window.refreshEventPoints();
       }
@@ -383,37 +396,24 @@ function AppContent() {
 
   // Loading state
   if (authLoading) {
-    return (
-      <div className="w-full h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <div className="inline-block w-12 h-12 border-4 border-gray-300 border-t-gray-600 rounded-full animate-spin" />
-          <p className="mt-4 text-gray-600">Chargement...</p>
-        </div>
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   // Auth screen
   if (!isAuthenticated) {
     return (
-      <>
-        <StaticOfflineMap
-          selectedLocation={selectedLocation}
-          previewLocation={previewLocation}
-          onRestoreView={restoreViewRef}
-          onExportRef={exportPDFRef}
-          refreshTrigger={mapRefreshTrigger}
-        />
-        <AuthModal
-          isSetup={isSetupMode}
-          onLogin={handleLogin}
-          onCreateAdmin={handleCreateAdmin}
-        />
-        <Notification
-          notification={notification}
-          onClose={() => showNotification(null)}
-        />
-      </>
+      <AuthView
+        selectedLocation={selectedLocation}
+        previewLocation={previewLocation}
+        restoreViewRef={restoreViewRef}
+        exportPDFRef={exportPDFRef}
+        mapRefreshTrigger={mapRefreshTrigger}
+        isSetupMode={isSetupMode}
+        onLogin={handleLogin}
+        onCreateAdmin={handleCreateAdmin}
+        notification={notification}
+        onCloseNotification={() => showNotification(null)}
+      />
     );
   }
 
@@ -425,7 +425,7 @@ function AppContent() {
         className="h-full flex-shrink-0 z-[1001]"
         style={{ width: panelWidth }}
       >
-        <EventPanel
+        <EventSidebar
           onOpenChronological={handleOpenChronological}
           isEditMode={isEditMode}
           onToggleEditMode={handleToggleEditMode}
@@ -587,9 +587,21 @@ function QrCodeButton({ onClick }) {
 }
 
 function App() {
+  const [isExporting, setIsExporting] = useState(false);
+
   return (
     <EventProvider>
-      <AppContent />
+      <AppContent setIsExporting={setIsExporting} />
+      {isExporting && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50">
+          <div className="bg-white p-4 rounded-lg shadow-lg w-full max-w-md">
+            <div className="text-center">
+              <div className="inline-block w-12 h-12 border-4 border-gray-300 border-t-gray-600 rounded-full animate-spin" />
+              <p className="mt-4 text-gray-600">Export en cours...</p>
+            </div>
+          </div>
+        </div>
+      )}
     </EventProvider>
   );
 }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { X, Calendar, Clock, MapPin, Package, Filter, ChevronDown } from 'lucide-react';
-import { EmptyState } from './ui';
+import { EmptyState } from '../ui';
 
 /**
  * ChronologicalListModal - Display installation/removal lists chronologically
@@ -73,6 +73,12 @@ export default function ChronologicalListModal({ isOpen, onClose, eventId, type 
     return Array.from(cats);
   }, [items]);
 
+  const parseDate = (value) => {
+    if (!value) return null;
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+
   // Extraire les dates uniques pour le filtre
   const uniqueDates = useMemo(() => {
     const dates = new Set();
@@ -80,8 +86,9 @@ export default function ChronologicalListModal({ isOpen, onClose, eventId, type 
       const dateTime = type === 'installation'
         ? item.equipment?.installationDateTime
         : item.equipment?.removalDateTime;
-      if (dateTime) {
-        const dateOnly = new Date(dateTime).toISOString().split('T')[0];
+      const parsed = parseDate(dateTime);
+      if (parsed) {
+        const dateOnly = parsed.toISOString().split('T')[0];
         dates.add(dateOnly);
       }
     });
@@ -100,8 +107,9 @@ export default function ChronologicalListModal({ isOpen, onClose, eventId, type 
         const dateTime = type === 'installation'
           ? item.equipment?.installationDateTime
           : item.equipment?.removalDateTime;
-        if (dateTime) {
-          const dateOnly = new Date(dateTime).toISOString().split('T')[0];
+        const parsed = parseDate(dateTime);
+        if (parsed) {
+          const dateOnly = parsed.toISOString().split('T')[0];
           if (dateOnly !== filterDate) return false;
         } else {
           return false;
@@ -113,7 +121,8 @@ export default function ChronologicalListModal({ isOpen, onClose, eventId, type 
 
   const formatDateTime = (dateStr) => {
     if (!dateStr || dateStr === 'non-planifié') return 'Non défini';
-    const date = new Date(dateStr);
+    const date = parseDate(dateStr);
+    if (!date) return 'Non défini';
     return date.toLocaleString('fr-FR', {
       day: '2-digit',
       month: '2-digit',
@@ -124,7 +133,8 @@ export default function ChronologicalListModal({ isOpen, onClose, eventId, type 
   };
 
   const formatDateOnly = (dateStr) => {
-    const date = new Date(dateStr);
+    const date = parseDate(dateStr);
+    if (!date) return 'Non défini';
     return date.toLocaleDateString('fr-FR', {
       day: '2-digit',
       month: 'long',
@@ -162,7 +172,12 @@ export default function ChronologicalListModal({ isOpen, onClose, eventId, type 
   const sortedDates = Object.keys(groupedItems).sort((a, b) => {
     if (a === 'non-planifié') return 1;
     if (b === 'non-planifié') return -1;
-    return new Date(a) - new Date(b);
+    const parsedA = parseDate(a);
+    const parsedB = parseDate(b);
+    if (!parsedA && !parsedB) return 0;
+    if (!parsedA) return 1;
+    if (!parsedB) return -1;
+    return parsedA - parsedB;
   });
 
   return (
@@ -182,7 +197,7 @@ export default function ChronologicalListModal({ isOpen, onClose, eventId, type 
             </h2>
             {eventInfo && (
               <p className="text-sm text-gray-500 mt-1">
-                {eventInfo.name} - {new Date(eventInfo.startDate).toLocaleDateString('fr-FR')} au {new Date(eventInfo.endDate).toLocaleDateString('fr-FR')}
+                {eventInfo.name} - {formatDateOnly(eventInfo.startDate)} au {formatDateOnly(eventInfo.endDate)}
               </p>
             )}
           </div>

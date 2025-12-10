@@ -1,9 +1,9 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Search as SearchIcon, XCircle } from 'lucide-react';
-import { useSearchWorker } from '../hooks/useSearchWorker';
-import { useRecentSearches } from '../hooks/useRecentSearches';
-import { useKeyboardNavigation } from '../hooks/useKeyboardNavigation';
-import { TIMEOUTS } from '../utils/constants';
+import { useSearchWorker } from '../../hooks/useSearchWorker';
+import { useRecentSearches } from '../../hooks/useRecentSearches';
+import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
+import { TIMEOUTS } from '../../utils/constants';
 
 export default function Search({ onSelectLocation, onPreviewLocation, onCancelPreview }) {
     const [searchQuery, setSearchQuery] = useState('');

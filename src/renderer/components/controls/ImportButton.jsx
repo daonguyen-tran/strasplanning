@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Download } from "lucide-react";
-import AnimatedButton from "./common/AnimatedButton";
-import { TIMEOUTS } from "../utils/constants";
+import AnimatedButton from "../ui/AnimatedButton";
+import { TIMEOUTS } from "../../utils/constants";
 
 export default function ImportButton() {
   const [hasConnectedDevices, setHasConnectedDevices] = useState(false);
