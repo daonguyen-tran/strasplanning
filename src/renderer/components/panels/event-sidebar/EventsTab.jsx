@@ -1,19 +1,10 @@
-import {
-  Plus,
-  Edit2,
-  Trash2,
-  Check,
-  X,
-  ChevronDown,
-  ChevronRight,
-  Layers,
-  ListOrdered,
-  Clock,
-  Save,
-  Pencil,
-  PencilLine,
-  Navigation,
-} from "lucide-react";
+import { useMemo, useState } from "react";
+import { Plus, X, Layers, Save } from "lucide-react";
+import { EventDetails } from "./EventDetails";
+import { LoadingScreen } from "../../app-shell/LoadingScreen";
+import ConfirmDialog from "../../ui/ConfirmDialog";
+import { Button } from "../../ui/Button";
+import { Modal } from "../../ui/Modal";
 
 export function EventsTab({
   events,
@@ -51,15 +42,183 @@ export function EventsTab({
   loadEventPoints,
   loadEventTeams,
 }) {
+  const [isBusy, setIsBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const formatDateInput = (value) => {
+    if (!value) return today;
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? today : parsed.toISOString().slice(0, 10);
+  };
+
   const toggleSection = (key) => {
     setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleSelectEvent = (event) => {
-    selectEvent(event);
+  const resetForm = () => {
+    setIsBusy(true)
+    setFormData({ name: "", startDate: today, endDate: today, description: "" });
+    setEditingEvent(null);
+    setShowEventForm(false);
+    setIsBusy(false);
   };
 
-  return (
+  const handleSelectEvent = (event) => {
+    setIsBusy(true);
+    selectEvent(event);
+    setShowEventForm(false);
+    setIsBusy(false);
+  };
+
+  const handleDeleteEvent = async (eventId) => {
+    setIsBusy(true);
+    try {
+      await window.electronAPI.event.delete(eventId);
+      await loadEvents();
+      await refreshEventZones();
+      selectEvent(null);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleEditEvent = (event) => {
+    setIsBusy(true);
+    setEditingEvent(event);
+    setFormData({
+      name: event.name || "",
+      startDate: formatDateInput(event.startDate),
+      endDate: formatDateInput(event.endDate),
+      description: event.description || "",
+    });
+    setShowEventForm(true);
+    setIsBusy(false);
+  };
+
+  const handleSubmitEvent = async (e) => {
+    e.preventDefault();
+    setIsBusy(true);
+    try {
+      if (editingEvent) {
+        await window.electronAPI.event.update(editingEvent.id, formData);
+      } else {
+        await window.electronAPI.event.create(formData);
+      }
+      await loadEvents();
+      await refreshEventZones();
+      resetForm();
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const renderModal = () => {
+    if (!showEventForm) return null;
+    const isEditing = Boolean(editingEvent);
+    return (
+      <Modal
+        isOpen={showEventForm}
+        onClose={resetForm}
+        title={isEditing ? "Modifier l'événement" : "Nouvel événement"}
+        subtitle={isEditing ? editingEvent?.name : "Créer un événement"}
+        widthClass="max-w-md"
+      >
+        <form onSubmit={handleSubmitEvent} className="space-y-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Nom</label>
+            <input
+              type="text"
+              required
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-500 focus:border-gray-500 bg-white text-gray-900"
+              placeholder="Marathon de Strasbourg 2025"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Début</label>
+              <input
+                type="date"
+                required
+                value={formData.startDate}
+                onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-500 focus:border-gray-500 bg-white text-gray-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Fin</label>
+              <input
+                type="date"
+                required
+                value={formData.endDate}
+                onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-500 focus:border-gray-500 bg-white text-gray-900"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Description</label>
+            <textarea
+              value={formData.description}
+              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-500 focus:border-gray-500 bg-white text-gray-900 resize-none"
+              rows={3}
+              placeholder="Description optionnelle..."
+            />
+          </div>
+
+          <div className="flex items-center gap-2 pt-1 justify-end">
+            <Button
+              type="button"
+              variant="muted"
+              onClick={resetForm}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              leftIcon={Save}
+            >
+              {isEditing ? "Enregistrer" : "Créer"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    );
+  };
+
+  const content = selectedEvent ? (
+    <EventDetails
+      event={selectedEvent}
+      onBack={() => selectEvent(null)}
+      expandedSections={expandedSections}
+      setExpandedSections={setExpandedSections}
+      eventZones={eventZones}
+      selectedZone={selectedZone}
+      onZoneSelect={onZoneSelect}
+      onZoneEdit={onZoneEdit}
+      onZoneDelete={onZoneDelete}
+      onToggleDrawingMode={onToggleDrawingMode}
+      onFinishDrawing={onFinishDrawing}
+      onCancelDrawing={onCancelDrawing}
+      isDrawingMode={isDrawingMode}
+      drawingPoints={drawingPoints}
+      hasUnsavedZoneChanges={hasUnsavedZoneChanges}
+      onToggleEditZoneGeometry={onToggleEditZoneGeometry}
+      isEditingZoneGeometry={isEditingZoneGeometry}
+      selectedVertexIndex={selectedVertexIndex}
+      onNavigateToPoint={onNavigateToPoint}
+      isEditMode={isEditMode}
+      onToggleEditMode={onToggleEditMode}
+      onOpenChronological={onOpenChronological}
+      onDeleteEvent={() => setDeleteTarget(selectedEvent)}
+      onEditEvent={() => handleEditEvent(selectedEvent)}
+    />
+  ) : (
     <div className="flex-1 overflow-y-auto panel-scrollbar">
       <div className="p-4 space-y-4">
         {/* Header actions */}
@@ -68,19 +227,18 @@ export function EventsTab({
             <Layers size={16} className="text-gray-500" />
             <h3 className="text-sm font-semibold text-gray-800">Événements</h3>
           </div>
-          {!showEventForm && (
-            <button
-              onClick={() => {
-                setEditingEvent(null);
-                setFormData({ name: "", startDate: "", endDate: "", description: "" });
-                setShowEventForm(true);
-              }}
-              className="px-3 py-1.5 text-sm font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 transition-colors flex items-center gap-1"
-            >
-              <Plus size={14} />
-              Ajouter
-            </button>
-          )}
+          <Button
+            onClick={() => {
+              setEditingEvent(null);
+              setFormData({ name: "", startDate: today, endDate: today, description: "" });
+              setShowEventForm(true);
+            }}
+            variant="primary"
+            size="md"
+            leftIcon={Plus}
+          >
+            Ajouter
+          </Button>
         </div>
 
         {/* Event list */}
@@ -92,7 +250,6 @@ export function EventsTab({
           ) : (
             events.map((event) => {
               const isSelected = selectedEvent?.id === event.id;
-              const isExpanded = expandedSections.lists && isSelected;
               return (
                 <div
                   key={event.id}
@@ -112,230 +269,35 @@ export function EventsTab({
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        className="p-1.5 rounded-md hover:bg-gray-100"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingEvent(event);
-                          setFormData({
-                            name: event.name || "",
-                            startDate: event.startDate || "",
-                            endDate: event.endDate || "",
-                            description: event.description || "",
-                          });
-                          setShowEventForm(true);
-                        }}
-                        aria-label="Editer"
-                      >
-                        <Edit2 size={14} />
-                      </button>
-                      <button
-                        className="p-1.5 rounded-md hover:bg-gray-100"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          // Delete event
-                          if (window.confirm("Supprimer cet événement ?")) {
-                            window.electronAPI.event.delete(event.id).then(() => {
-                              loadEvents();
-                              refreshEventZones();
-                            });
-                          }
-                        }}
-                        aria-label="Supprimer"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                      <button
-                        className="p-1.5 rounded-md hover:bg-gray-100"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setExpandedSections((prev) => ({
-                            ...prev,
-                            lists: isSelected ? !prev.lists : true,
-                          }));
-                        }}
-                        aria-label="Basculer listes"
-                      >
-                        {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                      </button>
-                    </div>
                   </button>
-
-                  {isExpanded && (
-                    <div className="px-3 pb-3 space-y-2">
-                      <button
-                        onClick={() => onOpenChronological("installation")}
-                        className="w-full px-3 py-2 text-sm text-left text-gray-700 bg-gray-50 rounded-lg hover:bg-gray-100 flex items-center gap-2"
-                      >
-                        <Clock size={14} />
-                        Liste de pose
-                      </button>
-                      <button
-                        onClick={() => onOpenChronological("removal")}
-                        className="w-full px-3 py-2 text-sm text-left text-gray-700 bg-gray-50 rounded-lg hover:bg-gray-100 flex items-center gap-2"
-                      >
-                        <Clock size={14} />
-                        Liste de dépose
-                      </button>
-                    </div>
-                  )}
                 </div>
               );
             })
           )}
         </div>
-
-        {/* Zones section */}
-        {selectedEvent && (
-          <div className="border rounded-lg border-gray-200">
-            <button
-              className="w-full px-3 py-2 flex items-center justify-between text-left"
-              onClick={() => toggleSection("zones")}
-            >
-              <div className="flex items-center gap-2">
-                <Navigation size={14} className="text-gray-600" />
-                <span className="text-sm font-semibold text-gray-800">Zones ({eventZones.length})</span>
-              </div>
-              {expandedSections.zones ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            </button>
-            {expandedSections.zones && (
-              <div className="px-3 pb-3 space-y-2">
-                <button
-                  onClick={onToggleDrawingMode}
-                  className={`w-full px-3 py-2 text-sm rounded-lg border ${isDrawingMode ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-gray-50 text-gray-800"
-                    }`}
-                >
-                  {isDrawingMode ? "Annuler le tracé" : "Tracer une zone"}
-                </button>
-                {isDrawingMode && (
-                  <div className="flex items-center gap-2 text-xs text-gray-600">
-                    <ListOrdered size={12} />
-                    <span>{drawingPoints.length} points</span>
-                    {hasUnsavedZoneChanges && <span className="text-red-600 font-semibold">Non enregistré</span>}
-                  </div>
-                )}
-                <div className="space-y-1 max-h-48 overflow-y-auto panel-scrollbar pr-1">
-                  {eventZones.map((zone) => (
-                    <div
-                      key={zone.id}
-                      onClick={() => onZoneSelect(zone)}
-                      className={`p-2 rounded-lg border cursor-pointer ${selectedZone?.id === zone.id ? "border-gray-900 bg-gray-100" : "border-gray-200 hover:bg-gray-50"
-                        }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: zone.color || "#111827" }} />
-                          <p className="text-sm font-medium text-gray-800">{zone.name || "Zone"}</p>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <button
-                            className="p-1 rounded-md hover:bg-gray-100"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onZoneEdit(zone);
-                            }}
-                            aria-label="Renommer"
-                          >
-                            <PencilLine size={14} />
-                          </button>
-                          <button
-                            className="p-1 rounded-md hover:bg-gray-100"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onZoneDelete(zone);
-                            }}
-                            aria-label="Supprimer"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {selectedZone && (
-                  <div className="space-y-2">
-                    <button
-                      className={`w-full px-3 py-2 text-sm rounded-lg border ${isEditingZoneGeometry ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-gray-50 text-gray-800"
-                        }`}
-                      onClick={onToggleEditZoneGeometry}
-                    >
-                      {isEditingZoneGeometry ? "Quitter l'édition de zone" : "Éditer la géométrie de la zone"}
-                    </button>
-                    {hasUnsavedZoneChanges && (
-                      <p className="text-xs text-red-600">Modifications non enregistrées</p>
-                    )}
-                  </div>
-                )}
-                {isDrawingMode && (
-                  <div className="flex gap-2">
-                    <button
-                      className="flex-1 px-3 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800"
-                      onClick={onFinishDrawing}
-                    >
-                      Terminer
-                    </button>
-                    <button
-                      className="flex-1 px-3 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200"
-                      onClick={onCancelDrawing}
-                    >
-                      Annuler
-                    </button>
-                  </div>
-                )}
-                {isEditingZoneGeometry && (
-                  <div className="flex items-center gap-2 text-xs text-gray-600">
-                    <button
-                      className="px-3 py-1 text-xs rounded border border-gray-300 hover:bg-gray-100"
-                      onClick={onToggleEditZoneGeometry}
-                    >
-                      Quitter mode édition
-                    </button>
-                    {selectedVertexIndex !== null && (
-                      <span className="text-gray-500">Sommet #{selectedVertexIndex + 1}</span>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Points section */}
-        {selectedEvent && (
-          <div className="border rounded-lg border-gray-200">
-            <button
-              className="w-full px-3 py-2 flex items-center justify-between text-left"
-              onClick={() => toggleSection("points")}
-            >
-              <div className="flex items-center gap-2">
-                <ListOrdered size={14} className="text-gray-600" />
-                <span className="text-sm font-semibold text-gray-800">Points</span>
-              </div>
-              {expandedSections.points ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            </button>
-            {expandedSections.points && (
-              <div className="px-3 pb-3 space-y-2">
-                <button
-                  className={`w-full px-3 py-2 text-sm rounded-lg border ${isEditMode ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-gray-50 text-gray-800"
-                    }`}
-                  onClick={() => onToggleEditMode(!isEditMode)}
-                >
-                  {isEditMode ? "Désactiver l'édition" : "Activer l'édition"}
-                </button>
-                <button
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100 flex items-center gap-2"
-                  onClick={() => onNavigateToPoint?.()}
-                >
-                  <Navigation size={14} />
-                  Aller au point
-                </button>
-              </div>
-            )}
-          </div>
-        )}
       </div>
+    </div>
+  );
+
+  return (
+    <div className="relative h-full">
+      {content}
+      {renderModal()}
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        title="Supprimer l'événement"
+        message={deleteTarget ? `Supprimer "${deleteTarget.name}" ?` : ''}
+        confirmLabel="Supprimer"
+        cancelLabel="Annuler"
+        variant="danger"
+        onConfirm={() => deleteTarget && handleDeleteEvent(deleteTarget.id)}
+        onClose={() => setDeleteTarget(null)}
+      />
+      {isBusy && (
+        <div className="absolute inset-0 z-50">
+          <LoadingScreen />
+        </div>
+      )}
     </div>
   );
 }
