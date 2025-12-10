@@ -13,7 +13,7 @@ const http = require('http');
 const sqlite3 = require('sqlite3');
 
 // --- CONFIGURATION ---
-const OUTPUT_FILE = path.join(__dirname, '..', 'tiles-data', 'base.mbtiles');
+const OUTPUT_FILE = path.join(__dirname, '..', 'tiles-data', 'standard.mbtiles');
 const TILE_SERVER = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png';
 // const TILE_SERVER = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 

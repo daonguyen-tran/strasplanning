@@ -44,3 +44,5 @@ package-lock.json
 /tiles-data/*
 
 NEXT_EDITS.md
+
+electron.log
