@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Upload } from "lucide-react";
-import AnimatedButton from "./common/AnimatedButton";
+import AnimatedButton from "../ui/AnimatedButton";
 
 export default function ExportPDFExcelButton({ onExportPDF, onExportExcel }) {
   const [isPopupOpen, setIsPopupOpen] = useState(false);

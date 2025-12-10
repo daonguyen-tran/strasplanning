@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Calendar, Trash2, Edit2, Plus, Users, ListOrdered, FileText, Check, ChevronRight, MapPin } from 'lucide-react';
-import { Tooltip, EmptyState } from './ui';
+import { Tooltip, EmptyState } from '../ui';
 
 /**
  * EventManagementModal - Side panel for creating and managing events

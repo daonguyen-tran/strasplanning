@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-    Calendar, Plus, Edit2, Trash2, Check, X, ChevronDown, ChevronRight,
-    Layers, MapPin, ListOrdered, Clock, Save, Eye, EyeOff, Pencil, Users, Navigation,
-    GripVertical, Mail, Phone
+    Plus, Edit2, Trash2, Check, X, ChevronDown, ChevronRight,
+    ListOrdered, Clock, Save, Eye, EyeOff, Pencil,
+    Mail, Phone, Users
 } from 'lucide-react';
-import { useEventContext } from '../contexts/EventContext';
+import { useEventContext } from '../../contexts/EventContext';
+import { SidebarTabs } from './event-sidebar/SidebarTabs';
+import { SidebarFooter } from './event-sidebar/SidebarFooter';
+import { ResizeHandle } from './event-sidebar/ResizeHandle';
+import { EventsTab } from './event-sidebar/EventsTab';
 
 /**
- * EventPanel - Panel fixe à gauche pour la gestion centralisée des événements et équipes
+ * EventSidebar - Panel fixe à gauche pour la gestion centralisée des événements et équipes
  * 
  * Contient:
  * - Onglets: Événements / Équipes
@@ -23,7 +27,7 @@ const MIN_PANEL_WIDTH = 280;
 const MAX_PANEL_WIDTH = 600;
 const DEFAULT_PANEL_WIDTH = 320;
 
-export default function EventPanel({
+export default function EventSidebar({
     onOpenChronological,
     isEditMode,
     onToggleEditMode,
@@ -111,7 +115,7 @@ export default function EventPanel({
 
     const handleMouseMove = useCallback((e) => {
         if (!isResizing) return;
-        
+
         const newWidth = e.clientX;
         if (newWidth >= MIN_PANEL_WIDTH && newWidth <= MAX_PANEL_WIDTH) {
             onPanelWidthChange?.(newWidth);
@@ -210,7 +214,7 @@ export default function EventPanel({
         if (!window.electronAPI?.event || !selectedEvent?.id) {
             return;
         }
-        
+
         try {
             const result = await window.electronAPI.event.getTeams(selectedEvent.id);
             if (result.success) {
@@ -238,7 +242,7 @@ export default function EventPanel({
             console.warn('Person API not available');
             return;
         }
-        
+
         try {
             const result = await window.electronAPI.person.getAll();
             if (result.success) {
@@ -254,7 +258,7 @@ export default function EventPanel({
             console.warn('Team API not available');
             return;
         }
-        
+
         try {
             const result = await window.electronAPI.team.getAll();
             if (result.success) {
@@ -269,14 +273,14 @@ export default function EventPanel({
     // === PERSON HANDLERS ===
     const handlePersonSubmit = async (e) => {
         e.preventDefault();
-        
+
         // Check if API is available
         if (!window.electronAPI?.person) {
             console.error('Person API not available');
             alert('Erreur: API non disponible. Veuillez redémarrer l\'application.');
             return;
         }
-        
+
         try {
             let result;
             if (editingPerson) {
@@ -298,12 +302,12 @@ export default function EventPanel({
         if (!window.confirm('Êtes-vous sûr de vouloir supprimer cette personne ?')) {
             return;
         }
-        
+
         if (!window.electronAPI?.person) {
             console.error('Person API not available');
             return;
         }
-        
+
         try {
             const result = await window.electronAPI.person.delete(personId);
             if (result.success) {
@@ -334,14 +338,14 @@ export default function EventPanel({
     // === TEAM HANDLERS ===
     const handleTeamSubmit = async (e) => {
         e.preventDefault();
-        
+
         // Check if API is available
         if (!window.electronAPI?.team) {
             console.error('Team API not available');
             alert('Erreur: API non disponible. Veuillez redémarrer l\'application.');
             return;
         }
-        
+
         try {
             let result;
             if (editingTeam) {
@@ -363,12 +367,12 @@ export default function EventPanel({
         if (!window.confirm('Êtes-vous sûr de vouloir supprimer cette équipe ?')) {
             return;
         }
-        
+
         if (!window.electronAPI?.team) {
             console.error('Team API not available');
             return;
         }
-        
+
         try {
             const result = await window.electronAPI.team.delete(teamId);
             if (result.success) {
@@ -410,7 +414,7 @@ export default function EventPanel({
             console.error('Event API not available');
             return;
         }
-        
+
         const currentTeamIds = eventTeams.map(t => t.id);
         const newTeamIds = currentTeamIds.includes(teamId)
             ? currentTeamIds.filter(id => id !== teamId)
@@ -433,14 +437,14 @@ export default function EventPanel({
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        
+
         // Check if API is available
         if (!window.electronAPI?.event) {
             console.error('Event API not available');
             alert('Erreur: API non disponible. Veuillez redémarrer l\'application.');
             return;
         }
-        
+
         try {
             const eventData = {
                 ...formData,
@@ -535,16 +539,16 @@ export default function EventPanel({
             }
         }
         if (!geoJson || !geoJson.coordinates || !geoJson.coordinates[0]) return false;
-        
+
         const polygon = geoJson.coordinates[0];
         const x = point.lng;
         const y = point.lat;
-        
+
         let inside = false;
         for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
             const xi = polygon[i][0], yi = polygon[i][1];
             const xj = polygon[j][0], yj = polygon[j][1];
-            
+
             if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) {
                 inside = !inside;
             }
@@ -573,21 +577,19 @@ export default function EventPanel({
                 <div className="flex">
                     <button
                         onClick={() => setTeamsTabMode('persons')}
-                        className={`flex-1 px-4 py-2 text-xs font-medium transition-colors ${
-                            teamsTabMode === 'persons'
-                                ? 'text-gray-900 border-b-2 border-gray-800 bg-white'
-                                : 'text-gray-500 hover:text-gray-700'
-                        }`}
+                        className={`flex-1 px-4 py-2 text-xs font-medium transition-colors ${teamsTabMode === 'persons'
+                            ? 'text-gray-900 border-b-2 border-gray-800 bg-white'
+                            : 'text-gray-500 hover:text-gray-700'
+                            }`}
                     >
                         Personnes
                     </button>
                     <button
                         onClick={() => setTeamsTabMode('teams')}
-                        className={`flex-1 px-4 py-2 text-xs font-medium transition-colors ${
-                            teamsTabMode === 'teams'
-                                ? 'text-gray-900 border-b-2 border-gray-800 bg-white'
-                                : 'text-gray-500 hover:text-gray-700'
-                        }`}
+                        className={`flex-1 px-4 py-2 text-xs font-medium transition-colors ${teamsTabMode === 'teams'
+                            ? 'text-gray-900 border-b-2 border-gray-800 bg-white'
+                            : 'text-gray-500 hover:text-gray-700'
+                            }`}
                     >
                         Équipes
                     </button>
@@ -1151,7 +1153,7 @@ export default function EventPanel({
                                                     const zonePoints = getPointsInZone(zone);
                                                     const isExpanded = expandedZoneIds.has(zone.id);
                                                     const isSelected = selectedZone?.id === zone.id;
-                                                    
+
                                                     return (
                                                         <div key={zone.id} className="border-b border-gray-100 last:border-b-0">
                                                             <div
@@ -1192,7 +1194,7 @@ export default function EventPanel({
                                                                     {zonePoints.length} pt{zonePoints.length !== 1 ? 's' : ''}
                                                                 </span>
                                                             </div>
-                                                            
+
                                                             {/* Expanded zone content - points list */}
                                                             {isExpanded && (
                                                                 <div className="ml-6 pl-2 border-l border-gray-200 py-1">
@@ -1215,7 +1217,7 @@ export default function EventPanel({
                                                                     )}
                                                                 </div>
                                                             )}
-                                                            
+
                                                             {/* Add zone button under selected zone */}
                                                             {isSelected && !isDrawingMode && (
                                                                 <div className="mt-1 mb-1">
@@ -1475,65 +1477,67 @@ export default function EventPanel({
                     background: #9ca3af;
                 }
             `}</style>
-            <div 
+            <div
                 className="h-full flex flex-col bg-white border-r border-gray-200 relative"
                 style={{ width: currentWidth }}
             >
-            {/* Main Tabs Header */}
-            <div className="border-b border-gray-200 bg-gray-50">
-                <div className="flex">
-                    <button
-                        onClick={() => setActiveTab('events')}
-                        className={`flex-1 px-4 py-3 text-sm font-medium flex items-center justify-center gap-2 transition-colors ${
-                            activeTab === 'events'
-                                ? 'text-gray-900 border-b-2 border-gray-800 bg-white'
-                                : 'text-gray-500 hover:text-gray-700'
-                        }`}
-                    >
-                        <Calendar size={16} />
-                        Événements
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('teams')}
-                        className={`flex-1 px-4 py-3 text-sm font-medium flex items-center justify-center gap-2 transition-colors ${
-                            activeTab === 'teams'
-                                ? 'text-gray-900 border-b-2 border-gray-800 bg-white'
-                                : 'text-gray-500 hover:text-gray-700'
-                        }`}
-                    >
-                        <Users size={16} />
-                        Personnel
-                    </button>
-                </div>
+                <SidebarTabs activeTab={activeTab} onChange={setActiveTab} />
+
+                {/* Tab Content */}
+                {activeTab === 'events' ? (
+                    <EventsTab
+                        events={events}
+                        loading={loading}
+                        expandedSections={expandedSections}
+                        setExpandedSections={setExpandedSections}
+                        showEventForm={showEventForm}
+                        setShowEventForm={setShowEventForm}
+                        formData={formData}
+                        setFormData={setFormData}
+                        editingEvent={editingEvent}
+                        setEditingEvent={setEditingEvent}
+                        selectedEvent={selectedEvent}
+                        selectEvent={selectEvent}
+                        onOpenChronological={onOpenChronological}
+                        onToggleEditMode={onToggleEditMode}
+                        isEditMode={isEditMode}
+                        eventZones={eventZones}
+                        selectedZone={selectedZone}
+                        onZoneSelect={onZoneSelect}
+                        onZoneEdit={onZoneEdit}
+                        onZoneDelete={onZoneDelete}
+                        onToggleDrawingMode={onToggleDrawingMode}
+                        onFinishDrawing={onFinishDrawing}
+                        onCancelDrawing={onCancelDrawing}
+                        isDrawingMode={isDrawingMode}
+                        drawingPoints={drawingPoints}
+                        hasUnsavedZoneChanges={hasUnsavedZoneChanges}
+                        onToggleEditZoneGeometry={onToggleEditZoneGeometry}
+                        isEditingZoneGeometry={isEditingZoneGeometry}
+                        selectedVertexIndex={selectedVertexIndex}
+                        onNavigateToPoint={onNavigateToPoint}
+                        loadEvents={loadEvents}
+                        refreshEventZones={refreshEventZones}
+                        loadEventPoints={loadEventPoints}
+                        loadEventTeams={loadEventTeams}
+                    />
+                ) : (
+                    renderTeamsTab()
+                )}
+
+                <SidebarFooter
+                    activeTab={activeTab}
+                    selectedEvent={selectedEvent}
+                    showEventForm={showEventForm}
+                />
+
+                {/* Resize Handle */}
+                <ResizeHandle
+                    ref={resizeRef}
+                    onMouseDown={handleMouseDown}
+                    isResizing={isResizing}
+                />
             </div>
-
-            {/* Tab Content */}
-            {activeTab === 'events' ? renderEventsTab() : renderTeamsTab()}
-
-            {/* Footer - Event info (only for events tab) */}
-            {activeTab === 'events' && selectedEvent && !showEventForm && (
-                <div className="px-4 py-2 border-t border-gray-200 bg-gray-50">
-                    <div className="flex items-center gap-2 text-xs text-gray-500">
-                        <MapPin size={12} />
-                        <span className="truncate">{selectedEvent.name}</span>
-                    </div>
-                </div>
-            )}
-
-            {/* Resize Handle */}
-            <div
-                ref={resizeRef}
-                onMouseDown={handleMouseDown}
-                className={`absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-gray-300 transition-colors ${
-                    isResizing ? 'bg-gray-400' : 'bg-transparent'
-                }`}
-                style={{ zIndex: 10 }}
-            >
-                <div className="absolute top-1/2 right-0 transform -translate-y-1/2 -translate-x-1/2 w-4 h-8 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
-                    <GripVertical size={12} className="text-gray-400" />
-                </div>
-            </div>
-        </div>
         </>
     );
 }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Smartphone, Wifi, Calendar, Plus } from 'lucide-react';
-import { useElectronApi } from '../hooks/useElectronApi';
-import api from '../services/api';
+import { useElectronApi } from '../../hooks/useElectronApi';
+import api from '../../services/api';
 import QRCode from 'qrcode';
 
 export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {

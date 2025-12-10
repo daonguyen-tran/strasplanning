@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './TeamManagementModal.css';
-import api from '../services/api';
+import api from '../../services/api';
 
 export const TeamManagementModal = ({ isOpen, onClose }) => {
   const [activeTab, setActiveTab] = useState('employees'); // 'employees' ou 'teams'

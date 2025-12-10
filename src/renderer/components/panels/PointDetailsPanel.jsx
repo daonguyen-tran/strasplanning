@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { X, Edit, Trash2, Save, AlertCircle, ChevronDown, Image, ZoomIn } from "lucide-react";
-import { ConfirmDialog } from "./ui";
-import { validateInstallationDates, validateDatesWithinEvent } from "../utils/validators/equipmentValidators";
-import { findZoneContainingPoint, calculateNextOrder } from "../utils/geometry";
-import api from "../services/api";
+import { ConfirmDialog } from "../ui";
+import { validateInstallationDates, validateDatesWithinEvent } from "../../utils/validators/equipmentValidators";
+import { findZoneContainingPoint, calculateNextOrder } from "../../utils/geometry";
+import api from "../../services/api";
 
 export default function PointDetailsPanel({
   marker,
