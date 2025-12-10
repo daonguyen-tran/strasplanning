@@ -22,7 +22,6 @@ const MAX_ZOOM = 20;
 const CONCURRENT_DOWNLOADS = 2000; // High concurrency
 const BATCH_SIZE = 1000; // Database commit batch size
 const MAX_RETRIES = 3;
-const MIN_FILE_SIZE = 500; // Bytes
 
 const STRASBOURG_CENTER = { lat: 48.5734, lon: 7.7521 };
 
@@ -66,6 +65,15 @@ function getTileBounds(lat, lon, zoom) {
 
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function isPng(buffer) {
+    if (!buffer || buffer.length < 8) return false;
+    const signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    for (let i = 0; i < signature.length; i++) {
+        if (buffer[i] !== signature[i]) return false;
+    }
+    return true;
 }
 
 // --- DATABASE SETUP ---
@@ -134,9 +142,9 @@ function downloadBuffer(url, attempt = 1) {
             res.on('data', c => chunks.push(c));
             res.on('end', () => {
                 const buffer = Buffer.concat(chunks);
-                if (buffer.length < MIN_FILE_SIZE) {
+                if (!isPng(buffer)) {
                     if (attempt < MAX_RETRIES) return sleep(500 * attempt).then(() => downloadBuffer(url, attempt + 1).then(resolve).catch(reject));
-                    return reject(new Error(`File too small: ${buffer.length}b`));
+                    return reject(new Error(`Invalid PNG header`));
                 }
                 resolve(buffer);
             });
