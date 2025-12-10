@@ -4,6 +4,7 @@
   "private": true,
   "author": "T5BaguetteBaguettes",
   "main": "index.js",
+  "icon": "public/logo.png",
   "dependencies": {
     "@mapbox/mbtiles": "^0.12.1",
     "@prisma/client": "^6.19.0",
@@ -19,6 +20,7 @@
     "html2canvas": "^1.4.1",
     "jspdf": "^3.0.3",
     "lucide-react": "^0.555.0",
+    "ping": "^1.0.0",
     "prisma": "^6.19.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",
@@ -31,34 +33,23 @@
   "scripts": {
     "dev": "NODE_ENV=development concurrently \"npm run start\" \"npm run electron\"",
     "dev:win": "cross-env NODE_ENV=development concurrently \"npm run start\" \"npm run electron\"",
-
     "start": "react-scripts start",
     "electron": "electron .",
-    
     "test": "react-scripts test",
     "eject": "react-scripts eject",
-    
     "fixpostpull": "npm install --force && npm run db:reset && npm run generate:addresses && npx prisma generate",
-    
     "seed": "node prisma/seed.js",
-    
     "generate:addresses": "node scripts/generate-addresses.js",
     "db:seed": "prisma db seed",
     "db:reset": "npx prisma db push --force-reset && npm run db:seed",
     "map:download": "node scripts/download-direct-mbtiles.js",
-    
-    
     "build-react": "react-scripts build",
     "build:prebuild": "prisma generate && npm run build-react",
-
     "build:win:x86": "npm run build:prebuild && electron-packager . Nidhoggr --platform=win32 --arch=x86 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
     "build:win": "npm run build:prebuild && electron-packager . Nidhoggr --platform=win32 --arch=x64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
-    
     "build:mac:x64": "npm run build:prebuild && electron-packager . Nidhoggr --platform=darwin --arch=x64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
     "build:mac": "npm run build:prebuild && electron-packager . Nidhoggr --platform=darwin --arch=arm64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
-    
     "build:linux": "npm run build:prebuild && electron-packager . Nidhoggr --platform=linux --arch=x64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
-    
     "build:all": "npm run build:win && npm run build:mac && npm run build:linux"
   },
   "prisma": {

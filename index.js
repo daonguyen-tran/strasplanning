@@ -22,6 +22,7 @@ let tileServer = null;
 
 // For dialog boxes
 const { dialog } = require("electron");
+const ping = require('ping');
 
 // Note: Prisma client is initialized via getPrismaClient() from src/main/services/database.js
 
@@ -322,6 +323,7 @@ function createWindow() {
       preload: path.join(__dirname, "preload.js"),
       webSecurity: false,
     },
+    icon: path.join(__dirname, "public", "logo.png"),
   });
 
   // Remove the menu bar
@@ -333,11 +335,48 @@ function createWindow() {
 
   // et chargez l'index.html de l'application.
   if (process.env.NODE_ENV === "development") {
-    win.loadURL("http://localhost:3000");
-    win.webContents.openDevTools();
+    // Register handler for f12 to open devtools
+    win.webContents.on('before-input-event', (event, input) => {
+      if (input.key === 'F12') {
+        win.webContents.openDevTools();
+        event.preventDefault();
+      }
+    });
+
+  
+    win.loadURL(url.format({
+      pathname: path.join(__dirname, "public", "loading.html"),
+      protocol: "file:",
+      slashes: true,
+    }));  
+    // First, ping the react server, and while its not responding, put a loading screen, then load the react app
+    const checkServer = async () => {
+      const res = await ping.promise.probe('localhost', { timeout: 1 });
+      return res.alive;
+    };
+
+    const waitForServer = async () => {
+      let serverIsUp = false;
+      while (!serverIsUp) {
+        serverIsUp = await checkServer();
+        if (!serverIsUp) {
+          console.log("Waiting for server to respond...");
+          await new Promise(resolve => setTimeout(resolve, 1000)); // Wait for 1 second before retrying
+        }
+      }
+      console.log("Server is up!");
+      win.loadURL("http://localhost:3000"); // Move this line here
+    };
+
+    waitForServer();
   } else {
-    // In packaged app, load from file using custom protocol
-    win.loadURL("app://./index.html");
+    win.loadURL(
+      url.format({
+        pathname: path.join(__dirname, "build", "index.html"),
+        protocol: "file:",
+        slashes: true,
+      })
+    );
   }
 
   // Log for debugging
