@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { User, Lock } from "lucide-react";
+import { Input } from "../ui/Input";
 
 const AuthModal = ({ isSetup, onLogin, onCreateAdmin }) => {
   const [username, setUsername] = useState("");
@@ -52,12 +53,12 @@ const AuthModal = ({ isSetup, onLogin, onCreateAdmin }) => {
                 Mode navigateur détecté (Electron API indisponible)
               </div>
             )}
-            {process.env.NODE_ENV === 'development' && ( 
-                <div className="mb-4 px-4 py-3 bg-yellow-50 border border-yellow-200 rounded-3xl text-yellow-800 text-sm font-medium">
-                  Mode developpement actif - Si SKIP_AUTH est activé, vous pouvez <button className="underline font-bold" onClick={() => {onLogin('skip', 'skip')}}>vous connecter</button>.
-                </div>
-             )}
-            
+            {process.env.NODE_ENV === 'development' && (
+              <div className="mb-4 px-4 py-3 bg-yellow-50 border border-yellow-200 rounded-3xl text-yellow-800 text-sm font-medium">
+                Mode developpement actif - Si SKIP_AUTH est activé, vous pouvez <button className="underline font-bold" onClick={() => { onLogin('skip', 'skip') }}>vous connecter</button>.
+              </div>
+            )}
+
             <h1 className="text-3xl font-bold text-gray-800 mb-2">
               {isSetup ? "Configuration initiale" : "Nidhoggr"}
             </h1>
@@ -70,47 +71,43 @@ const AuthModal = ({ isSetup, onLogin, onCreateAdmin }) => {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
             <div className="relative">
-              <div className="relative flex items-center">
-                <User className="absolute left-4 text-gray-400 pointer-events-none" size={20} />
-                <input
-                  type="text"
-                  className="w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-60 disabled:cursor-not-allowed"
-                  placeholder="Nom d'utilisateur"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  disabled={isLoading}
-                  autoFocus
-                />
-              </div>
+              <Input
+                leftIcon={User}
+                placeholder="Nom d'utilisateur"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                disabled={isLoading}
+                maxLength={60}
+                autoFocus
+                className="rounded-3xl pl-12 pr-4 py-3"
+              />
             </div>
 
             <div className="relative">
-              <div className="relative flex items-center">
-                <Lock className="absolute left-4 text-gray-400 pointer-events-none" size={20} />
-                <input
-                  type="password"
-                  className="w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-60 disabled:cursor-not-allowed"
-                  placeholder="Mot de passe"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={isLoading}
-                />
-              </div>
+              <Input
+                type="password"
+                leftIcon={Lock}
+                placeholder="Mot de passe"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={isLoading}
+                maxLength={128}
+                className="rounded-3xl pl-12 pr-4 py-3"
+              />
             </div>
 
             {isSetup && (
               <div className="relative">
-                <div className="relative flex items-center">
-                  <Lock className="absolute left-4 text-gray-400 pointer-events-none" size={20} />
-                  <input
-                    type="password"
-                    className="w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-60 disabled:cursor-not-allowed"
-                    placeholder="Confirmer le mot de passe"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    disabled={isLoading}
-                  />
-                </div>
+                <Input
+                  type="password"
+                  leftIcon={Lock}
+                  placeholder="Confirmer le mot de passe"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  disabled={isLoading}
+                  maxLength={128}
+                  className="rounded-3xl pl-12 pr-4 py-3"
+                />
               </div>
             )}
 

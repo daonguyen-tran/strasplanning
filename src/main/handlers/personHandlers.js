@@ -14,9 +14,9 @@ function registerPersonHandlers() {
       }
       const persons = await prisma.person.findMany({
         include: {
-          teams: {
+          events: {
             include: {
-              team: true,
+              event: true,
             },
           },
         },
@@ -26,13 +26,13 @@ function registerPersonHandlers() {
         ],
       });
 
-      // Flatten teams for frontend compatibility
-      const personsWithTeams = persons.map(person => ({
+      // Flatten events for frontend compatibility
+      const personsWithEvents = persons.map(person => ({
         ...person,
-        teams: person.teams.map(tm => tm.team),
+        events: person.events.map(ep => ep.event),
       }));
 
-      return { success: true, data: personsWithTeams };
+      return { success: true, data: personsWithEvents };
     } catch (error) {
       console.error('Error fetching persons:', error);
       return { success: false, error: error.message };
@@ -123,8 +123,8 @@ function registerPersonHandlers() {
       if (!prisma) {
         return { success: false, error: "Database not initialized" };
       }
-      // First remove from all teams
-      await prisma.teamMember.deleteMany({
+      // First remove from all events
+      await prisma.eventPerson.deleteMany({
         where: { personId },
       });
 
@@ -150,9 +150,9 @@ function registerPersonHandlers() {
       const person = await prisma.person.findUnique({
         where: { id: personId },
         include: {
-          teams: {
+          events: {
             include: {
-              team: true,
+              event: true,
             },
           },
         },
@@ -166,7 +166,7 @@ function registerPersonHandlers() {
         success: true,
         data: {
           ...person,
-          teams: person.teams.map(tm => tm.team),
+          events: person.events.map(ep => ep.event),
         },
       };
     } catch (error) {

@@ -1,9 +1,34 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { X, Edit, Trash2, Save, AlertCircle, ChevronDown, Image, ZoomIn } from "lucide-react";
+import { X, Edit, Trash2, Save, AlertCircle, ChevronDown, Image, ZoomIn, Info } from "lucide-react";
 import { ConfirmDialog } from "../ui";
+import { Button } from "../ui/Button";
+import { Input } from "../ui/Input";
 import { validateInstallationDates, validateDatesWithinEvent } from "../../utils/validators/equipmentValidators";
 import { findZoneContainingPoint, calculateNextOrder } from "../../utils/geometry";
 import api from "../../services/api";
+
+const SectionCard = ({ title, children, actions }) => (
+  <div className="border border-gray-200 rounded-xl bg-white">
+    <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+      <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">{title}</h3>
+      {actions}
+    </div>
+    <div className="p-4 space-y-3">{children}</div>
+  </div>
+);
+
+const InfoRow = ({ label, value }) => (
+  <div className="flex items-start justify-between gap-3">
+    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">{label}</span>
+    <span className="text-sm text-gray-800 text-right">{value || "—"}</span>
+  </div>
+);
+
+const Pill = ({ children }) => (
+  <span className="inline-flex items-center px-2 py-1 text-[11px] font-medium rounded-full bg-gray-100 text-gray-700">
+    {children}
+  </span>
+);
 
 export default function PointDetailsPanel({
   marker,
@@ -20,7 +45,7 @@ export default function PointDetailsPanel({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [dateWarning, setDateWarning] = useState(null);
   const [selectedPhoto, setSelectedPhoto] = useState(null); // For photo modal
-  
+
   // Validation errors state
   const [validationErrors, setValidationErrors] = useState({});
 
@@ -77,7 +102,7 @@ export default function PointDetailsPanel({
     // Detect zone for new points
     const markerGroup = marker?.customData?.group;
     let defaultGroup = markerGroup || "";
-    
+
     // For new unsaved points, try to detect zone from coordinates
     if (!marker?.customData?.saved && !markerGroup) {
       const detected = findZoneContainingPoint(coords, eventZones);
@@ -156,22 +181,22 @@ export default function PointDetailsPanel({
   const handleSaveClick = async () => {
     // Validate all required fields
     const errors = {};
-    
+
     if (!formData.equipmentId) {
       errors.equipmentId = "Veuillez sélectionner un équipement";
     }
     if (!formData.lengthOptionId) {
       errors.lengthOptionId = "Veuillez sélectionner une variante";
     }
-    
+
     // Set validation errors
     setValidationErrors(errors);
-    
+
     // If there are errors, don't save
     if (Object.keys(errors).length > 0) {
       return;
     }
-    
+
     // Vérifier les warnings de date
     if (dateWarning) {
       const proceed = window.confirm(`Attention: ${dateWarning}\n\nVoulez-vous quand même enregistrer ?`);
@@ -192,22 +217,22 @@ export default function PointDetailsPanel({
 
       // If point exists in DB, update its details first
       if (marker.customData?.dbPointId && api && api.mapPoint && api.mapPoint.update) {
-          try {
-              await api.mapPoint.update({
-                  id: marker.customData.dbPointId,
-                  description: formData.description,
-                  group: formData.group,
-                  order: parseInt(formData.order) || 0,
-                  completed: formData.completed
-              });
-              // Update local marker data to reflect changes immediately
-              marker.customData.description = formData.description;
-              marker.customData.group = formData.group;
-              marker.customData.order = parseInt(formData.order) || 0;
-              marker.customData.completed = formData.completed;
-          } catch (err) {
-              console.error("Error updating point details:", err);
-          }
+        try {
+          await api.mapPoint.update({
+            id: marker.customData.dbPointId,
+            description: formData.description,
+            group: formData.group,
+            order: parseInt(formData.order) || 0,
+            completed: formData.completed
+          });
+          // Update local marker data to reflect changes immediately
+          marker.customData.description = formData.description;
+          marker.customData.group = formData.group;
+          marker.customData.order = parseInt(formData.order) || 0;
+          marker.customData.completed = formData.completed;
+        } catch (err) {
+          console.error("Error updating point details:", err);
+        }
       }
 
       await onSave(marker, formDataWithInts);
@@ -335,140 +360,119 @@ export default function PointDetailsPanel({
           </button>
         </div>
 
-        <div className="p-5">
+        <div className="p-5 flex flex-col gap-4">
           {!isEditing ? (
             <>
-              {/* Affichage du résumé */}
               {selectedEquipment && (
-                <div className="mb-6">
-                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
-                    Équipement
-                  </h3>
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-                      <span className="text-sm text-gray-600 font-medium">
-                        Type
-                      </span>
-                      <span className="text-sm text-gray-900 font-semibold">
-                        {selectedEquipment.label}
-                      </span>
-                    </div>
-                    {formData.lengthOptionId && (
-                      <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-                        <span className="text-sm text-gray-600 font-medium">
-                          Longueur/Variante
-                        </span>
-                        <span className="text-sm text-gray-900 font-semibold">
-                          {selectedEquipment.lengths?.find(
-                            (l) =>
-                              String(l.id) === String(formData.lengthOptionId)
-                          )?.label || "N/A"}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-                      <span className="text-sm text-gray-600 font-medium">
-                        Quantité
-                      </span>
-                      <span className="text-sm text-gray-900 font-semibold">
-                        {formData.quantity}
-                      </span>
-                    </div>
-                    {formData.installationDateTime && (
-                      <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-                        <span className="text-sm text-gray-600 font-medium">
-                          Date de pose
-                        </span>
-                        <span className="text-sm text-gray-900 font-semibold">
-                          {new Date(formData.installationDateTime).toLocaleString('fr-FR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-                    )}
-                    {formData.removalDateTime && (
-                      <div className="flex justify-between items-center pb-2">
-                        <span className="text-sm text-gray-600 font-medium">
-                          Date de dépose
-                        </span>
-                        <span className="text-sm text-gray-900 font-semibold">
-                          {new Date(formData.removalDateTime).toLocaleString('fr-FR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                <SectionCard title="Équipement" actions={<Pill>{formData.quantity} unité(s)</Pill>}>
+                  <InfoRow label="Type" value={selectedEquipment.label} />
+                  {formData.lengthOptionId && (
+                    <InfoRow
+                      label="Variante"
+                      value={
+                        selectedEquipment.lengths?.find(
+                          (l) => String(l.id) === String(formData.lengthOptionId)
+                        )?.label || "N/A"
+                      }
+                    />
+                  )}
+                  {formData.installationDateTime && (
+                    <InfoRow
+                      label="Pose"
+                      value={new Date(formData.installationDateTime).toLocaleString('fr-FR', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    />
+                  )}
+                  {formData.removalDateTime && (
+                    <InfoRow
+                      label="Dépose"
+                      value={new Date(formData.removalDateTime).toLocaleString('fr-FR', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    />
+                  )}
+                </SectionCard>
               )}
 
-              <div className="mb-6">
-                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
-                  Détails Import
-                </h3>
-                {customData.group && (
-                  <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-                    <span className="text-sm text-gray-600 font-medium">Groupe</span>
-                    <span className="text-sm text-gray-900 font-semibold">{customData.group}</span>
-                  </div>
-                )}
-                {customData.completed && (
-                  <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-                    <span className="text-sm text-gray-600 font-medium">État</span>
-                    <span className="text-sm text-green-600 font-bold">Terminé</span>
-                  </div>
-                )}
+              <SectionCard title="Détails import">
+                <div className="space-y-2">
+                  <InfoRow label="Groupe / Zone" value={customData.group} />
+                  {customData.completed ? (
+                    <InfoRow label="État" value={<span className="text-green-600 font-semibold">Terminé</span>} />
+                  ) : null}
+                  {customData.order !== undefined ? (
+                    <InfoRow label="Ordre" value={customData.order} />
+                  ) : null}
+                </div>
+
                 {customData.photos && customData.photos.length > 0 && (
-                  <div className="mt-4">
-                    <div className="flex items-center gap-2 mb-3">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
                       <Image size={16} className="text-gray-500" />
-                      <span className="text-sm text-gray-600 font-medium">Photos ({customData.photos.length})</span>
+                      <span className="text-sm text-gray-700 font-medium">Photos ({customData.photos.length})</span>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                       {customData.photos.map((photo, idx) => {
-                         let src = photo.base64 || photo.uri;
-                         if (photo.base64 && !photo.base64.startsWith('data:')) {
-                             src = `data:image/jpeg;base64,${photo.base64}`;
-                         }
-                         return (
-                           <div 
-                             key={photo.id || idx} 
-                             className="relative group cursor-pointer"
-                             onClick={() => setSelectedPhoto(src)}
-                           >
-                             <img 
-                               src={src} 
-                               alt={`Photo ${idx+1}`} 
-                               className="w-full h-24 object-cover rounded-lg border border-gray-200 hover:border-blue-400 transition-all"
-                             />
-                             <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 rounded-lg transition-all flex items-center justify-center">
-                               <ZoomIn size={20} className="text-white opacity-0 group-hover:opacity-100 transition-all" />
-                             </div>
-                           </div>
-                         );
+                        let src = photo.base64 || photo.uri;
+                        if (photo.base64 && !photo.base64.startsWith('data:')) {
+                          src = `data:image/jpeg;base64,${photo.base64}`;
+                        }
+                        return (
+                          <div
+                            key={photo.id || idx}
+                            className="relative group cursor-pointer"
+                            onClick={() => setSelectedPhoto(src)}
+                          >
+                            <img
+                              src={src}
+                              alt={`Photo ${idx + 1}`}
+                              className="w-full h-24 object-cover rounded-lg border border-gray-200 hover:border-blue-400 transition-all"
+                            />
+                            <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 rounded-lg transition-all flex items-center justify-center">
+                              <ZoomIn size={20} className="text-white opacity-0 group-hover:opacity-100 transition-all" />
+                            </div>
+                          </div>
+                        );
                       })}
                     </div>
                   </div>
                 )}
-              </div>
+              </SectionCard>
 
-              <div className="flex gap-2 pt-6 border-t border-gray-200">
-                <button
+              <div className="grid grid-cols-2 gap-3 pt-6 border-t border-gray-200">
+                <Button
                   onClick={handleEditClick}
-                  className="flex-1 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-500 font-medium rounded-3xl transition-all flex items-center justify-center gap-2"
+                  variant="muted"
+                  size="md"
+                  className="justify-center"
+                  leftIcon={Edit}
                 >
-                  <Edit size={16} />
-                  <span>Modifier</span>
-                </button>
-                <button
+                  Modifier
+                </Button>
+                <Button
                   onClick={handleDeleteClick}
-                  className="flex-1 px-4 py-2 bg-red-100 hover:bg-red-200 text-red-600 font-medium rounded-3xl transition-all flex items-center justify-center gap-2"
+                  variant="danger"
+                  size="md"
+                  className="justify-center"
+                  leftIcon={Trash2}
                 >
-                  <Trash2 size={16} />
-                  <span>Supprimer</span>
-                </button>
+                  Supprimer
+                </Button>
               </div>
             </>
           ) : (
             <>
               {/* Formulaire d'édition */}
-              <div className="mb-4">
+              <div className="">
                 <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                   Équipement *
                 </label>
@@ -478,9 +482,8 @@ export default function PointDetailsPanel({
                     handleEquipmentChange(e);
                     setValidationErrors(prev => ({ ...prev, equipmentId: null }));
                   }}
-                  className={`w-full px-3 py-2 border-2 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    validationErrors.equipmentId ? 'border-red-400 bg-red-50' : 'border-gray-300'
-                  }`}
+                  className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none ${validationErrors.equipmentId ? 'border-red-300 focus:border-red-400 focus:ring-red-100' : 'border-gray-300'
+                    }`}
                 >
                   <option value="">Sélectionner un équipement</option>
                   {equipmentOptions.map((opt) => (
@@ -495,7 +498,7 @@ export default function PointDetailsPanel({
               </div>
 
               {formData.equipmentId && selectedEquipment && (
-                <div className="mb-4">
+                <div className="">
                   <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                     Longueur / Variante *
                   </label>
@@ -537,16 +540,14 @@ export default function PointDetailsPanel({
                 </div>
               )}
 
-              <div className="mb-6">
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                  Quantité
-                </label>
-                <input
+              <div className="">
+                <Input
+                  label="Quantité"
                   type="number"
                   min="1"
                   value={formData.quantity}
                   onChange={handleQuantityChange}
-                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  maxLength={6}
                 />
               </div>
 
@@ -554,16 +555,16 @@ export default function PointDetailsPanel({
                 <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
                   Détails supplémentaires
                 </h3>
-                
+
                 <div className="mb-4">
                   <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                     Groupe / Zone
                   </label>
-                  <div className="relative">
+                  <div className="relative flex items-center">
                     <select
                       value={formData.group}
-                      onChange={(e) => setFormData({...formData, group: e.target.value})}
-                      className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent appearance-none bg-white"
+                      onChange={(e) => setFormData({ ...formData, group: e.target.value })}
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none"
                     >
                       <option value="">Aucune zone</option>
                       {eventZones.map((zone) => (
@@ -575,33 +576,31 @@ export default function PointDetailsPanel({
                     <ChevronDown size={16} className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none" />
                   </div>
                   {detectedZone && formData.group !== (detectedZone.name || detectedZone.id?.toString()) && (
-                    <p className="mt-1 text-xs text-blue-600">
-                      💡 Ce point est situé dans "{detectedZone.name || `Zone ${detectedZone.id}`}"
+                    <p className="mt-1 text-xs text-gray-500 flex items-center gap-1">
+                      <Info size={16} className="text-gray-500 flex-shrink-0" />
+                      Ce point est situé dans la zone "{detectedZone.name || `Zone ${detectedZone.id}`}"
                     </p>
                   )}
                 </div>
 
                 <div className="mb-4">
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                    Ordre
-                  </label>
-                  <input
+                  <Input
+                    label="Ordre"
                     type="number"
                     value={formData.order}
-                    onChange={(e) => setFormData({...formData, order: e.target.value})}
-                    className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    onChange={(e) => setFormData({ ...formData, order: e.target.value })}
+                    maxLength={6}
                   />
                 </div>
 
                 <div className="mb-4">
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                    Commentaire
-                  </label>
-                  <textarea
+                  <Input
+                    label="Commentaire"
+                    multiline
+                    rows={3}
                     value={formData.description}
-                    onChange={(e) => setFormData({...formData, description: e.target.value})}
-                    className="w-full px-3 py-2 border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    rows="3"
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    maxLength={500}
                   />
                 </div>
 
@@ -610,7 +609,7 @@ export default function PointDetailsPanel({
                     type="checkbox"
                     id="completed-check"
                     checked={formData.completed}
-                    onChange={(e) => setFormData({...formData, completed: e.target.checked})}
+                    onChange={(e) => setFormData({ ...formData, completed: e.target.checked })}
                     className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500 border-gray-300"
                   />
                   <label htmlFor="completed-check" className="ml-2 text-sm text-gray-700 font-medium">
@@ -621,26 +620,20 @@ export default function PointDetailsPanel({
 
               {/* Temporal planning */}
               <div className="mb-6">
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                  Date et heure de pose
-                </label>
-                <input
+                <Input
+                  label="Date et heure de pose"
                   type="datetime-local"
                   value={formData.installationDateTime}
                   onChange={(e) => setFormData({ ...formData, installationDateTime: e.target.value })}
-                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
               </div>
 
               <div className="mb-6">
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                  Date et heure de dépose
-                </label>
-                <input
+                <Input
+                  label="Date et heure de dépose"
                   type="datetime-local"
                   value={formData.removalDateTime}
                   onChange={(e) => setFormData({ ...formData, removalDateTime: e.target.value })}
-                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
               </div>
 
@@ -653,18 +646,23 @@ export default function PointDetailsPanel({
               )}
 
               <div className="flex gap-2 pt-6 border-t border-gray-200">
-                <button
+                <Button
                   onClick={handleSaveClick}
-                  className="flex-1 px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white font-semibold rounded-3xl transition-all hover:shadow-lg"
+                  variant="primary"
+                  size="md"
+                  className="flex-1 justify-center"
+                  leftIcon={Save}
                 >
                   Enregistrer
-                </button>
-                <button
+                </Button>
+                <Button
                   onClick={handleCancelEdit}
-                  className="flex-1 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-500 font-medium rounded-3xl transition-all"
+                  variant="muted"
+                  size="md"
+                  className="flex-1 justify-center"
                 >
                   Annuler
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -688,7 +686,7 @@ export default function PointDetailsPanel({
 
       {/* Modal de visualisation photo */}
       {selectedPhoto && (
-        <div 
+        <div
           className="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center"
           style={{ zIndex: 10001 }}
           onClick={() => setSelectedPhoto(null)}
@@ -699,9 +697,9 @@ export default function PointDetailsPanel({
           >
             <X size={32} />
           </button>
-          <img 
-            src={selectedPhoto} 
-            alt="Photo en plein écran" 
+          <img
+            src={selectedPhoto}
+            alt="Photo en plein écran"
             className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg"
             onClick={(e) => e.stopPropagation()}
           />

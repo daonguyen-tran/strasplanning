@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Search as SearchIcon, XCircle } from 'lucide-react';
+import { Input } from '../ui/Input';
 import { useSearchWorker } from '../../hooks/useSearchWorker';
 import { useRecentSearches } from '../../hooks/useRecentSearches';
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
@@ -61,7 +62,7 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
                 name: result.name
             }, true);
         }
-        
+
         setIsExiting(true);
         setTimeout(() => {
             clearResults();
@@ -186,30 +187,31 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
                 }
             `}</style>
             <div className="flex items-center gap-0.5" onBlur={handleBlur}>
-                <>
-                    <div className="relative w-full z-[1003]">
-                        <SearchIcon size={18} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                        <input
-                            ref={inputRef}
-                            type="text"
-                            placeholder="Rechercher une adresse"
-                            className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
-                            onKeyDown={handleKeyDown}
-                            onChange={handleSearch}
-                            onFocus={handleFocus}
-                            value={searchQuery}
-                        />
-                        {searchQuery && (
-                            <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 cursor-pointer" onClick={() => {
-                                setSearchQuery('');
-                                clearResults();
-                                resetSelection();
-                            }}>
-                                <XCircle size={20} />
-                            </span>
-                        )}
-                    </div>
-                </>
+                <div className="w-full z-[1003]">
+                    <Input
+                        ref={inputRef}
+                        type="text"
+                        placeholder="Rechercher une adresse"
+                        className="rounded-3xl py-2"
+                        leftIcon={SearchIcon}
+                        rightIcon={searchQuery ? XCircle : undefined}
+                        onRightIconClick={
+                            searchQuery
+                                ? () => {
+                                    setSearchQuery('');
+                                    clearResults();
+                                    resetSelection();
+                                }
+                                : undefined
+                        }
+                        rightIconLabel="Effacer la recherche"
+                        onKeyDown={handleKeyDown}
+                        onChange={handleSearch}
+                        onFocus={handleFocus}
+                        value={searchQuery}
+                        maxLength={120}
+                    />
+                </div>
             </div>
 
             {(results.length > 0 || (isFocused && recentSearches.length > 0 && !searchQuery)) && (

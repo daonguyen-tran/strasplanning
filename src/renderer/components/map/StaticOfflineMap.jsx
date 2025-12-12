@@ -765,14 +765,23 @@ const StaticOfflineMap = ({
         savePreviousView();
       }
 
-      if (markerRef.current) {
-        mapInstanceRef.current.removeLayer(markerRef.current);
+      // Check if there's already a marker at this location (from existing points)
+      const existingMarker = clickMarkersRef.current.find(m =>
+        m.getLatLng().lat === selectedLocation.lat &&
+        m.getLatLng().lng === selectedLocation.lng
+      );
+
+      // Only create temporary marker if no existing marker at this location
+      if (!existingMarker) {
+        if (markerRef.current) {
+          mapInstanceRef.current.removeLayer(markerRef.current);
+        }
+
+        const marker = L.marker([selectedLocation.lat, selectedLocation.lng])
+          .addTo(mapInstanceRef.current);
+
+        markerRef.current = marker;
       }
-
-      const marker = L.marker([selectedLocation.lat, selectedLocation.lng])
-        .addTo(mapInstanceRef.current);
-
-      markerRef.current = marker;
 
       mapInstanceRef.current.flyTo(
         [selectedLocation.lat, selectedLocation.lng],
