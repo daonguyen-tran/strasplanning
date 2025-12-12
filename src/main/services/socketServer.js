@@ -149,8 +149,95 @@ async function handleMessage(ws, message, prisma) {
             await handleSendPOIs(ws, message.payload, prisma, requestId);
             break;
 
+        case 'get_zones':
+            await handleGetZones(ws, message.payload, prisma, requestId);
+            break;
+
+        case 'get_events':
+            await handleGetEvents(ws, message.payload, prisma, requestId);
+            break;
+
         default:
             sendError(ws, `Unknown message type: ${type}`, requestId);
+    }
+}
+
+/**
+ * Handle request for events list from mobile app
+ */
+async function handleGetEvents(ws, payload, prisma, requestId) {
+    try {
+        console.log('[Socket] Fetching all events');
+
+        // Check if Event model exists
+        if (!prisma.event) {
+            throw new Error('Le modèle de base de données "Event" est introuvable.');
+        }
+
+        const events = await prisma.event.findMany({
+            select: {
+                id: true,
+                name: true,
+                startDate: true,
+                endDate: true
+            },
+            orderBy: {
+                startDate: 'desc'
+            }
+        });
+
+        console.log(`[Socket] Found ${events.length} events`);
+
+        ws.send(JSON.stringify({
+            type: 'events_list',
+            payload: {
+                events: events
+            },
+            requestId
+        }));
+
+    } catch (error) {
+        console.error('[Socket] Error handling get_events:', error);
+        sendError(ws, error.message, requestId);
+    }
+}
+
+/**
+ * Handle request for zones from mobile app
+ */
+async function handleGetZones(ws, payload, prisma, requestId) {
+    try {
+        const { eventId } = payload;
+        
+        if (!eventId) {
+            throw new Error('Event ID is required');
+        }
+
+        console.log(`[Socket] Fetching zones for event ${eventId}`);
+
+        // Check if EventGeometry model exists
+        if (!prisma.eventGeometry) {
+            throw new Error('Le modèle de base de données "EventGeometry" est introuvable.');
+        }
+
+        const geometries = await prisma.eventGeometry.findMany({
+            where: { eventId: parseInt(eventId) }
+        });
+
+        console.log(`[Socket] Found ${geometries.length} zones for event ${eventId}`);
+
+        ws.send(JSON.stringify({
+            type: 'zones_list',
+            payload: {
+                zones: geometries,
+                eventId: parseInt(eventId)
+            },
+            requestId
+        }));
+
+    } catch (error) {
+        console.error('[Socket] Error handling get_zones:', error);
+        sendError(ws, error.message, requestId);
     }
 }
 
@@ -173,7 +260,7 @@ async function handleSendPOIs(ws, pois, prisma, requestId) {
 
         // Store pending data for later confirmation
         pendingPOIs = pois;
-        console.log(`[Socket] Received ${pois.length} POIs`);
+        console.log(`[Socket] Received ${pois.length} POIs. Waiting for user confirmation on PC.`);
         pois.forEach((p, i) => {
             console.log(`[Socket] POI ${i}: type=${p.equipmentType}, photos=${p.photos ? p.photos.length : 0}`);
         });
