@@ -21,6 +21,7 @@ import { useZoneManagement } from "./hooks/useZoneManagement";
 import { withElectronAPI } from "./utils/errorHandler";
 import { MESSAGES } from "./utils/constants";
 import api from "./services/api";
+import LogoutButton from "./components/controls/LogoutButton";
 
 const DEFAULT_PANEL_WIDTH = 320;
 
@@ -470,6 +471,7 @@ function AppContent({ setIsExporting = () => { } }) {
             onExportPDF={triggerExportPDF}
             onExportExcel={triggerExportExcel}
           />
+          <LogoutButton />
         </div>
 
         {/* Map */}
