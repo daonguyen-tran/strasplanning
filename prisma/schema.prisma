@@ -111,11 +111,11 @@ model PointEquipment {
 
   // quantity to place at this point
   quantity Int @default(1)
-  
+
   // Installation/Removal tracking
   installationDateTime DateTime?
   removalDateTime      DateTime?
-  
+
   // Linked event (optional)
   eventId Int?
   event   Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
@@ -190,7 +190,7 @@ model Event {
 
   geometries EventGeometry[]
   points     EventMapPoint[]
-  teams      Team[]
+  persons    EventPerson[]
   equipments PointEquipment[]
 }
 
@@ -198,10 +198,10 @@ model EventGeometry {
   id          Int      @id @default(autoincrement())
   eventId     Int
   event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  type        String   // 'Polygon', 'LineString', 'Point', etc.
+  type        String // 'Polygon', 'LineString', 'Point', etc.
   name        String?
   color       String   @default("#3B82F6")
-  geoJsonData String   // Stored as JSON string
+  geoJsonData String // Stored as JSON string
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -223,39 +223,28 @@ model EventMapPoint {
   @@index([mapPointId])
 }
 
-// ===== TEAM MANAGEMENT =====
-
-model Team {
-  id        Int          @id @default(autoincrement())
-  number    String       @unique // Numéro d'équipe (ex: "1", "2", "A", "B")
-  name      String       // Nom de l'équipe
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-
-  members   TeamMember[]
-  events    Event[]
-}
+// ===== PERSON & EVENT MANAGEMENT =====
 
 model Person {
-  id        Int          @id @default(autoincrement())
+  id        Int      @id @default(autoincrement())
   firstName String
   lastName  String
-  email     String?      @unique
+  email     String?  @unique
   phone     String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  teams     TeamMember[]
+  events EventPerson[]
 }
 
-model TeamMember {
-  teamId    Int
-  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  personId  Int
-  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
-  joinedAt  DateTime @default(now())
+model EventPerson {
+  eventId  Int
+  event    Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  personId Int
+  person   Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  addedAt  DateTime @default(now())
 
-  @@id([teamId, personId])
-  @@index([teamId])
+  @@id([eventId, personId])
+  @@index([eventId])
   @@index([personId])
 }

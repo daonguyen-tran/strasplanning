@@ -54,9 +54,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
       ipcRenderer.invoke("event:update", eventId, eventData),
     delete: (eventId) => ipcRenderer.invoke("event:delete", eventId),
     getPoints: (eventId) => ipcRenderer.invoke("event:getPoints", eventId),
-    getTeams: (eventId) => ipcRenderer.invoke("event:getTeams", eventId),
-    setTeams: (eventId, teamIds) =>
-      ipcRenderer.invoke("event:setTeams", eventId, teamIds),
+    getPersons: (eventId) => ipcRenderer.invoke("event:getPersons", eventId),
+    setPersons: (eventId, personIds) =>
+      ipcRenderer.invoke("event:setPersons", eventId, personIds),
     addZone: (eventId, zoneData) =>
       ipcRenderer.invoke("event:addZone", eventId, zoneData),
     updateZone: (zoneId, zoneData) =>
@@ -76,20 +76,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
     update: (personId, personData) =>
       ipcRenderer.invoke("person:update", personId, personData),
     delete: (personId) => ipcRenderer.invoke("person:delete", personId),
-  },
-
-  // Team operations
-  team: {
-    getAll: () => ipcRenderer.invoke("team:getAll"),
-    getById: (teamId) => ipcRenderer.invoke("team:getById", teamId),
-    create: (teamData) => ipcRenderer.invoke("team:create", teamData),
-    update: (teamId, teamData) =>
-      ipcRenderer.invoke("team:update", teamId, teamData),
-    delete: (teamId) => ipcRenderer.invoke("team:delete", teamId),
-    addMember: (teamId, personId) =>
-      ipcRenderer.invoke("team:addMember", teamId, personId),
-    removeMember: (teamId, personId) =>
-      ipcRenderer.invoke("team:removeMember", teamId, personId),
   },
 
   // Listen for import results

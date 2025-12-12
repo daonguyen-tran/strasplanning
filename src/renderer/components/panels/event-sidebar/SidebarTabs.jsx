@@ -15,8 +15,8 @@ export function SidebarTabs({ activeTab, onChange }) {
           Événements
         </button>
         <button
-          onClick={() => onChange("teams")}
-          className={`flex-1 px-4 py-3 text-sm font-medium flex items-center justify-center gap-2 transition-colors ${activeTab === "teams"
+          onClick={() => onChange("personnel")}
+          className={`flex-1 px-4 py-3 text-sm font-medium flex items-center justify-center gap-2 transition-colors ${activeTab === "personnel"
               ? "text-gray-900 border-b-2 border-gray-800 bg-white"
               : "text-gray-500 hover:text-gray-700"
             }`}

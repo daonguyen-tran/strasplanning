@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
     Plus, Edit2, Trash2, Check, X, ChevronDown, ChevronRight,
     ListOrdered, Clock, Save, Eye, EyeOff, Pencil,
-    Mail, Phone, Users
+    Mail, Phone, Users, MapPin, Navigation
 } from 'lucide-react';
 import { useEventContext } from '../../contexts/EventContext';
 import { SidebarTabs } from './event-sidebar/SidebarTabs';
@@ -56,7 +56,7 @@ export default function EventSidebar({
     const { selectedEvent, eventZones, selectEvent, refreshEventZones } = useEventContext();
 
     // Panel tabs
-    const [activeTab, setActiveTab] = useState('events'); // 'events' or 'teams'
+    const [activeTab, setActiveTab] = useState('events'); // 'events' or 'personnel'
 
     // Resizing state
     const [isResizing, setIsResizing] = useState(false);
@@ -71,18 +71,18 @@ export default function EventSidebar({
     const [expandedSections, setExpandedSections] = useState({
         zones: true,
         points: false,
-        teams: false,
+        persons: false,
         lists: false,
     });
 
     // Expanded zones (to show points inside)
     const [expandedZoneIds, setExpandedZoneIds] = useState(new Set());
 
-    // Event points and teams
+    // Event points and event persons
     const [eventPoints, setEventPoints] = useState([]);
-    const [eventTeams, setEventTeams] = useState([]);
-    const [allTeams, setAllTeams] = useState([]);
-    const [showTeamSelector, setShowTeamSelector] = useState(false);
+    const [eventPersons, setEventPersons] = useState([]);
+    const [allPersons, setAllPersons] = useState([]);
+    const [showPersonSelector, setShowPersonSelector] = useState(false);
 
     // Form state for events
     const [formData, setFormData] = useState({
@@ -92,21 +92,17 @@ export default function EventSidebar({
         description: '',
     });
 
-    // Teams tab state
-    const [teamsTabMode, setTeamsTabMode] = useState('persons'); // 'persons' or 'teams'
+    // Personnel tab state - only persons now
     const [persons, setPersons] = useState([]);
-    const [teams, setTeams] = useState([]);
-    const [teamsLoading, setTeamsLoading] = useState(true);
+    const [personnelLoading, setPersonnelLoading] = useState(true);
 
     // Person form
     const [showPersonForm, setShowPersonForm] = useState(false);
     const [editingPerson, setEditingPerson] = useState(null);
     const [personForm, setPersonForm] = useState({ firstName: '', lastName: '', email: '', phone: '' });
-
-    // Team form
-    const [showTeamForm, setShowTeamForm] = useState(false);
-    const [editingTeam, setEditingTeam] = useState(null);
-    const [teamForm, setTeamForm] = useState({ number: '', name: '', memberIds: [] });
+    
+    // Person search for event assignment
+    const [personSearchQuery, setPersonSearchQuery] = useState('');
 
     // Resize handlers
     const handleMouseDown = useCallback((e) => {
@@ -145,24 +141,24 @@ export default function EventSidebar({
 
     useEffect(() => {
         loadEvents();
-        loadAllTeams();
+        loadAllPersons();
     }, []);
 
-    // Load data for teams tab when switching
+    // Load data for personnel tab when switching
     useEffect(() => {
-        if (activeTab === 'teams') {
-            loadTeamsTabData();
+        if (activeTab === 'personnel') {
+            loadPersonnelTabData();
         }
     }, [activeTab]);
 
-    // Load event points and teams when event changes
+    // Load event points and persons when event changes
     useEffect(() => {
         if (selectedEvent) {
             loadEventPoints();
-            loadEventTeams();
+            loadEventPersons();
         } else {
             setEventPoints([]);
-            setEventTeams([]);
+            setEventPersons([]);
         }
     }, [selectedEvent]);
 
@@ -180,14 +176,14 @@ export default function EventSidebar({
         }
     };
 
-    const loadAllTeams = async () => {
+    const loadAllPersons = async () => {
         try {
-            const result = await window.electronAPI.team.getAll();
+            const result = await window.electronAPI.person.getAll();
             if (result.success) {
-                setAllTeams(result.data);
+                setAllPersons(result.data);
             }
         } catch (error) {
-            console.error('Error loading teams:', error);
+            console.error('Error loading persons:', error);
         }
     };
 
@@ -211,30 +207,30 @@ export default function EventSidebar({
         };
     }, [selectedEvent]);
 
-    const loadEventTeams = async () => {
+    const loadEventPersons = async () => {
         if (!window.electronAPI?.event || !selectedEvent?.id) {
             return;
         }
 
         try {
-            const result = await window.electronAPI.event.getTeams(selectedEvent.id);
+            const result = await window.electronAPI.event.getPersons(selectedEvent.id);
             if (result.success) {
-                setEventTeams(result.data);
+                setEventPersons(result.data);
             }
         } catch (error) {
-            console.error('Error loading event teams:', error);
+            console.error('Error loading event persons:', error);
         }
     };
 
-    // === TEAMS TAB DATA ===
-    const loadTeamsTabData = async () => {
+    // === PERSONNEL TAB DATA ===
+    const loadPersonnelTabData = async () => {
         try {
-            setTeamsLoading(true);
-            await Promise.all([loadPersons(), loadTeams()]);
+            setPersonnelLoading(true);
+            await loadPersons();
         } catch (error) {
-            console.error('Error loading teams tab data:', error);
+            console.error('Error loading personnel tab data:', error);
         } finally {
-            setTeamsLoading(false);
+            setPersonnelLoading(false);
         }
     };
 
@@ -248,26 +244,10 @@ export default function EventSidebar({
             const result = await window.electronAPI.person.getAll();
             if (result.success) {
                 setPersons(result.data);
+                setAllPersons(result.data); // Also update allPersons for event assignment
             }
         } catch (error) {
             console.error('Error loading persons:', error);
-        }
-    };
-
-    const loadTeams = async () => {
-        if (!window.electronAPI?.team) {
-            console.warn('Team API not available');
-            return;
-        }
-
-        try {
-            const result = await window.electronAPI.team.getAll();
-            if (result.success) {
-                setTeams(result.data);
-                setAllTeams(result.data); // Also update allTeams for event assignment
-            }
-        } catch (error) {
-            console.error('Error loading teams:', error);
         }
     };
 
@@ -336,98 +316,25 @@ export default function EventSidebar({
         setShowPersonForm(false);
     };
 
-    // === TEAM HANDLERS ===
-    const handleTeamSubmit = async (e) => {
-        e.preventDefault();
-
-        // Check if API is available
-        if (!window.electronAPI?.team) {
-            console.error('Team API not available');
-            alert('Erreur: API non disponible. Veuillez redémarrer l\'application.');
-            return;
-        }
-
-        try {
-            let result;
-            if (editingTeam) {
-                result = await window.electronAPI.team.update(editingTeam.id, teamForm);
-            } else {
-                result = await window.electronAPI.team.create(teamForm);
-            }
-
-            if (result.success) {
-                await loadTeams();
-                resetTeamForm();
-            }
-        } catch (error) {
-            console.error('Error saving team:', error);
-        }
-    };
-
-    const handleTeamDelete = async (teamId) => {
-        if (!window.confirm('Êtes-vous sûr de vouloir supprimer cette équipe ?')) {
-            return;
-        }
-
-        if (!window.electronAPI?.team) {
-            console.error('Team API not available');
-            return;
-        }
-
-        try {
-            const result = await window.electronAPI.team.delete(teamId);
-            if (result.success) {
-                await loadTeams();
-            }
-        } catch (error) {
-            console.error('Error deleting team:', error);
-        }
-    };
-
-    const handleTeamEdit = (team) => {
-        setEditingTeam(team);
-        setTeamForm({
-            number: team.number,
-            name: team.name,
-            memberIds: team.members.map(m => m.id),
-        });
-        setShowTeamForm(true);
-    };
-
-    const resetTeamForm = () => {
-        setTeamForm({ number: '', name: '', memberIds: [] });
-        setEditingTeam(null);
-        setShowTeamForm(false);
-    };
-
-    const handleMemberToggle = (personId) => {
-        setTeamForm(prev => ({
-            ...prev,
-            memberIds: prev.memberIds.includes(personId)
-                ? prev.memberIds.filter(id => id !== personId)
-                : [...prev.memberIds, personId]
-        }));
-    };
-
-    // === EVENT HANDLERS ===
-    const handleToggleTeam = async (teamId) => {
+    // === EVENT PERSON HANDLERS ===
+    const handleTogglePerson = async (personId) => {
         if (!window.electronAPI?.event || !selectedEvent?.id) {
             console.error('Event API not available');
             return;
         }
 
-        const currentTeamIds = eventTeams.map(t => t.id);
-        const newTeamIds = currentTeamIds.includes(teamId)
-            ? currentTeamIds.filter(id => id !== teamId)
-            : [...currentTeamIds, teamId];
+        const currentPersonIds = eventPersons.map(p => p.id);
+        const newPersonIds = currentPersonIds.includes(personId)
+            ? currentPersonIds.filter(id => id !== personId)
+            : [...currentPersonIds, personId];
 
         try {
-            const result = await window.electronAPI.event.setTeams(selectedEvent.id, newTeamIds);
+            const result = await window.electronAPI.event.setPersons(selectedEvent.id, newPersonIds);
             if (result.success) {
-                setEventTeams(result.data);
+                setEventPersons(result.data);
             }
         } catch (error) {
-            console.error('Error updating event teams:', error);
+            console.error('Error updating event persons:', error);
         }
     };
 
@@ -570,331 +477,152 @@ export default function EventSidebar({
         });
     };
 
-    // Render Teams Tab Content
-    const renderTeamsTab = () => (
+    // Render Personnel Tab Content
+    const renderPersonnelTab = () => (
         <div className="flex-1 overflow-y-auto panel-scrollbar">
-            {/* Sub-tabs for Persons/Teams */}
-            <div className="border-b border-gray-200 bg-gray-50">
-                <div className="flex">
-                    <button
-                        onClick={() => setTeamsTabMode('persons')}
-                        className={`flex-1 px-4 py-2 text-xs font-medium transition-colors ${teamsTabMode === 'persons'
-                            ? 'text-gray-900 border-b-2 border-gray-800 bg-white'
-                            : 'text-gray-500 hover:text-gray-700'
-                            }`}
-                    >
-                        Personnes
-                    </button>
-                    <button
-                        onClick={() => setTeamsTabMode('teams')}
-                        className={`flex-1 px-4 py-2 text-xs font-medium transition-colors ${teamsTabMode === 'teams'
-                            ? 'text-gray-900 border-b-2 border-gray-800 bg-white'
-                            : 'text-gray-500 hover:text-gray-700'
-                            }`}
-                    >
-                        Équipes
-                    </button>
-                </div>
-            </div>
+            <div className="p-3">
+                {!showPersonForm ? (
+                    <>
+                        <button
+                            onClick={() => setShowPersonForm(true)}
+                            className="w-full px-3 py-2 mb-3 text-sm font-medium text-gray-600 border border-dashed border-gray-300 rounded-lg hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-2"
+                        >
+                            <Plus size={16} />
+                            Ajouter une personne
+                        </button>
 
-            {teamsTabMode === 'persons' ? (
-                /* PERSONS CONTENT */
-                <div className="p-3">
-                    {!showPersonForm ? (
-                        <>
-                            <button
-                                onClick={() => setShowPersonForm(true)}
-                                className="w-full px-3 py-2 mb-3 text-sm font-medium text-gray-600 border border-dashed border-gray-300 rounded-lg hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-2"
-                            >
-                                <Plus size={16} />
-                                Ajouter une personne
-                            </button>
-
-                            {teamsLoading ? (
-                                <div className="text-center py-8 text-gray-400 text-sm">Chargement...</div>
-                            ) : persons.length === 0 ? (
-                                <div className="text-center py-8 text-gray-400 text-sm">
-                                    Aucune personne enregistrée
-                                </div>
-                            ) : (
-                                <div className="space-y-2">
-                                    {persons.map((person) => (
-                                        <div
-                                            key={person.id}
-                                            className="border border-gray-200 rounded-lg p-3 hover:shadow-sm transition-shadow bg-white"
-                                        >
-                                            <div className="flex justify-between items-start">
-                                                <div className="flex-1 min-w-0">
-                                                    <h3 className="font-medium text-sm text-gray-900 truncate">
-                                                        {person.firstName} {person.lastName}
-                                                    </h3>
-                                                    <div className="mt-1 space-y-0.5">
-                                                        {person.email && (
-                                                            <p className="text-xs text-gray-500 flex items-center gap-1.5 truncate">
-                                                                <Mail size={12} className="text-gray-400 flex-shrink-0" />
-                                                                <span className="truncate">{person.email}</span>
-                                                            </p>
-                                                        )}
-                                                        {person.phone && (
-                                                            <p className="text-xs text-gray-500 flex items-center gap-1.5">
-                                                                <Phone size={12} className="text-gray-400 flex-shrink-0" />
-                                                                {person.phone}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                <div className="flex gap-1 ml-2">
-                                                    <button
-                                                        onClick={() => handlePersonEdit(person)}
-                                                        className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
-                                                    >
-                                                        <Edit2 size={14} />
-                                                    </button>
-                                                    <button
-                                                        onClick={() => handlePersonDelete(person.id)}
-                                                        className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
-                                                    >
-                                                        <Trash2 size={14} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </>
-                    ) : (
-                        <form onSubmit={handlePersonSubmit} className="space-y-3">
-                            <div className="flex items-center justify-between mb-2">
-                                <h3 className="text-sm font-semibold text-gray-700">
-                                    {editingPerson ? 'Modifier' : 'Nouvelle personne'}
-                                </h3>
-                                <button
-                                    type="button"
-                                    onClick={resetPersonForm}
-                                    className="p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
-                                >
-                                    <X size={16} />
-                                </button>
+                        {personnelLoading ? (
+                            <div className="text-center py-8 text-gray-400 text-sm">Chargement...</div>
+                        ) : persons.length === 0 ? (
+                            <div className="text-center py-8 text-gray-400 text-sm">
+                                Aucune personne enregistrée
                             </div>
-
-                            <div className="grid grid-cols-2 gap-2">
-                                <Input
-                                    label="Prénom *"
-                                    required
-                                    value={personForm.firstName}
-                                    onChange={(e) => setPersonForm({ ...personForm, firstName: e.target.value })}
-                                    maxLength={80}
-                                />
-                                <Input
-                                    label="Nom *"
-                                    required
-                                    value={personForm.lastName}
-                                    onChange={(e) => setPersonForm({ ...personForm, lastName: e.target.value })}
-                                    maxLength={80}
-                                />
-                            </div>
-
-                            <Input
-                                label={
-                                    <span className="flex items-center gap-1">
-                                        <Mail size={12} className="text-gray-400" />
-                                        Email
-                                    </span>
-                                }
-                                type="email"
-                                value={personForm.email}
-                                onChange={(e) => setPersonForm({ ...personForm, email: e.target.value })}
-                                placeholder="exemple@email.com"
-                                maxLength={120}
-                            />
-
-                            <Input
-                                label={
-                                    <span className="flex items-center gap-1">
-                                        <Phone size={12} className="text-gray-400" />
-                                        Téléphone
-                                    </span>
-                                }
-                                type="tel"
-                                value={personForm.phone}
-                                onChange={(e) => setPersonForm({ ...personForm, phone: e.target.value })}
-                                placeholder="06 12 34 56 78"
-                                maxLength={20}
-                            />
-
-                            <div className="flex gap-2 pt-2">
-                                <button
-                                    type="submit"
-                                    className="flex-1 px-3 py-2 text-sm font-medium text-white bg-gray-800 rounded-lg hover:bg-gray-900 flex items-center justify-center gap-1"
-                                >
-                                    <Save size={14} />
-                                    {editingPerson ? 'Enregistrer' : 'Créer'}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={resetPersonForm}
-                                    className="px-3 py-2 text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
-                                >
-                                    Annuler
-                                </button>
-                            </div>
-                        </form>
-                    )}
-                </div>
-            ) : (
-                /* TEAMS CONTENT */
-                <div className="p-3">
-                    {!showTeamForm ? (
-                        <>
-                            <button
-                                onClick={() => setShowTeamForm(true)}
-                                className="w-full px-3 py-2 mb-3 text-sm font-medium text-gray-600 border border-dashed border-gray-300 rounded-lg hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-2"
-                            >
-                                <Plus size={16} />
-                                Créer une équipe
-                            </button>
-
-                            {teamsLoading ? (
-                                <div className="text-center py-8 text-gray-400 text-sm">Chargement...</div>
-                            ) : teams.length === 0 ? (
-                                <div className="text-center py-8 text-gray-400 text-sm">
-                                    Aucune équipe créée
-                                </div>
-                            ) : (
-                                <div className="space-y-2">
-                                    {teams.map((team) => (
-                                        <div
-                                            key={team.id}
-                                            className="border border-gray-200 rounded-lg p-3 hover:shadow-sm transition-shadow bg-white"
-                                        >
-                                            <div className="flex justify-between items-start">
-                                                <div className="flex-1 min-w-0">
-                                                    <h3 className="font-medium text-sm text-gray-900 flex items-center gap-2">
-                                                        <Users size={14} className="text-gray-400" />
-                                                        <span className="truncate">{team.number} - {team.name}</span>
-                                                    </h3>
-                                                    <div className="mt-1.5 text-xs text-gray-500">
-                                                        <p>{team.members?.length || 0} membre(s)</p>
-                                                        {team.members?.length > 0 && (
-                                                            <ul className="mt-1 ml-4 space-y-0.5">
-                                                                {team.members.slice(0, 3).map((member) => (
-                                                                    <li key={member.id} className="text-gray-400">
-                                                                        • {member.firstName} {member.lastName}
-                                                                    </li>
-                                                                ))}
-                                                                {team.members.length > 3 && (
-                                                                    <li className="text-gray-400">
-                                                                        ... et {team.members.length - 3} autre(s)
-                                                                    </li>
-                                                                )}
-                                                            </ul>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                <div className="flex gap-1 ml-2">
-                                                    <button
-                                                        onClick={() => handleTeamEdit(team)}
-                                                        className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
-                                                    >
-                                                        <Edit2 size={14} />
-                                                    </button>
-                                                    <button
-                                                        onClick={() => handleTeamDelete(team.id)}
-                                                        className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
-                                                    >
-                                                        <Trash2 size={14} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </>
-                    ) : (
-                        <form onSubmit={handleTeamSubmit} className="space-y-3">
-                            <div className="flex items-center justify-between mb-2">
-                                <h3 className="text-sm font-semibold text-gray-700">
-                                    {editingTeam ? 'Modifier' : 'Nouvelle équipe'}
-                                </h3>
-                                <button
-                                    type="button"
-                                    onClick={resetTeamForm}
-                                    className="p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
-                                >
-                                    <X size={16} />
-                                </button>
-                            </div>
-
-                            <div className="grid grid-cols-3 gap-2">
-                                <Input
-                                    label="N° *"
-                                    type="number"
-                                    required
-                                    min="1"
-                                    value={teamForm.number}
-                                    onChange={(e) => setTeamForm({ ...teamForm, number: e.target.value.slice(0, 6) })}
-                                    placeholder="1"
-                                    maxLength={6}
-                                />
-                                <Input
-                                    label="Nom *"
-                                    containerClassName="col-span-2"
-                                    required
-                                    value={teamForm.name}
-                                    onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
-                                    placeholder="Équipe Logistique A"
-                                    maxLength={120}
-                                />
-                            </div>
-
-                            {persons.length > 0 && (
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-600 mb-1.5">
-                                        Membres de l'équipe
-                                    </label>
-                                    <div className="border border-gray-200 rounded-lg p-2 max-h-40 overflow-y-auto panel-scrollbar space-y-1 bg-gray-50">
-                                        {persons.map((person) => (
-                                            <label
-                                                key={person.id}
-                                                className="flex items-center gap-2 px-2 py-1.5 cursor-pointer hover:bg-white rounded"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={teamForm.memberIds.includes(person.id)}
-                                                    onChange={() => handleMemberToggle(person.id)}
-                                                    className="rounded text-gray-600"
-                                                />
-                                                <span className="text-sm text-gray-700">
+                        ) : (
+                            <div className="space-y-2">
+                                {persons.map((person) => (
+                                    <div
+                                        key={person.id}
+                                        className="border border-gray-200 rounded-lg p-3 hover:shadow-sm transition-shadow bg-white"
+                                    >
+                                        <div className="flex justify-between items-start">
+                                            <div className="flex-1 min-w-0">
+                                                <h3 className="font-medium text-sm text-gray-900 truncate">
                                                     {person.firstName} {person.lastName}
-                                                </span>
-                                            </label>
-                                        ))}
+                                                </h3>
+                                                <div className="mt-1 space-y-0.5">
+                                                    {person.email && (
+                                                        <p className="text-xs text-gray-500 flex items-center gap-1.5 truncate">
+                                                            <Mail size={12} className="text-gray-400 flex-shrink-0" />
+                                                            <span className="truncate">{person.email}</span>
+                                                        </p>
+                                                    )}
+                                                    {person.phone && (
+                                                        <p className="text-xs text-gray-500 flex items-center gap-1.5">
+                                                            <Phone size={12} className="text-gray-400 flex-shrink-0" />
+                                                            {person.phone}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div className="flex gap-1 ml-2">
+                                                <button
+                                                    onClick={() => handlePersonEdit(person)}
+                                                    className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
+                                                >
+                                                    <Edit2 size={14} />
+                                                </button>
+                                                <button
+                                                    onClick={() => handlePersonDelete(person.id)}
+                                                    className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
-                            )}
-
-                            <div className="flex gap-2 pt-2">
-                                <button
-                                    type="submit"
-                                    className="flex-1 px-3 py-2 text-sm font-medium text-white bg-gray-800 rounded-lg hover:bg-gray-900 flex items-center justify-center gap-1"
-                                >
-                                    <Save size={14} />
-                                    {editingTeam ? 'Enregistrer' : 'Créer'}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={resetTeamForm}
-                                    className="px-3 py-2 text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
-                                >
-                                    Annuler
-                                </button>
+                                ))}
                             </div>
-                        </form>
-                    )}
-                </div>
-            )}
+                        )}
+                    </>
+                ) : (
+                    <form onSubmit={handlePersonSubmit} className="space-y-3">
+                        <div className="flex items-center justify-between mb-2">
+                            <h3 className="text-sm font-semibold text-gray-700">
+                                {editingPerson ? 'Modifier' : 'Nouvelle personne'}
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={resetPersonForm}
+                                className="p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                            <Input
+                                label="Prénom *"
+                                required
+                                value={personForm.firstName}
+                                onChange={(e) => setPersonForm({ ...personForm, firstName: e.target.value })}
+                                maxLength={80}
+                            />
+                            <Input
+                                label="Nom *"
+                                required
+                                value={personForm.lastName}
+                                onChange={(e) => setPersonForm({ ...personForm, lastName: e.target.value })}
+                                maxLength={80}
+                            />
+                        </div>
+
+                        <Input
+                            label={
+                                <span className="flex items-center gap-1">
+                                    <Mail size={12} className="text-gray-400" />
+                                    Email
+                                </span>
+                            }
+                            type="email"
+                            value={personForm.email}
+                            onChange={(e) => setPersonForm({ ...personForm, email: e.target.value })}
+                            placeholder="exemple@email.com"
+                            maxLength={120}
+                        />
+
+                        <Input
+                            label={
+                                <span className="flex items-center gap-1">
+                                    <Phone size={12} className="text-gray-400" />
+                                    Téléphone
+                                </span>
+                            }
+                            type="tel"
+                            value={personForm.phone}
+                            onChange={(e) => setPersonForm({ ...personForm, phone: e.target.value })}
+                            placeholder="06 12 34 56 78"
+                            maxLength={20}
+                        />
+
+                        <div className="flex gap-2 pt-2">
+                            <button
+                                type="submit"
+                                className="flex-1 px-3 py-2 text-sm font-medium text-white bg-gray-800 rounded-lg hover:bg-gray-900 flex items-center justify-center gap-1"
+                            >
+                                <Save size={14} />
+                                {editingPerson ? 'Enregistrer' : 'Créer'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={resetPersonForm}
+                                className="px-3 py-2 text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
+                            >
+                                Annuler
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </div>
         </div>
     );
 
@@ -1336,72 +1064,114 @@ export default function EventSidebar({
                                 )}
                             </div>
 
-                            {/* Teams Section */}
-                            <div>
+                            {/* Persons Section */}
+                            <div className="border-b border-gray-200">
                                 <button
-                                    onClick={() => toggleSection('teams')}
+                                    onClick={() => toggleSection('persons')}
                                     className="w-full px-4 py-2.5 flex items-center justify-between text-sm font-medium text-gray-700 hover:bg-gray-50"
                                 >
                                     <span className="flex items-center gap-2">
                                         <Users size={16} />
-                                        Équipes ({eventTeams.length})
+                                        Personnes ({eventPersons.length})
                                     </span>
-                                    {expandedSections.teams ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                                    {expandedSections.persons ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                                 </button>
 
-                                {expandedSections.teams && (
+                                {expandedSections.persons && (
                                     <div className="px-4 pb-3">
-                                        {/* Assigned teams */}
-                                        {eventTeams.length === 0 ? (
+                                        {/* Assigned persons */}
+                                        {eventPersons.length === 0 ? (
                                             <p className="text-xs text-gray-400 text-center py-2">
-                                                Aucune équipe assignée
+                                                Aucune personne assignée
                                             </p>
                                         ) : (
                                             <div className="space-y-1 mb-2">
-                                                {eventTeams.map((team) => (
+                                                {eventPersons.map((person) => (
                                                     <div
-                                                        key={team.id}
+                                                        key={person.id}
                                                         className="px-2 py-1.5 text-xs bg-gray-50 rounded flex items-center justify-between"
                                                     >
-                                                        <span className="text-gray-700">
-                                                            <span className="font-medium">{team.number}</span> - {team.name}
+                                                        <span className="text-gray-700 truncate">
+                                                            {person.firstName} {person.lastName}
                                                         </span>
-                                                        <span className="text-gray-400">
-                                                            {team.members?.length || 0} membre(s)
-                                                        </span>
+                                                        <button
+                                                            onClick={() => handleTogglePerson(person.id)}
+                                                            className="ml-2 p-0.5 text-gray-400 hover:text-red-600 hover:bg-gray-100 rounded flex-shrink-0"
+                                                            title="Retirer"
+                                                        >
+                                                            <X size={12} />
+                                                        </button>
                                                     </div>
                                                 ))}
                                             </div>
                                         )}
 
-                                        {/* Add/remove teams button */}
+                                        {/* Add/remove persons button */}
                                         <button
-                                            onClick={() => setShowTeamSelector(!showTeamSelector)}
+                                            onClick={() => {
+                                                setShowPersonSelector(!showPersonSelector);
+                                                if (!showPersonSelector) {
+                                                    setPersonSearchQuery('');
+                                                }
+                                            }}
                                             className="w-full px-2 py-1.5 text-xs text-gray-600 border border-dashed border-gray-300 rounded hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-1"
                                         >
                                             <Plus size={12} />
-                                            {showTeamSelector ? 'Fermer' : 'Gérer les équipes'}
+                                            {showPersonSelector ? 'Fermer' : 'Gérer les personnes'}
                                         </button>
 
-                                        {/* Team selector */}
-                                        {showTeamSelector && allTeams.length > 0 && (
-                                            <div className="mt-2 p-2 bg-gray-50 rounded border border-gray-200 max-h-32 overflow-y-auto panel-scrollbar">
-                                                {allTeams.map((team) => (
-                                                    <label
-                                                        key={team.id}
-                                                        className="flex items-center gap-2 px-1 py-1 text-xs cursor-pointer hover:bg-gray-100 rounded"
-                                                    >
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={eventTeams.some(t => t.id === team.id)}
-                                                            onChange={() => handleToggleTeam(team.id)}
-                                                            className="rounded text-gray-600"
-                                                        />
-                                                        <span className="text-gray-700">
-                                                            {team.number} - {team.name}
-                                                        </span>
-                                                    </label>
-                                                ))}
+                                        {/* Person selector with search */}
+                                        {showPersonSelector && (
+                                            <div className="mt-2 border border-gray-200 rounded bg-gray-50">
+                                                {/* Search input */}
+                                                <div className="p-2 border-b border-gray-200">
+                                                    <input
+                                                        type="text"
+                                                        value={personSearchQuery}
+                                                        onChange={(e) => setPersonSearchQuery(e.target.value)}
+                                                        placeholder="Rechercher..."
+                                                        className="w-full px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
+                                                    />
+                                                </div>
+                                                
+                                                {/* Person list */}
+                                                {allPersons.length === 0 ? (
+                                                    <div className="p-2 text-xs text-gray-400 text-center">
+                                                        Aucune personne disponible
+                                                    </div>
+                                                ) : (
+                                                    <div className="p-2 max-h-40 overflow-y-auto panel-scrollbar">
+                                                        {allPersons
+                                                            .filter(person => {
+                                                                if (!personSearchQuery) return true;
+                                                                const query = personSearchQuery.toLowerCase();
+                                                                const fullName = `${person.firstName} ${person.lastName}`.toLowerCase();
+                                                                const email = person.email?.toLowerCase() || '';
+                                                                return fullName.includes(query) || email.includes(query);
+                                                            })
+                                                            .map((person) => (
+                                                                <label
+                                                                    key={person.id}
+                                                                    className="flex items-center gap-2 px-1 py-1 text-xs cursor-pointer hover:bg-gray-100 rounded"
+                                                                >
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={eventPersons.some(p => p.id === person.id)}
+                                                                        onChange={() => handleTogglePerson(person.id)}
+                                                                        className="rounded text-gray-600"
+                                                                    />
+                                                                    <span className="text-gray-700 flex-1 truncate">
+                                                                        {person.firstName} {person.lastName}
+                                                                    </span>
+                                                                    {person.email && (
+                                                                        <span className="text-gray-400 text-[10px] truncate max-w-[100px]">
+                                                                            {person.email}
+                                                                        </span>
+                                                                    )}
+                                                                </label>
+                                                            ))}
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
                                     </div>
@@ -1511,10 +1281,13 @@ export default function EventSidebar({
                         loadEvents={loadEvents}
                         refreshEventZones={refreshEventZones}
                         loadEventPoints={loadEventPoints}
-                        loadEventTeams={loadEventTeams}
+                        loadEventPersons={loadEventPersons}
+                        eventPersons={eventPersons}
+                        allPersons={allPersons}
+                        onTogglePerson={handleTogglePerson}
                     />
                 ) : (
-                    renderTeamsTab()
+                    renderPersonnelTab()
                 )}
 
                 <SidebarFooter
