@@ -32,13 +32,9 @@ function registerEventHandlers() {
               },
             },
           },
-          teams: {
+          persons: {
             include: {
-              members: {
-                include: {
-                  person: true,
-                },
-              },
+              person: true,
             },
           },
         },
@@ -76,13 +72,9 @@ function registerEventHandlers() {
               }, // Include the map point
             },
           },
-          teams: {
+          persons: {
             include: {
-              members: {
-                include: {
-                  person: true,
-                },
-              },
+              person: true,
             },
           },
         },
@@ -101,7 +93,7 @@ function registerEventHandlers() {
       if (!prisma) {
         return { success: false, error: "Database not initialized" };
       }
-      const { name, startDate, endDate, description, geometries = [], teamIds = [] } = eventData;
+      const { name, startDate, endDate, description, geometries = [], personIds = [] } = eventData;
 
       const newEvent = await prisma.event.create({
         data: {
@@ -117,13 +109,14 @@ function registerEventHandlers() {
               geoJsonData: JSON.stringify(geom.geoJson),
             })),
           },
-          teams: teamIds.length > 0 ? {
-            connect: teamIds.map((id) => ({ id })),
-          } : undefined,
         },
         include: {
           geometries: true,
-          teams: true,
+          persons: {
+            include: {
+              person: true,
+            },
+          },
         },
       });
       return { success: true, data: newEvent };
@@ -140,7 +133,7 @@ function registerEventHandlers() {
       if (!prisma) {
         return { success: false, error: "Database not initialized" };
       }
-      const { name, startDate, endDate, description, geometries, teamIds } = eventData;
+      const { name, startDate, endDate, description, geometries } = eventData;
 
       const updateData = {
         ...(name && { name }),
@@ -169,25 +162,16 @@ function registerEventHandlers() {
         }
       }
 
-      // Handle teams update if provided
-      if (teamIds) {
-        // Disconnect all existing teams
-        const existingTeams = await prisma.event.findUnique({
-          where: { id: eventId },
-          include: { teams: true },
-        });
-        updateData.teams = {
-          disconnect: existingTeams.teams.map((t) => ({ id: t.id })),
-          connect: teamIds.map((id) => ({ id })),
-        };
-      }
-
       const updatedEvent = await prisma.event.update({
         where: { id: eventId },
         data: updateData,
         include: {
           geometries: true,
-          teams: true,
+          persons: {
+            include: {
+              person: true,
+            },
+          },
           points: true,
         },
       });
@@ -409,8 +393,8 @@ function registerEventHandlers() {
     }
   });
 
-  // Get teams assigned to an event
-  ipcMain.handle("event:getTeams", async (event, eventId) => {
+  // Get persons assigned to an event
+  ipcMain.handle("event:getPersons", async (event, eventId) => {
     try {
       const prisma = getPrismaClient();
       if (!prisma) {
@@ -419,59 +403,74 @@ function registerEventHandlers() {
       const eventData = await prisma.event.findUnique({
         where: { id: eventId },
         include: {
-          teams: {
+          persons: {
             include: {
-              members: {
-                include: {
-                  person: true,
-                },
+              person: true,
+            },
+            orderBy: {
+              person: {
+                lastName: 'asc',
               },
             },
           },
         },
       });
-      return { success: true, data: eventData?.teams || [] };
+      // Flatten the structure to return just the persons
+      const persons = eventData?.persons.map(ep => ep.person) || [];
+      return { success: true, data: persons };
     } catch (error) {
-      console.error("Error fetching event teams:", error);
+      console.error("Error fetching event persons:", error);
       return { success: false, error: error.message };
     }
   });
 
-  // Assign teams to an event
-  ipcMain.handle("event:setTeams", async (event, eventId, teamIds) => {
+  // Assign persons to an event
+  ipcMain.handle("event:setPersons", async (event, eventId, personIds) => {
     try {
       const prisma = getPrismaClient();
       if (!prisma) {
         return { success: false, error: "Database not initialized" };
       }
-      const updatedEvent = await prisma.event.update({
+
+      // Delete all existing person assignments
+      await prisma.eventPerson.deleteMany({
+        where: { eventId },
+      });
+
+      // Create new person assignments
+      if (personIds.length > 0) {
+        await prisma.eventPerson.createMany({
+          data: personIds.map((personId) => ({
+            eventId,
+            personId,
+          })),
+        });
+      }
+
+      // Fetch updated persons
+      const eventData = await prisma.event.findUnique({
         where: { id: eventId },
-        data: {
-          teams: {
-            set: teamIds.map((id) => ({ id })),
-          },
-        },
         include: {
-          teams: {
+          persons: {
             include: {
-              members: {
-                include: {
-                  person: true,
-                },
+              person: true,
+            },
+            orderBy: {
+              person: {
+                lastName: 'asc',
               },
             },
           },
         },
       });
-      return { success: true, data: updatedEvent.teams };
+
+      const persons = eventData?.persons.map(ep => ep.person) || [];
+      return { success: true, data: persons };
     } catch (error) {
-      console.error("Error setting event teams:", error);
+      console.error("Error setting event persons:", error);
       return { success: false, error: error.message };
     }
   });
-
-  // Note: Person handlers are in personHandlers.js
-  // Note: Team handlers are in teamHandlers.js
 
   console.log("Event handlers registered");
 }

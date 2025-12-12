@@ -13,7 +13,6 @@ function registerAllHandlers() {
     const { registerAuthHandlers } = require('./authHandlers');
     const { setupUserPreferencesHandlers } = require('./userPreferencesHandlers');
     const { registerEventHandlers } = require('./eventHandlers');
-    const { registerTeamHandlers } = require('./teamHandlers');
     const { registerPersonHandlers } = require('./personHandlers');
 
     registerDbHandlers();
@@ -24,7 +23,6 @@ function registerAllHandlers() {
     registerAuthHandlers();
     setupUserPreferencesHandlers();
     registerEventHandlers();
-    registerTeamHandlers();
     registerPersonHandlers();
 
     console.log('✓ All IPC handlers registered');

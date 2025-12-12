@@ -42,10 +42,15 @@ export function EventsTab({
   loadEvents,
   refreshEventZones,
   loadEventPoints,
-  loadEventTeams,
+  loadEventPersons,
+  eventPersons = [],
+  allPersons = [],
+  onTogglePerson,
 }) {
   const [isBusy, setIsBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [showPersonSelector, setShowPersonSelector] = useState(false);
+  const [personSearchQuery, setPersonSearchQuery] = useState('');
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const formatDateInput = (value) => {
     if (!value) return today;
@@ -212,6 +217,13 @@ export function EventsTab({
       onOpenChronological={onOpenChronological}
       onDeleteEvent={() => setDeleteTarget(selectedEvent)}
       onEditEvent={() => handleEditEvent(selectedEvent)}
+      eventPersons={eventPersons}
+      allPersons={allPersons}
+      onTogglePerson={onTogglePerson}
+      showPersonSelector={showPersonSelector}
+      setShowPersonSelector={setShowPersonSelector}
+      personSearchQuery={personSearchQuery}
+      setPersonSearchQuery={setPersonSearchQuery}
     />
   ) : (
     <div className="flex-1 overflow-y-auto panel-scrollbar">
@@ -275,8 +287,10 @@ export function EventsTab({
   );
 
   return (
-    <div className="relative h-full">
-      {content}
+    <div className="relative h-full flex flex-col overflow-hidden">
+      <div className="flex-1 overflow-hidden">
+        {content}
+      </div>
       {renderModal()}
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
@@ -296,3 +310,4 @@ export function EventsTab({
     </div>
   );
 }
+
