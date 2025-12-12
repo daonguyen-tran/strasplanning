@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Trash2 } from 'lucide-react';
+import { Input } from '../ui/Input';
 
 // Couleurs pastel prédéfinies
 const PASTEL_COLORS = [
@@ -66,20 +67,15 @@ export default function ZoneEditModal({ isOpen, onClose, zone, onSave, onDelete 
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
-              Nom de la zone *
-            </label>
-            <input
-              type="text"
-              required
-              value={zoneName}
-              onChange={(e) => setZoneName(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
-              placeholder="Ex: Zone Rouge, Zone A, Stands..."
-              autoFocus
-            />
-          </div>
+          <Input
+            label="Nom de la zone *"
+            required
+            value={zoneName}
+            onChange={(e) => setZoneName(e.target.value)}
+            placeholder="Ex: Zone Rouge, Zone A, Stands..."
+            maxLength={80}
+            autoFocus
+          />
 
           <div>
             <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
@@ -91,11 +87,10 @@ export default function ZoneEditModal({ isOpen, onClose, zone, onSave, onDelete 
                   key={color}
                   type="button"
                   onClick={() => setZoneColor(color)}
-                  className={`w-6 h-6 rounded-md border-2 transition-all ${
-                    zoneColor === color 
-                      ? 'border-gray-800 scale-110 ring-2 ring-gray-300' 
+                  className={`w-6 h-6 rounded-md border-2 transition-all ${zoneColor === color
+                      ? 'border-gray-800 scale-110 ring-2 ring-gray-300'
                       : 'border-gray-200 hover:border-gray-400'
-                  }`}
+                    }`}
                   style={{ backgroundColor: color }}
                   title={color}
                 />

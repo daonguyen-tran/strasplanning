@@ -5,6 +5,7 @@ import { LoadingScreen } from "../../app-shell/LoadingScreen";
 import ConfirmDialog from "../../ui/ConfirmDialog";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
+import { Input } from "../../ui/Input";
 
 export function EventsTab({
   events,
@@ -22,6 +23,7 @@ export function EventsTab({
   onOpenChronological,
   onToggleEditMode,
   isEditMode,
+  eventPoints,
   eventZones,
   selectedZone,
   onZoneSelect,
@@ -124,51 +126,43 @@ export function EventsTab({
         widthClass="max-w-md"
       >
         <form onSubmit={handleSubmitEvent} className="space-y-3">
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Nom</label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-500 focus:border-gray-500 bg-white text-gray-900"
-              placeholder="Marathon de Strasbourg 2025"
-            />
-          </div>
+          <Input
+            label="Nom"
+            required
+            value={formData.name}
+            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            placeholder="Marathon de Strasbourg 2025"
+            maxLength={120}
+          />
 
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Début</label>
-              <input
-                type="date"
-                required
-                value={formData.startDate}
-                onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-500 focus:border-gray-500 bg-white text-gray-900"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Fin</label>
-              <input
-                type="date"
-                required
-                value={formData.endDate}
-                onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-500 focus:border-gray-500 bg-white text-gray-900"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Description</label>
-            <textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-500 focus:border-gray-500 bg-white text-gray-900 resize-none"
-              rows={3}
-              placeholder="Description optionnelle..."
+            <Input
+              label="Début"
+              type="date"
+              required
+              value={formData.startDate}
+              onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+              maxLength={10}
+            />
+            <Input
+              label="Fin"
+              type="date"
+              required
+              value={formData.endDate}
+              onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+              maxLength={10}
             />
           </div>
+
+          <Input
+            label="Description"
+            multiline
+            rows={3}
+            value={formData.description}
+            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+            placeholder="Description optionnelle..."
+            maxLength={500}
+          />
 
           <div className="flex items-center gap-2 pt-1 justify-end">
             <Button
@@ -202,6 +196,7 @@ export function EventsTab({
       onZoneSelect={onZoneSelect}
       onZoneEdit={onZoneEdit}
       onZoneDelete={onZoneDelete}
+      eventPoints={eventPoints}
       onToggleDrawingMode={onToggleDrawingMode}
       onFinishDrawing={onFinishDrawing}
       onCancelDrawing={onCancelDrawing}

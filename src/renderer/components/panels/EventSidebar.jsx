@@ -9,6 +9,7 @@ import { SidebarTabs } from './event-sidebar/SidebarTabs';
 import { SidebarFooter } from './event-sidebar/SidebarFooter';
 import { ResizeHandle } from './event-sidebar/ResizeHandle';
 import { EventsTab } from './event-sidebar/EventsTab';
+import { Input } from '../ui/Input';
 
 /**
  * EventSidebar - Panel fixe à gauche pour la gestion centralisée des événements et équipes
@@ -678,55 +679,49 @@ export default function EventSidebar({
                             </div>
 
                             <div className="grid grid-cols-2 gap-2">
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-600 mb-1">Prénom *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={personForm.firstName}
-                                        onChange={(e) => setPersonForm({ ...personForm, firstName: e.target.value })}
-                                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-600 mb-1">Nom *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={personForm.lastName}
-                                        onChange={(e) => setPersonForm({ ...personForm, lastName: e.target.value })}
-                                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-medium text-gray-600 mb-1">
-                                    <Mail size={12} className="inline mr-1" />
-                                    Email
-                                </label>
-                                <input
-                                    type="email"
-                                    value={personForm.email}
-                                    onChange={(e) => setPersonForm({ ...personForm, email: e.target.value })}
-                                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
-                                    placeholder="exemple@email.com"
+                                <Input
+                                    label="Prénom *"
+                                    required
+                                    value={personForm.firstName}
+                                    onChange={(e) => setPersonForm({ ...personForm, firstName: e.target.value })}
+                                    maxLength={80}
+                                />
+                                <Input
+                                    label="Nom *"
+                                    required
+                                    value={personForm.lastName}
+                                    onChange={(e) => setPersonForm({ ...personForm, lastName: e.target.value })}
+                                    maxLength={80}
                                 />
                             </div>
 
-                            <div>
-                                <label className="block text-xs font-medium text-gray-600 mb-1">
-                                    <Phone size={12} className="inline mr-1" />
-                                    Téléphone
-                                </label>
-                                <input
-                                    type="tel"
-                                    value={personForm.phone}
-                                    onChange={(e) => setPersonForm({ ...personForm, phone: e.target.value })}
-                                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
-                                    placeholder="06 12 34 56 78"
-                                />
-                            </div>
+                            <Input
+                                label={
+                                    <span className="flex items-center gap-1">
+                                        <Mail size={12} className="text-gray-400" />
+                                        Email
+                                    </span>
+                                }
+                                type="email"
+                                value={personForm.email}
+                                onChange={(e) => setPersonForm({ ...personForm, email: e.target.value })}
+                                placeholder="exemple@email.com"
+                                maxLength={120}
+                            />
+
+                            <Input
+                                label={
+                                    <span className="flex items-center gap-1">
+                                        <Phone size={12} className="text-gray-400" />
+                                        Téléphone
+                                    </span>
+                                }
+                                type="tel"
+                                value={personForm.phone}
+                                onChange={(e) => setPersonForm({ ...personForm, phone: e.target.value })}
+                                placeholder="06 12 34 56 78"
+                                maxLength={20}
+                            />
 
                             <div className="flex gap-2 pt-2">
                                 <button
@@ -833,29 +828,25 @@ export default function EventSidebar({
                             </div>
 
                             <div className="grid grid-cols-3 gap-2">
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-600 mb-1">N° *</label>
-                                    <input
-                                        type="number"
-                                        required
-                                        min="1"
-                                        value={teamForm.number}
-                                        onChange={(e) => setTeamForm({ ...teamForm, number: e.target.value })}
-                                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
-                                        placeholder="1"
-                                    />
-                                </div>
-                                <div className="col-span-2">
-                                    <label className="block text-xs font-medium text-gray-600 mb-1">Nom *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={teamForm.name}
-                                        onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
-                                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
-                                        placeholder="Équipe Logistique A"
-                                    />
-                                </div>
+                                <Input
+                                    label="N° *"
+                                    type="number"
+                                    required
+                                    min="1"
+                                    value={teamForm.number}
+                                    onChange={(e) => setTeamForm({ ...teamForm, number: e.target.value.slice(0, 6) })}
+                                    placeholder="1"
+                                    maxLength={6}
+                                />
+                                <Input
+                                    label="Nom *"
+                                    containerClassName="col-span-2"
+                                    required
+                                    value={teamForm.name}
+                                    onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
+                                    placeholder="Équipe Logistique A"
+                                    maxLength={120}
+                                />
                             </div>
 
                             {persons.length > 0 && (
@@ -1502,6 +1493,7 @@ export default function EventSidebar({
                         onToggleEditMode={onToggleEditMode}
                         isEditMode={isEditMode}
                         eventZones={eventZones}
+                        eventPoints={eventPoints}
                         selectedZone={selectedZone}
                         onZoneSelect={onZoneSelect}
                         onZoneEdit={onZoneEdit}

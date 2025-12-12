@@ -5,7 +5,7 @@ import { EmptyState } from '../ui';
 /**
  * ChronologicalListModal - Display installation/removal lists chronologically
  */
-export default function ChronologicalListModal({ isOpen, onClose, eventId, type = 'installation' }) {
+export default function ChronologicalListModal({ isOpen, onClose, eventId, type = 'installation', onSelectPoint }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [eventInfo, setEventInfo] = useState(null);
@@ -164,6 +164,12 @@ export default function ChronologicalListModal({ isOpen, onClose, eventId, type 
     setFilterDate('all');
   };
 
+  const handleSelectPoint = (mapPoint) => {
+    if (onSelectPoint) {
+      onSelectPoint(mapPoint);
+    }
+  };
+
   const hasActiveFilters = filterCategory !== 'all' || filterDate !== 'all';
 
   if (!isOpen) return null;
@@ -312,7 +318,11 @@ export default function ChronologicalListModal({ isOpen, onClose, eventId, type 
                   {/* Items for this date */}
                   <div className="divide-y">
                     {groupedItems[dateKey].map((item, idx) => (
-                      <div key={idx} className="p-4 hover:bg-gray-50">
+                      <div 
+                        key={idx} 
+                        onClick={() => handleSelectPoint(item.mapPoint)}
+                        className="p-4 hover:bg-blue-50 cursor-pointer transition-colors border-l-4 border-l-transparent hover:border-l-blue-500"
+                      >
                         <div className="flex items-start gap-3">
                           <div className="bg-gray-100 text-gray-700 p-2 rounded">
                             <Package size={20} />

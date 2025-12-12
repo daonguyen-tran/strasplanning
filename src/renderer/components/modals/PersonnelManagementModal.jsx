@@ -303,6 +303,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                         value={personForm.firstName}
                         onChange={(e) => setPersonForm({ ...personForm, firstName: e.target.value })}
                         className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
+                        maxLength={80}
                       />
                     </div>
 
@@ -316,6 +317,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                         value={personForm.lastName}
                         onChange={(e) => setPersonForm({ ...personForm, lastName: e.target.value })}
                         className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
+                        maxLength={80}
                       />
                     </div>
                   </div>
@@ -331,6 +333,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                       onChange={(e) => setPersonForm({ ...personForm, email: e.target.value })}
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
                       placeholder="exemple@email.com"
+                      maxLength={120}
                     />
                   </div>
 
@@ -345,6 +348,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                       onChange={(e) => setPersonForm({ ...personForm, phone: e.target.value })}
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
                       placeholder="06 12 34 56 78"
+                      maxLength={20}
                     />
                   </div>
 
@@ -451,6 +455,8 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                       onChange={(e) => setTeamForm({ ...teamForm, number: e.target.value })}
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
                       placeholder="Ex: 1"
+                      maxLength={6}
+                      max={999999}
                     />
                   </div>
 
@@ -465,6 +471,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                       onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
                       placeholder="Ex: Équipe Logistique A"
+                      maxLength={120}
                     />
                   </div>
 
