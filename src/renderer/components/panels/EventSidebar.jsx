@@ -10,6 +10,7 @@ import { SidebarFooter } from './event-sidebar/SidebarFooter';
 import { ResizeHandle } from './event-sidebar/ResizeHandle';
 import { EventsTab } from './event-sidebar/EventsTab';
 import { Input } from '../ui/Input';
+import CreatePersonModal from '../modals/CreatePersonModal';
 
 /**
  * EventSidebar - Panel fixe à gauche pour la gestion centralisée des événements et équipes
@@ -97,7 +98,7 @@ export default function EventSidebar({
     const [personnelLoading, setPersonnelLoading] = useState(true);
 
     // Person form
-    const [showPersonForm, setShowPersonForm] = useState(false);
+    const [showCreatePersonModal, setShowCreatePersonModal] = useState(false);
     const [editingPerson, setEditingPerson] = useState(null);
     const [personForm, setPersonForm] = useState({ firstName: '', lastName: '', email: '', phone: '' });
     
@@ -307,13 +308,15 @@ export default function EventSidebar({
             email: person.email || '',
             phone: person.phone || '',
         });
-        setShowPersonForm(true);
     };
 
     const resetPersonForm = () => {
         setPersonForm({ firstName: '', lastName: '', email: '', phone: '' });
         setEditingPerson(null);
-        setShowPersonForm(false);
+    };
+
+    const handlePersonCreated = async () => {
+        await loadPersons();
     };
 
     // === EVENT PERSON HANDLERS ===
@@ -481,74 +484,11 @@ export default function EventSidebar({
     const renderPersonnelTab = () => (
         <div className="flex-1 overflow-y-auto panel-scrollbar">
             <div className="p-3">
-                {!showPersonForm ? (
-                    <>
-                        <button
-                            onClick={() => setShowPersonForm(true)}
-                            className="w-full px-3 py-2 mb-3 text-sm font-medium text-gray-600 border border-dashed border-gray-300 rounded-lg hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-2"
-                        >
-                            <Plus size={16} />
-                            Ajouter une personne
-                        </button>
-
-                        {personnelLoading ? (
-                            <div className="text-center py-8 text-gray-400 text-sm">Chargement...</div>
-                        ) : persons.length === 0 ? (
-                            <div className="text-center py-8 text-gray-400 text-sm">
-                                Aucune personne enregistrée
-                            </div>
-                        ) : (
-                            <div className="space-y-2">
-                                {persons.map((person) => (
-                                    <div
-                                        key={person.id}
-                                        className="border border-gray-200 rounded-lg p-3 hover:shadow-sm transition-shadow bg-white"
-                                    >
-                                        <div className="flex justify-between items-start">
-                                            <div className="flex-1 min-w-0">
-                                                <h3 className="font-medium text-sm text-gray-900 truncate">
-                                                    {person.firstName} {person.lastName}
-                                                </h3>
-                                                <div className="mt-1 space-y-0.5">
-                                                    {person.email && (
-                                                        <p className="text-xs text-gray-500 flex items-center gap-1.5 truncate">
-                                                            <Mail size={12} className="text-gray-400 flex-shrink-0" />
-                                                            <span className="truncate">{person.email}</span>
-                                                        </p>
-                                                    )}
-                                                    {person.phone && (
-                                                        <p className="text-xs text-gray-500 flex items-center gap-1.5">
-                                                            <Phone size={12} className="text-gray-400 flex-shrink-0" />
-                                                            {person.phone}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <div className="flex gap-1 ml-2">
-                                                <button
-                                                    onClick={() => handlePersonEdit(person)}
-                                                    className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
-                                                >
-                                                    <Edit2 size={14} />
-                                                </button>
-                                                <button
-                                                    onClick={() => handlePersonDelete(person.id)}
-                                                    className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
-                                                >
-                                                    <Trash2 size={14} />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </>
-                ) : (
+                {editingPerson ? (
                     <form onSubmit={handlePersonSubmit} className="space-y-3">
                         <div className="flex items-center justify-between mb-2">
                             <h3 className="text-sm font-semibold text-gray-700">
-                                {editingPerson ? 'Modifier' : 'Nouvelle personne'}
+                                Modifier la personne
                             </h3>
                             <button
                                 type="button"
@@ -610,7 +550,7 @@ export default function EventSidebar({
                                 className="flex-1 px-3 py-2 text-sm font-medium text-white bg-gray-800 rounded-lg hover:bg-gray-900 flex items-center justify-center gap-1"
                             >
                                 <Save size={14} />
-                                {editingPerson ? 'Enregistrer' : 'Créer'}
+                                Enregistrer
                             </button>
                             <button
                                 type="button"
@@ -621,6 +561,69 @@ export default function EventSidebar({
                             </button>
                         </div>
                     </form>
+                ) : (
+                    <>
+                        <button
+                            onClick={() => setShowCreatePersonModal(true)}
+                            className="w-full px-3 py-2 mb-3 text-sm font-medium text-gray-600 border border-dashed border-gray-300 rounded-lg hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-2"
+                        >
+                            <Plus size={16} />
+                            Ajouter une personne
+                        </button>
+
+                        {personnelLoading ? (
+                            <div className="text-center py-8 text-gray-400 text-sm">Chargement...</div>
+                        ) : persons.length === 0 ? (
+                            <div className="text-center py-8 text-gray-400 text-sm">
+                                Aucune personne enregistrée
+                            </div>
+                        ) : (
+                            <div className="space-y-2">
+                                {persons.map((person) => (
+                                    <div
+                                        key={person.id}
+                                        className="border border-gray-200 rounded-lg p-3 hover:shadow-sm transition-shadow bg-white"
+                                    >
+                                        <div className="flex justify-between items-start">
+                                            <div className="flex-1 min-w-0">
+                                                <h3 className="font-medium text-sm text-gray-900 truncate">
+                                                    {person.firstName} {person.lastName}
+                                                </h3>
+                                                <div className="mt-1 space-y-0.5">
+                                                    {person.email && (
+                                                        <p className="text-xs text-gray-500 flex items-center gap-1.5 truncate">
+                                                            <Mail size={12} className="text-gray-400 flex-shrink-0" />
+                                                            <span className="truncate">{person.email}</span>
+                                                        </p>
+                                                    )}
+                                                    {person.phone && (
+                                                        <p className="text-xs text-gray-500 flex items-center gap-1.5">
+                                                            <Phone size={12} className="text-gray-400 flex-shrink-0" />
+                                                            {person.phone}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div className="flex gap-1 ml-2">
+                                                <button
+                                                    onClick={() => handlePersonEdit(person)}
+                                                    className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
+                                                >
+                                                    <Edit2 size={14} />
+                                                </button>
+                                                <button
+                                                    onClick={() => handlePersonDelete(person.id)}
+                                                    className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </>
                 )}
             </div>
         </div>
@@ -1303,6 +1306,13 @@ export default function EventSidebar({
                     isResizing={isResizing}
                 />
             </div>
+
+            {/* Create Person Modal */}
+            <CreatePersonModal
+                isOpen={showCreatePersonModal}
+                onClose={() => setShowCreatePersonModal(false)}
+                onPersonCreated={handlePersonCreated}
+            />
         </>
     );
 }
