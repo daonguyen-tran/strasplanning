@@ -75,6 +75,7 @@ function AppContent({ setIsExporting = () => { } }) {
     triggerMapRefresh,
   } = useMapState();
 
+
   // Panel state for point details
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
@@ -355,7 +356,35 @@ function AppContent({ setIsExporting = () => { } }) {
     setShowChronologicalModal(true);
   };
 
-  // Navigate to a point on the map
+  // Select a point from the chronological list
+  const handleSelectPointFromChronological = useCallback((mapPoint) => {
+    if (mapPoint && mapPoint.lat && mapPoint.lng) {
+      // Close the modal first
+      setShowChronologicalModal(false);
+      
+      // Navigate to the point on the map
+      handleNavigateToPoint(mapPoint);
+      
+      // Create a simple marker data object with the point information
+      const markerData = {
+        customData: {
+          dbPointId: mapPoint.id,
+          coords: { lat: mapPoint.lat, lng: mapPoint.lng },
+          saved: true,
+          description: mapPoint.description || '',
+          group: mapPoint.group || '',
+          order: mapPoint.order || 0,
+          completed: mapPoint.completed || false,
+          photos: mapPoint.photos || []
+        }
+      };
+      
+      // Set the selected marker (this will open the details panel)
+      setSelectedMarker(markerData);
+    }
+  }, []);
+
+  // Navigate to a point on the map with zoom animation
   const handleNavigateToPoint = (point) => {
     if (point && point.lat && point.lng) {
       handleSelectLocation({
@@ -525,6 +554,7 @@ function AppContent({ setIsExporting = () => { } }) {
           onClose={() => setShowChronologicalModal(false)}
           eventId={selectedEvent.id}
           type={chronoListType}
+          onSelectPoint={handleSelectPointFromChronological}
         />
       )}
 

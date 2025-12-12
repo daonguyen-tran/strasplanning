@@ -27,17 +27,17 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
       <div id="length-group" style="margin-bottom:6px;"></div>
 
       <label style="font-weight:600">Quantité</label><br/>
-      <input id="qty-input" type="number" min="1" value="${data.quantity || 1}" style="width:100%; margin-bottom:8px;">
+      <input id="qty-input" type="number" min="1" max="999999" maxlength="6" value="${data.quantity || 1}" style="width:100%; margin-bottom:8px;">
 
       <div style="border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px;">
         <label style="font-weight:600; font-size: 0.9em;">Groupe / Zone</label><br/>
-        <input id="group-input" type="text" value="${data.group || ''}" placeholder="Ex: Zone Nord" style="width:100%; margin-bottom:6px;">
+        <input id="group-input" type="text" maxlength="120" value="${data.group || ''}" placeholder="Ex: Zone Nord" style="width:100%; margin-bottom:6px;">
 
         <label style="font-weight:600; font-size: 0.9em;">Ordre</label><br/>
-        <input id="order-input" type="number" value="${data.order || 0}" style="width:100%; margin-bottom:6px;">
+        <input id="order-input" type="number" maxlength="6" max="999999" value="${data.order || 0}" style="width:100%; margin-bottom:6px;">
 
         <label style="font-weight:600; font-size: 0.9em;">Commentaire</label><br/>
-        <textarea id="desc-input" rows="2" style="width:100%; margin-bottom:6px;">${data.description || ''}</textarea>
+        <textarea id="desc-input" rows="2" maxlength="500" style="width:100%; margin-bottom:6px;">${data.description || ''}</textarea>
 
         <div style="display: flex; align-items: center; margin-bottom: 8px;">
           <input id="completed-input" type="checkbox" ${data.completed ? 'checked' : ''}>
@@ -84,7 +84,7 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
   // Function to render length options for selected equipment
   function renderLengthOptions(equipmentId) {
     lengthGroup.innerHTML = "";
-    
+
     if (!equipmentId) {
       lengthGroup.innerHTML = `<div style="color:#666; font-size:0.9em;">Sélectionnez un équipement</div>`;
       return;
@@ -110,7 +110,7 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
       radio.type = "radio";
       radio.name = `length-${equipmentId}`;
       radio.value = String(len.id);
-      
+
       // Check if this length was previously selected
       if (data.lengthOptionId && String(data.lengthOptionId) === String(len.id)) {
         radio.checked = true;
@@ -161,12 +161,12 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
   saveBtn.addEventListener("click", async (evt) => {
     evt.preventDefault();
     updateFromForm();
-    
+
     // Sauvegarder dans la BDD
     if (api && m.customData.equipmentId) {
       try {
         const coords = m.getLatLng ? m.getLatLng() : m.customData.coords;
-        
+
         // Si le point n'existe pas encore en BDD, le créer
         if (!m.customData.dbPointId) {
           const pointResult = await api.mapPoint.create({
@@ -177,7 +177,7 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
             order: m.customData.order,
             completed: m.customData.completed
           });
-          
+
           if (pointResult.success && pointResult.data) {
             m.customData.dbPointId = pointResult.data.id;
           } else {
@@ -187,13 +187,13 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
         } else {
           // Si le point existe, mettre à jour ses infos (description, group, etc.)
           if (api.mapPoint.update) {
-             await api.mapPoint.update({
-               id: m.customData.dbPointId,
-               description: m.customData.description,
-               group: m.customData.group,
-               order: m.customData.order,
-               completed: m.customData.completed
-             });
+            await api.mapPoint.update({
+              id: m.customData.dbPointId,
+              description: m.customData.description,
+              group: m.customData.group,
+              order: m.customData.order,
+              completed: m.customData.completed
+            });
           }
         }
 
@@ -205,7 +205,7 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
             lengthOptionId: m.customData.lengthOptionId,
             quantity: m.customData.quantity
           });
-          
+
           if (!updateResult.success) {
             console.error("Erreur mise à jour équipement:", updateResult.error);
             alert("Erreur lors de la mise à jour de l'équipement");
@@ -219,7 +219,7 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
             lengthOptionId: m.customData.lengthOptionId,
             quantity: m.customData.quantity
           });
-          
+
           if (equipResult.success && equipResult.data) {
             m.customData.dbPointEquipmentId = equipResult.data.id;
           } else {
@@ -234,7 +234,7 @@ export function createFormForMarker(m, map, equipmentOptions, onSave, onCancel, 
         return;
       }
     }
-    
+
     m.customData.saved = true;
     if (typeof onSave === "function") onSave(m);
   });
@@ -260,7 +260,7 @@ export function createSummaryForMarker(m, equipmentOptions, onEdit, onDelete, ap
     const equipment = equipmentOptions.find((e) => String(e.value) === String(data.equipmentId));
     if (equipment) {
       equipmentLabel = equipment.label;
-      
+
       if (data.lengthOptionId && equipment.lengths) {
         const length = equipment.lengths.find((l) => String(l.id) === String(data.lengthOptionId));
         if (length) {
@@ -277,7 +277,7 @@ export function createSummaryForMarker(m, equipmentOptions, onEdit, onDelete, ap
       // Handle both raw base64 (from DB) and data URI format
       let src = photo.base64 || photo.uri;
       if (photo.base64 && !photo.base64.startsWith('data:')) {
-          src = `data:image/jpeg;base64,${photo.base64}`;
+        src = `data:image/jpeg;base64,${photo.base64}`;
       }
       photosHtml += `<img src="${src}" style="width:40px; height:40px; object-fit:cover; border-radius:4px; cursor:pointer;" title="Photo" />`;
     });
@@ -320,7 +320,7 @@ export function createSummaryForMarker(m, equipmentOptions, onEdit, onDelete, ap
   if (deleteBtn) {
     deleteBtn.addEventListener("click", async (ev) => {
       ev.preventDefault();
-      
+
       // Supprimer de la BDD si le point est persisté
       if (m.customData.dbPointId && api) {
         try {
@@ -334,7 +334,7 @@ export function createSummaryForMarker(m, equipmentOptions, onEdit, onDelete, ap
           console.error("Erreur lors de la suppression:", error);
         }
       }
-      
+
       if (typeof onDelete === "function") onDelete(m);
     });
   }

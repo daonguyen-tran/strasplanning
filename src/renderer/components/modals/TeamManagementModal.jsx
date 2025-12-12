@@ -314,6 +314,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         })
                       }
                       placeholder="Prénom"
+                      maxLength={80}
                     />
                   </div>
                   <div className="form-group">
@@ -328,6 +329,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         })
                       }
                       placeholder="Nom"
+                      maxLength={80}
                     />
                   </div>
                   <div className="form-group">
@@ -342,6 +344,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         })
                       }
                       placeholder="Email"
+                      maxLength={120}
                     />
                   </div>
                   <div className="form-group">
@@ -356,6 +359,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         })
                       }
                       placeholder="Téléphone"
+                      maxLength={20}
                     />
                   </div>
                   <div className="form-actions">
@@ -499,6 +503,8 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         setTeamForm({ ...teamForm, number: e.target.value })
                       }
                       placeholder="Numéro"
+                      maxLength={6}
+                      max={999999}
                     />
                   </div>
                   <div className="form-group">
@@ -510,6 +516,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         setTeamForm({ ...teamForm, name: e.target.value })
                       }
                       placeholder="Nom"
+                      maxLength={120}
                     />
                   </div>
                   <div className="form-group">

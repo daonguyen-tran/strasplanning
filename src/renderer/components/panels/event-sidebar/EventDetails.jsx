@@ -9,6 +9,7 @@ import {
   Pencil,
   PencilLine,
   Trash2,
+  MapPin
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 
@@ -22,6 +23,7 @@ export function EventDetails({
   onBack,
   expandedSections,
   setExpandedSections,
+  eventPoints = [],
   eventZones,
   selectedZone,
   onZoneSelect,
@@ -45,6 +47,14 @@ export function EventDetails({
 }) {
   const toggleSection = (key) => {
     setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const pointLabel = (point) => {
+    if (point?.description) return point.description;
+    if (point?.lat && point?.lng) {
+      return `${Number(point.lat).toFixed(5)}, ${Number(point.lng).toFixed(5)}`;
+    }
+    return "Point";
   };
 
   return (
@@ -241,6 +251,24 @@ export function EventDetails({
                 <Navigation size={14} />
                 Aller au point
               </button>
+
+              <div className="space-y-1 max-h-48 overflow-y-auto panel-scrollbar pr-1">
+                {eventPoints.length === 0 ? (
+                  <p className="text-xs text-gray-500 text-center py-2">Aucun point</p>
+                ) : (
+                  eventPoints.map((point) => (
+                    <button
+                      key={point.id}
+                      onClick={() => onNavigateToPoint?.(point)}
+                      className="w-full px-2 py-1.5 text-xs text-left text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 flex items-center gap-2 group"
+                    >
+                      <MapPin size={12} className="text-gray-400 flex-shrink-0" />
+                      <span className="flex-1 truncate">{pointLabel(point)}</span>
+                      <Navigation size={12} className="text-gray-400 opacity-0 group-hover:opacity-100" />
+                    </button>
+                  ))
+                )}
+              </div>
             </div>
           )}
         </div>
