@@ -14,7 +14,7 @@ function registerAuthHandlers() {
                 console.error('[AUTH] Database not initialized');
                 return { success: false, error: "Database not initialized" };
             }
-            
+
             const adminCount = await prisma.user.count({
                 where: { role: 'ADMIN' }
             });
@@ -54,13 +54,13 @@ function registerAuthHandlers() {
                 }
             });
 
-            return { 
-                success: true, 
-                user: { 
-                    id: admin.id, 
-                    username: admin.username, 
-                    role: admin.role 
-                } 
+            return {
+                success: true,
+                user: {
+                    id: admin.id,
+                    username: admin.username,
+                    role: admin.role
+                }
             };
         } catch (error) {
             console.error('Error creating admin:', error);
@@ -117,7 +117,6 @@ function registerAuthHandlers() {
     // Logout
     ipcMain.handle('auth:logout', async () => {
         try {
-            // No server-side session to clear in this simple implementation
             return { success: true };
         } catch (error) {
             console.error('Error logging out:', error);
