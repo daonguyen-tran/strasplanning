@@ -6,6 +6,7 @@ const variantClasses = {
   muted: "bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200",
   ghost: "text-gray-700 hover:bg-gray-100 border border-transparent",
   danger: "bg-red-100 text-red-500 border border-red-200 hover:bg-red-200",
+  outline: "bg-white text-gray-800 border border-gray-400 hover:bg-gray-50 border-dashed",
 };
 
 const sizeClasses = {
