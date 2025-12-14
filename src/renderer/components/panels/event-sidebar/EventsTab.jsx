@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Plus, X, Layers, Save } from "lucide-react";
+import { Plus, X, Layers, Save, CalendarDays } from "lucide-react";
 import { EventDetails } from "./EventDetails";
 import { LoadingScreen } from "../../app-shell/LoadingScreen";
 import ConfirmDialog from "../../ui/ConfirmDialog";
@@ -227,22 +227,20 @@ export function EventsTab({
     />
   ) : (
     <div className="flex-1 overflow-y-auto panel-scrollbar">
-      <div className="p-4 space-y-4">
+      <div className="p-3 space-y-3">
         {/* Header actions */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Layers size={16} className="text-gray-500" />
-            <h3 className="text-sm font-semibold text-gray-800">Événements</h3>
-          </div>
+
           <Button
             onClick={() => {
               setEditingEvent(null);
               setFormData({ name: "", startDate: today, endDate: today, description: "" });
               setShowEventForm(true);
             }}
-            variant="primary"
+            variant="outline"
             size="md"
             leftIcon={Plus}
+            className="w-full"
           >
             Ajouter
           </Button>
@@ -267,9 +265,9 @@ export function EventsTab({
                     className="w-full flex items-center justify-between px-3 py-2 text-left"
                   >
                     <div className="flex items-center gap-2">
-                      <div className={`w-2 h-2 rounded-full ${isSelected ? "bg-gray-900" : "bg-gray-400"}`} />
+                      <CalendarDays size={16} className="text-gray-400" />
                       <div>
-                        <p className="text-sm font-semibold text-gray-800">{event.name}</p>
+                        <p className="text-sm font-semibold text-gray-700">{event.name}</p>
                         <p className="text-xs text-gray-500">
                           {new Date(event.startDate).toLocaleDateString("fr-FR")} -{" "}
                           {new Date(event.endDate).toLocaleDateString("fr-FR")}
