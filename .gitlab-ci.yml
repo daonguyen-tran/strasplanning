@@ -77,8 +77,8 @@ build:
   script:
     - dpkg --add-architecture i386
     - apt update
-    - apt install -y --no-install-recommends curl wine64 libwine:i386
-    - echo "Verification de Wine"
+    - apt install -y --no-install-recommends curl wine wine32 wine64
+    - ln -s /usr/bin/wine /usr/bin/wine64
     - which wine64
     - wine64 --version
     - echo "Reinstallation des dépendances pour build"
