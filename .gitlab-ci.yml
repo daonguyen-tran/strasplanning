@@ -1,7 +1,8 @@
 image: node:20
 
-
 stages:
+  - prepare
+  - quality
   - build
 
 variables:
@@ -9,9 +10,9 @@ variables:
   ELECTRON_CACHE: "$CI_PROJECT_DIR/.cache/electron"
   ELECTRON_BUILDER_CACHE: "$CI_PROJECT_DIR/.cache/electron-builder"
 
-build:
-  stage: build
-  
+# Job de préparation : installe les dépendances et télécharge la map
+prepare:
+  stage: prepare
   cache:
     - key: 
         files:
@@ -21,26 +22,13 @@ build:
         - node_modules/
       policy: pull-push
     
-    # Cache séparé pour Electron (seulement s'il existe)
-    - key: electron-cache-v1
-      paths:
-        - .cache/
-      policy: pull-push
-      when: on_success
-    
-    # Cache séparé pour la map (clé fixe car le fichier ne change pas)
     - key: standard-tiles-v1
       paths:
         - tiles-data/standard.mbtiles
       policy: pull-push
   
   script:
-    - dpkg --add-architecture i386
-    - apt update
-    - apt install -y --no-install-recommends curl wine64 libwine:i386
-    
     - npm install --legacy-peer-deps --prefer-offline --no-audit
-    
     - npm run db:reset
     - npm run generate:addresses
     - npx prisma generate
@@ -54,21 +42,105 @@ build:
       else
         echo "Map trouvée en cache, téléchargement ignoré"
       fi
+  
+  artifacts:
+    paths:
+      - node_modules/
+      - tiles-data/
+      - prisma/
+    expire_in: 1 hour
+
+# Job de lint : vérifie la qualité du code
+lint:
+  stage: quality
+  needs: ["prepare"]
+  dependencies:
+    - prepare
+  cache:
+    - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+  
+  script:
+    - echo "=== Lint du code ==="
+    - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "⚠️ Warnings détectés"
+  
+  allow_failure: true
+
+# Job de test : exécute les tests
+test:
+  stage: quality
+  needs: ["prepare"]
+  dependencies:
+    - prepare
+  cache:
+    - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+  
+  script:
+    - echo "=== Exécution des tests ==="
+    - npm run test -- --watchAll=false --coverage
+  
+  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+  
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura-coverage.xml
+    paths:
+      - coverage/
+    expire_in: 30 days
+  
+  allow_failure: false
+
+# Job de build : compile pour Windows et Linux
+build:
+  stage: build
+  needs: ["prepare", "lint", "test"]
+  dependencies:
+    - prepare
+  
+  cache:
+    - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+    
+    - key: electron-cache-v1
+      paths:
+        - .cache/
+      policy: pull-push
+  
+  script:
+    - dpkg --add-architecture i386
+    - apt update
+    - apt install -y --no-install-recommends curl wine64 libwine:i386
     
     # Builds en parallèle
     - npm run build:win & npm run build:linux & wait
     
     # Debug : vérifier ce qui a été créé
-    - echo "=== Contenu après build ==="
-    - ls -lah
-    - echo "=== Recherche des fichiers de build ==="
-    - find . -name "*.exe" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" 2>/dev/null || true
+    - echo "=== Contenu du dossier release ==="
+    - ls -lah release/ || echo "Pas de dossier release/"
+    - echo "=== Recherche des exécutables ==="
+    - find release -type f \( -name "*.exe" -o -name "Nidhoggr" \) 2>/dev/null || true
   
   artifacts:
     paths:
-      - build/
-      - dist/
-      - out/
       - release/
-    expire_in: 1 day
+    expire_in: 7 days
     when: always
