@@ -49,7 +49,7 @@ prepare:map:
         echo "Map trouvée en cache"
       fi
 
-build:
+build:windows:
   stage: build
   needs:
     - job: prepare:dependencies
@@ -79,29 +79,68 @@ build:
     - apt update
     - apt install -y --no-install-recommends curl wine wine32 wine64
     - ln -s /usr/bin/wine /usr/bin/wine64
-    - which wine64
-    - wine64 --version
-    - echo "Reinstallation des dépendances pour build"
+    - echo "Reinstallation des dépendances"
     - rm -rf node_modules package-lock.json
     - npm install --force --no-audit
     - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
     - echo "Build Windows"
     - npm run build:win
-    - echo "Build Linux"
-    - npm run build:linux
-    - echo "Verification du contenu de release/"
-    - ls -lah release/
-    - du -sh release/*/
+    - echo "Compression du build Windows"
+    - cd release/Nidhoggr-win32-x64 && tar -czf ../../Nidhoggr-win32-x64.tar.gz . && cd ../..
+    - ls -lh Nidhoggr-win32-x64.tar.gz
   artifacts:
     paths:
-      - release/
+      - Nidhoggr-win32-x64.tar.gz
+    expire_in: 1 day
+    when: always
+
+build:linux:
+  stage: build
+  needs:
+    - job: prepare:dependencies
+      artifacts: true
+    - job: prepare:map
+      artifacts: false
+  dependencies:
+    - prepare:dependencies
+  cache:
+    - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+    - key: electron-cache-v1
+      paths:
+        - .cache/
+      policy: pull-push
+    - key: standard-tiles-v1
+      paths:
+        - tiles-data/standard.mbtiles
+      policy: pull
+  script:
+    - echo "Reinstallation des dépendances"
+    - rm -rf node_modules package-lock.json
+    - npm install --force --no-audit
+    - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
+    - echo "Build Linux"
+    - npm run build:linux
+    - echo "Compression du build Linux"
+    - cd release/Nidhoggr-linux-x64 && tar -czf ../../Nidhoggr-linux-x64.tar.gz . && cd ../..
+    - ls -lh Nidhoggr-linux-x64.tar.gz
+  artifacts:
+    paths:
+      - Nidhoggr-linux-x64.tar.gz
     expire_in: 1 day
     when: always
 
 lint:
   stage: quality
   needs: 
-    - job: build
+    - job: build:windows
+      artifacts: false
+    - job: build:linux
       artifacts: false
   cache:
     - key: 
@@ -119,7 +158,9 @@ lint:
 test:
   stage: quality
   needs:
-    - job: build
+    - job: build:windows
+      artifacts: false
+    - job: build:linux
       artifacts: false
   cache:
     - key: 
@@ -143,20 +184,20 @@ test:
 deploy:
   stage: deploy
   needs:
-    - job: build
+    - job: build:windows
+      artifacts: true
+    - job: build:linux
       artifacts: true
     - job: lint
       artifacts: false
     - job: test
       artifacts: false
   dependencies:
-    - build
+    - build:windows
+    - build:linux
   script:
     - apt update && apt install -y curl
-    - echo "Verification de release/"
-    - ls -lah release/
-    - test -d release || exit 1
-    - cd release && for dir in */; do cd "$dir" && tar -czf "../../${dir%/}.tar.gz" . && cd ..; done && cd ..
+    - echo "Verification des archives"
     - ls -lh *.tar.gz
     - for file in *.tar.gz; do curl --header "JOB-TOKEN ${CI_JOB_TOKEN}" --upload-file "$file" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/$file"; done
     - echo "Packages disponibles sur ${CI_PROJECT_URL}/-/packages"
