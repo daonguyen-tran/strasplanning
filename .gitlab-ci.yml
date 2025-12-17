@@ -30,6 +30,9 @@ prepare:dependencies:
   artifacts:
     paths:
       - prisma/
+      - node_modules/.bin/
+      - node_modules/@prisma/
+      - node_modules/prisma/
     expire_in: 1 hour
 
 prepare:map:
@@ -100,10 +103,14 @@ build:
     - dpkg --add-architecture i386
     - apt update
     - apt install -y --no-install-recommends curl wine64 libwine:i386
-    - npm run build:win & npm run build:linux & wait
-    - echo "Contenu du dossier release"
-    - ls -lah release/ || echo "Pas de dossier release"
-    - find release -type f \( -name "*.exe" -o -name "Nidhoggr" \) 2>/dev/null || true
+    - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
+    - echo "Build Windows"
+    - npm run build:win
+    - echo "Build Linux"
+    - npm run build:linux
+    - echo "Verification du contenu de release/"
+    - ls -lah release/
+    - du -sh release/*/
   artifacts:
     paths:
       - release/
@@ -131,10 +138,6 @@ test:
   coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
   artifacts:
     when: always
-    reports:
-      coverage_report:
-        coverage_format: cobertura
-        path: coverage/cobertura-coverage.xml
     paths:
       - coverage/
     expire_in: 30 days
@@ -151,6 +154,8 @@ deploy:
     - build
   script:
     - apt update && apt install -y curl
+    - echo "Verification de release/"
+    - ls -lah release/
     - test -d release || exit 1
     - cd release && for dir in */; do cd "$dir" && tar -czf "../../${dir%/}.tar.gz" . && cd ..; done && cd ..
     - ls -lh *.tar.gz
