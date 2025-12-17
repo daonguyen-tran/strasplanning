@@ -2,15 +2,16 @@ image: node:20-alpine
 
 stages:
   - build
+
 build:
   stage: build
   script:
+    - apk add --no-cache curl
     - npm install --force
     - npm run db:reset
     - npm run generate:addresses
     - npx prisma generate
     - mkdir -p tiles-data
-    - apt update && apt install -y curl
     - curl -L "https://seafile.unistra.fr/f/b94cbe9ab23d4583a285/?dl=1" -o tiles-data/satellite.mbtiles
     - npm run build:win
     - npm run build:mac

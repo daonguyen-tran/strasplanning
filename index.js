@@ -394,9 +394,13 @@ function createWindow() {
 
     waitForServer();
   } else {
+    const indexPath = path.join(__dirname, "build", "index.html");
+    console.log("[Production] Loading from:", indexPath);
+    console.log("[Production] File exists:", fs.existsSync(indexPath));
+
     win.loadURL(
       url.format({
-        pathname: path.join(__dirname, "build", "index.html"),
+        pathname: indexPath,
         protocol: "file:",
         slashes: true,
       })
@@ -405,7 +409,16 @@ function createWindow() {
 
   // Log for debugging
   win.webContents.on("did-fail-load", (event, errorCode, errorDescription) => {
-    console.error("Failed to load:", errorDescription);
+    console.error("[Electron] Failed to load:", errorCode, errorDescription);
+  });
+
+  win.webContents.on("did-finish-load", () => {
+    console.log("[Electron] Page loaded successfully");
+  });
+
+  // Log all console messages from the renderer
+  win.webContents.on("console-message", (_event, _level, message) => {
+    console.log(`[Renderer] ${message}`);
   });
 }
 
