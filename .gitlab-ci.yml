@@ -2,9 +2,8 @@ image: node:20
 
 stages:
   - prepare
-  - lint
   - build
-  - test
+  - quality
   - deploy
 
 variables:
@@ -23,7 +22,8 @@ prepare:dependencies:
         - node_modules/
       policy: pull-push
   script:
-    - npm install --legacy-peer-deps --prefer-offline --no-audit
+    - rm -rf node_modules
+    - npm install --legacy-peer-deps --no-audit
     - npm run db:reset
     - npm run generate:addresses
     - npx prisma generate
@@ -49,34 +49,12 @@ prepare:map:
         echo "Map trouvée en cache"
       fi
 
-lint:
-  stage: lint
-  needs: 
-    - job: prepare:dependencies
-      artifacts: true
-  dependencies:
-    - prepare:dependencies
-  cache:
-    - key: 
-        files:
-          - package.json
-      paths:
-        - .npm
-        - node_modules/
-      policy: pull
-  script:
-    - echo "Lint du code"
-    - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "Warnings détectés"
-  allow_failure: true
-
 build:
   stage: build
   needs:
     - job: prepare:dependencies
       artifacts: true
     - job: prepare:map
-      artifacts: false
-    - job: lint
       artifacts: false
   dependencies:
     - prepare:dependencies
@@ -101,7 +79,8 @@ build:
     - apt update
     - apt install -y --no-install-recommends curl wine64 libwine:i386
     - echo "Reinstallation des dépendances pour build"
-    - npm install --legacy-peer-deps --prefer-offline --no-audit
+    - rm -rf node_modules
+    - npm install --legacy-peer-deps --no-audit
     - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
     - echo "Build Windows"
     - npm run build:win
@@ -116,13 +95,29 @@ build:
     expire_in: 1 day
     when: always
 
+lint:
+  stage: quality
+  needs: 
+    - job: build
+      artifacts: false
+  cache:
+    - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+  script:
+    - echo "Lint du code"
+    - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "Warnings détectés"
+  allow_failure: true
+
 test:
-  stage: test
+  stage: quality
   needs:
     - job: build
-      artifacts: true
-  dependencies:
-    - build
+      artifacts: false
   cache:
     - key: 
         files:
@@ -147,6 +142,8 @@ deploy:
   needs:
     - job: build
       artifacts: true
+    - job: lint
+      artifacts: false
     - job: test
       artifacts: false
   dependencies:
