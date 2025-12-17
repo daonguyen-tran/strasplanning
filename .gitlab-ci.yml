@@ -5,6 +5,7 @@ stages:
   - lint
   - build
   - test
+  - deploy
 
 variables:
   npm_config_cache: "$CI_PROJECT_DIR/.npm"
@@ -125,7 +126,7 @@ build:
   artifacts:
     paths:
       - release/
-    expire_in: 7 days
+    expire_in: 1 day
     when: always
 
 # Job de test : exécute les tests
@@ -162,3 +163,70 @@ test:
     expire_in: 30 days
   
   allow_failure: false
+
+# Job de deploy : compresse et upload vers Package Registry
+deploy:
+  stage: deploy
+  needs:
+    - job: build
+      artifacts: true
+    - job: test
+      artifacts: false
+  dependencies:
+    - build
+  
+  script:
+    - echo "=== Préparation du déploiement ==="
+    - apt update && apt install -y curl
+    
+    # Vérifier que release/ existe
+    - |
+      if [ ! -d "release" ] || [ -z "$(ls -A release)" ]; then
+        echo "❌ Erreur: Le dossier release/ est vide ou n'existe pas"
+        exit 1
+      fi
+    
+    # Compresser et uploader chaque build
+    - |
+      for dir in release/*/; do
+        if [ -d "$dir" ]; then
+          dirname=$(basename "$dir")
+          
+          echo ""
+          echo "📦 Compression de $dirname..."
+          tar -czf "${dirname}.tar.gz" -C "release" "$dirname"
+          
+          size=$(du -h "${dirname}.tar.gz" | cut -f1)
+          echo "   ✅ Taille compressée: $size"
+          
+          echo "⬆️  Upload vers Package Registry..."
+          response=$(curl -w "\n%{http_code}" --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+               --upload-file "${dirname}.tar.gz" \
+               "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/${dirname}.tar.gz")
+          
+          http_code=$(echo "$response" | tail -n1)
+          
+          if [ "$http_code" = "201" ]; then
+            echo "   ✅ Upload réussi!"
+            echo "   📍 URL: ${CI_PROJECT_URL}/-/packages"
+          else
+            echo "   ❌ Erreur HTTP: $http_code"
+            exit 1
+          fi
+        fi
+      done
+    
+    - echo ""
+    - echo "🎉 Déploiement terminé!"
+    - echo "📦 Packages disponibles sur: ${CI_PROJECT_URL}/-/packages"
+  
+  artifacts:
+    paths:
+      - "*.tar.gz"
+    expire_in: 7 days
+    when: on_success
+  
+  only:
+    - main
+    - dev
+    - tags
