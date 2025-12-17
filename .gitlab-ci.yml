@@ -31,7 +31,6 @@ prepare:dependencies:
   
   artifacts:
     paths:
-      - node_modules/
       - prisma/
     expire_in: 1 hour
 
@@ -53,16 +52,13 @@ prepare:map:
       else
         echo "Map trouvée en cache, téléchargement ignoré"
       fi
-  
-  artifacts:
-    paths:
-      - tiles-data/
-    expire_in: 1 hour
 
 # Job de lint : vérifie la qualité du code
 lint:
   stage: lint
-  needs: ["prepare:dependencies"]
+  needs: 
+    - job: prepare:dependencies
+      artifacts: true
   dependencies:
     - prepare:dependencies
   cache:
@@ -83,10 +79,15 @@ lint:
 # Job de build : compile pour Windows et Linux
 build:
   stage: build
-  needs: ["prepare:dependencies", "prepare:map", "lint"]
+  needs:
+    - job: prepare:dependencies
+      artifacts: true
+    - job: prepare:map
+      artifacts: false
+    - job: lint
+      artifacts: false
   dependencies:
     - prepare:dependencies
-    - prepare:map
   
   cache:
     - key: 
@@ -101,6 +102,11 @@ build:
       paths:
         - .cache/
       policy: pull-push
+    
+    - key: standard-tiles-v1
+      paths:
+        - tiles-data/standard.mbtiles
+      policy: pull
   
   script:
     - dpkg --add-architecture i386
@@ -119,15 +125,15 @@ build:
   artifacts:
     paths:
       - release/
-      - node_modules/
-      - build/
     expire_in: 7 days
     when: always
 
 # Job de test : exécute les tests
 test:
   stage: test
-  needs: ["build"]
+  needs:
+    - job: build
+      artifacts: true
   dependencies:
     - build
   cache:
