@@ -8,7 +8,9 @@ stages:
 build:
   stage: build
   script:
-    - apt update && apt install -y curl wine64 wine32
+    - dpkg --add-architecture i386
+    - apt update
+    - apt install -y curl wine64 libwine:i386
     - npm install --force
     - npm run db:reset
     - npm run generate:addresses
