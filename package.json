@@ -5,6 +5,7 @@
   "author": "T5BaguetteBaguettes",
   "main": "index.js",
   "icon": "public/logo.png",
+  "homepage": ".",
   "dependencies": {
     "@mapbox/mbtiles": "^0.12.1",
     "@prisma/client": "^6.19.0",
@@ -45,11 +46,11 @@
     "map:download": "node scripts/download-direct-mbtiles.js",
     "build-react": "react-scripts build",
     "build:prebuild": "prisma generate && npm run build-react",
-    "build:win:x86": "npm run build:prebuild && electron-packager . Nidhoggr --platform=win32 --arch=x86 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
-    "build:win": "npm run build:prebuild && electron-packager . Nidhoggr --platform=win32 --arch=x64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
-    "build:mac:x64": "npm run build:prebuild && electron-packager . Nidhoggr --platform=darwin --arch=x64 --out=release --overwrite --icon=public/logo.icns --ignore=public --ignore=release",
-    "build:mac": "npm run build:prebuild && electron-packager . Nidhoggr --platform=darwin --arch=arm64 --out=release --overwrite --icon=public/logo.icns --ignore=public --ignore=release",
-    "build:linux": "npm run build:prebuild && electron-packager . Nidhoggr --platform=linux --arch=x64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release",
+    "build:win:x86": "npm run build:prebuild && electron-packager . Nidhoggr --platform=win32 --arch=x86 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release --no-prune && node scripts/fix-build-dependencies.js",
+    "build:win": "npm run build:prebuild && electron-packager . Nidhoggr --platform=win32 --arch=x64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release --no-prune && node scripts/fix-build-dependencies.js",
+    "build:mac:x64": "npm run build:prebuild && electron-packager . Nidhoggr --platform=darwin --arch=x64 --out=release --overwrite --icon=public/logo.icns --ignore=public --ignore=release --no-prune && node scripts/fix-build-dependencies.js",
+    "build:mac": "npm run build:prebuild && electron-packager . Nidhoggr --platform=darwin --arch=arm64 --out=release --overwrite --icon=public/logo.icns --ignore=public --ignore=release --no-prune && node scripts/fix-build-dependencies.js",
+    "build:linux": "npm run build:prebuild && electron-packager . Nidhoggr --platform=linux --arch=x64 --out=release --overwrite --icon=public/favicon.ico --ignore=public --ignore=release --no-prune && node scripts/fix-build-dependencies.js",
     "build:all": "npm run build:win && npm run build:mac && npm run build:linux"
   },
   "prisma": {

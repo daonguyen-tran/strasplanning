@@ -5,6 +5,8 @@
 /.pnp
 .pnp.js
 
+.claude/
+.gitlab-ci-local/
 # testing
 /coverage
 
