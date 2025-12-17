@@ -1,4 +1,6 @@
-image: node:20
+image: 
+  name: node:20
+  pull_policy: if-not-present
 
 stages:
   - build
@@ -17,9 +19,15 @@ build:
           - package.json
       paths:
         - .npm
-        - .cache
         - node_modules/
       policy: pull-push
+    
+    # Cache séparé pour Electron (seulement s'il existe)
+    - key: electron-cache-v1
+      paths:
+        - .cache/
+      policy: pull-push
+      when: on_success
     
     # Cache séparé pour la map (clé fixe car le fichier ne change pas)
     - key: standard-tiles-v1
@@ -32,7 +40,6 @@ build:
     - apt update
     - apt install -y --no-install-recommends curl wine64 libwine:i386
     
-    # Utiliser npm install avec --legacy-peer-deps
     - npm install --legacy-peer-deps --prefer-offline --no-audit
     
     - npm run db:reset
@@ -49,9 +56,20 @@ build:
         echo "Map trouvée en cache, téléchargement ignoré"
       fi
     
+    # Builds en parallèle
     - npm run build:win & npm run build:linux & wait
+    
+    # Debug : vérifier ce qui a été créé
+    - echo "=== Contenu après build ==="
+    - ls -lah
+    - echo "=== Recherche des fichiers de build ==="
+    - find . -name "*.exe" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" 2>/dev/null || true
   
   artifacts:
     paths:
       - build/
+      - dist/
+      - out/
+      - release/
     expire_in: 1 day
+    when: always
