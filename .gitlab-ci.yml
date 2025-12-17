@@ -5,20 +5,53 @@ image:
 stages:
   - build
 
+variables:
+  npm_config_cache: "$CI_PROJECT_DIR/.npm"
+  ELECTRON_CACHE: "$CI_PROJECT_DIR/.cache/electron"
+  ELECTRON_BUILDER_CACHE: "$CI_PROJECT_DIR/.cache/electron-builder"
+
 build:
   stage: build
+  
+  cache:
+    - key: 
+        files:
+          - package-lock.json
+      paths:
+        - .npm
+        - .cache
+        - node_modules/
+      policy: pull-push
+    
+    # Cache séparé pour la map (clé fixe car le fichier ne change pas)
+    - key: standard-tiles-v1
+      paths:
+        - tiles-data/standard.mbtiles
+      policy: pull-push
+  
   script:
     - dpkg --add-architecture i386
     - apt update
-    - apt install -y curl wine64 libwine:i386
-    - npm install --force
+    - apt install -y --no-install-recommends curl wine64 libwine:i386
+    
+    - npm ci --legacy-peer-deps --prefer-offline --no-audit
+    
     - npm run db:reset
     - npm run generate:addresses
     - npx prisma generate
+    
+    # Télécharge la map seulement si elle n'existe pas en cache
     - mkdir -p tiles-data
-    - curl -L "https://seafile.unistra.fr/f/b94cbe9ab23d4583a285/?dl=1" -o tiles-data/satellite.mbtiles
-    - npm run build:win
-    - npm run build:linux
+    - |
+      if [ ! -f tiles-data/standard.mbtiles ]; then
+        echo "Téléchargement de la map (5Go)..."
+        curl -L "https://seafile.unistra.fr/f/b94cbe9ab23d4583a285/?dl=1" -o tiles-data/standard.mbtiles
+      else
+        echo "Map trouvée en cache, téléchargement ignoré"
+      fi
+    
+    - npm run build:win & npm run build:linux & wait
+  
   artifacts:
     paths:
       - build/
