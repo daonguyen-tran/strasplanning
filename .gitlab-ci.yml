@@ -72,8 +72,8 @@ lint:
       policy: pull
   
   script:
-    - echo "=== Lint du code ==="
-    - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "⚠️ Warnings détectés"
+    - echo "Lint du code"
+    - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "Warnings détectés"
   
   allow_failure: true
 
@@ -113,14 +113,10 @@ build:
     - dpkg --add-architecture i386
     - apt update
     - apt install -y --no-install-recommends curl wine64 libwine:i386
-    
-    # Builds en parallèle
     - npm run build:win & npm run build:linux & wait
-    
-    # Debug : vérifier ce qui a été créé
-    - echo "=== Contenu du dossier release ==="
+    - echo "Contenu du dossier release"
     - ls -lah release/ || echo "Pas de dossier release/"
-    - echo "=== Recherche des exécutables ==="
+    - echo "Recherche des exécutables"
     - find release -type f \( -name "*.exe" -o -name "Nidhoggr" \) 2>/dev/null || true
   
   artifacts:
@@ -147,7 +143,7 @@ test:
       policy: pull
   
   script:
-    - echo "=== Exécution des tests ==="
+    - echo "Exécution des tests"
     - npm run test -- --watchAll=false --coverage
   
   coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
@@ -176,49 +172,35 @@ deploy:
     - build
   
   script:
-    - echo "=== Préparation du déploiement ==="
+    - echo "Préparation du déploiement"
     - apt update && apt install -y curl
-    
-    # Vérifier que release/ existe
     - |
       if [ ! -d "release" ] || [ -z "$(ls -A release)" ]; then
-        echo "❌ Erreur: Le dossier release/ est vide ou n'existe pas"
+        echo "Erreur: Le dossier release/ est vide ou n'existe pas"
         exit 1
       fi
-    
-    # Compresser et uploader chaque build
     - |
       for dir in release/*/; do
         if [ -d "$dir" ]; then
           dirname=$(basename "$dir")
-          
-          echo ""
-          echo "📦 Compression de $dirname..."
+          echo "Compression de $dirname..."
           tar -czf "${dirname}.tar.gz" -C "release" "$dirname"
-          
           size=$(du -h "${dirname}.tar.gz" | cut -f1)
-          echo "   ✅ Taille compressée: $size"
-          
-          echo "⬆️  Upload vers Package Registry..."
-          response=$(curl -w "\n%{http_code}" --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-               --upload-file "${dirname}.tar.gz" \
-               "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/${dirname}.tar.gz")
-          
+          echo "Taille compressée: $size"
+          echo "Upload vers Package Registry..."
+          response=$(curl -w "\n%{http_code}" --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file "${dirname}.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/${dirname}.tar.gz")
           http_code=$(echo "$response" | tail -n1)
-          
           if [ "$http_code" = "201" ]; then
-            echo "   ✅ Upload réussi!"
-            echo "   📍 URL: ${CI_PROJECT_URL}/-/packages"
+            echo "Upload réussi"
+            echo "URL: ${CI_PROJECT_URL}/-/packages"
           else
-            echo "   ❌ Erreur HTTP: $http_code"
+            echo "Erreur HTTP: $http_code"
             exit 1
           fi
         fi
       done
-    
-    - echo ""
-    - echo "🎉 Déploiement terminé!"
-    - echo "📦 Packages disponibles sur: ${CI_PROJECT_URL}/-/packages"
+    - echo "Déploiement terminé"
+    - echo "Packages disponibles sur: ${CI_PROJECT_URL}/-/packages"
   
   artifacts:
     paths:
