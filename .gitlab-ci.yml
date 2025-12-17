@@ -12,7 +12,6 @@ variables:
   ELECTRON_CACHE: "$CI_PROJECT_DIR/.cache/electron"
   ELECTRON_BUILDER_CACHE: "$CI_PROJECT_DIR/.cache/electron-builder"
 
-# Job de préparation 1 : installe les dépendances
 prepare:dependencies:
   stage: prepare
   cache:
@@ -23,19 +22,16 @@ prepare:dependencies:
         - .npm
         - node_modules/
       policy: pull-push
-  
   script:
     - npm install --legacy-peer-deps --prefer-offline --no-audit
     - npm run db:reset
     - npm run generate:addresses
     - npx prisma generate
-  
   artifacts:
     paths:
       - prisma/
     expire_in: 1 hour
 
-# Job de préparation 2 : télécharge la map
 prepare:map:
   stage: prepare
   cache:
@@ -43,18 +39,16 @@ prepare:map:
       paths:
         - tiles-data/standard.mbtiles
       policy: pull-push
-  
   script:
     - mkdir -p tiles-data
     - |
       if [ ! -f tiles-data/standard.mbtiles ]; then
-        echo "Téléchargement de la map (5Go)..."
+        echo "Téléchargement de la map"
         curl -L "https://seafile.unistra.fr/f/b94cbe9ab23d4583a285/?dl=1" -o tiles-data/standard.mbtiles
       else
-        echo "Map trouvée en cache, téléchargement ignoré"
+        echo "Map trouvée en cache"
       fi
 
-# Job de lint : vérifie la qualité du code
 lint:
   stage: lint
   needs: 
@@ -70,14 +64,11 @@ lint:
         - .npm
         - node_modules/
       policy: pull
-  
   script:
     - echo "Lint du code"
     - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "Warnings détectés"
-  
   allow_failure: true
 
-# Job de build : compile pour Windows et Linux
 build:
   stage: build
   needs:
@@ -89,7 +80,6 @@ build:
       artifacts: false
   dependencies:
     - prepare:dependencies
-  
   cache:
     - key: 
         files:
@@ -98,34 +88,28 @@ build:
         - .npm
         - node_modules/
       policy: pull
-    
     - key: electron-cache-v1
       paths:
         - .cache/
       policy: pull-push
-    
     - key: standard-tiles-v1
       paths:
         - tiles-data/standard.mbtiles
       policy: pull
-  
   script:
     - dpkg --add-architecture i386
     - apt update
     - apt install -y --no-install-recommends curl wine64 libwine:i386
     - npm run build:win & npm run build:linux & wait
     - echo "Contenu du dossier release"
-    - ls -lah release/ || echo "Pas de dossier release/"
-    - echo "Recherche des exécutables"
+    - ls -lah release/ || echo "Pas de dossier release"
     - find release -type f \( -name "*.exe" -o -name "Nidhoggr" \) 2>/dev/null || true
-  
   artifacts:
     paths:
       - release/
     expire_in: 1 day
     when: always
 
-# Job de test : exécute les tests
 test:
   stage: test
   needs:
@@ -141,13 +125,10 @@ test:
         - .npm
         - node_modules/
       policy: pull
-  
   script:
     - echo "Exécution des tests"
     - npm run test -- --watchAll=false --coverage
-  
   coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
-  
   artifacts:
     when: always
     reports:
@@ -157,10 +138,8 @@ test:
     paths:
       - coverage/
     expire_in: 30 days
-  
   allow_failure: false
 
-# Job de deploy : compresse et upload vers Package Registry
 deploy:
   stage: deploy
   needs:
@@ -170,44 +149,18 @@ deploy:
       artifacts: false
   dependencies:
     - build
-  
   script:
-    - echo "Préparation du déploiement"
     - apt update && apt install -y curl
-    - |
-      if [ ! -d "release" ] || [ -z "$(ls -A release)" ]; then
-        echo "Erreur: Le dossier release/ est vide ou n'existe pas"
-        exit 1
-      fi
-    - |
-      for dir in release/*/; do
-        if [ -d "$dir" ]; then
-          dirname=$(basename "$dir")
-          echo "Compression de $dirname..."
-          tar -czf "${dirname}.tar.gz" -C "release" "$dirname"
-          size=$(du -h "${dirname}.tar.gz" | cut -f1)
-          echo "Taille compressée: $size"
-          echo "Upload vers Package Registry..."
-          response=$(curl -w "\n%{http_code}" --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file "${dirname}.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/${dirname}.tar.gz")
-          http_code=$(echo "$response" | tail -n1)
-          if [ "$http_code" = "201" ]; then
-            echo "Upload réussi"
-            echo "URL: ${CI_PROJECT_URL}/-/packages"
-          else
-            echo "Erreur HTTP: $http_code"
-            exit 1
-          fi
-        fi
-      done
-    - echo "Déploiement terminé"
-    - echo "Packages disponibles sur: ${CI_PROJECT_URL}/-/packages"
-  
+    - test -d release || exit 1
+    - cd release && for dir in */; do cd "$dir" && tar -czf "../../${dir%/}.tar.gz" . && cd ..; done && cd ..
+    - ls -lh *.tar.gz
+    - for file in *.tar.gz; do curl --header "JOB-TOKEN ${CI_JOB_TOKEN}" --upload-file "$file" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/$file"; done
+    - echo "Packages disponibles sur ${CI_PROJECT_URL}/-/packages"
   artifacts:
     paths:
       - "*.tar.gz"
     expire_in: 7 days
     when: on_success
-  
   only:
     - main
     - dev
