@@ -78,6 +78,9 @@ build:
     - dpkg --add-architecture i386
     - apt update
     - apt install -y --no-install-recommends curl wine64 libwine:i386
+    - echo "Verification de Wine"
+    - which wine64
+    - wine64 --version
     - echo "Reinstallation des dépendances pour build"
     - rm -rf node_modules package-lock.json
     - npm install --force --no-audit
