@@ -16,7 +16,7 @@ build:
   cache:
     - key: 
         files:
-          - package-lock.json
+          - package.json
       paths:
         - .npm
         - .cache
@@ -34,7 +34,8 @@ build:
     - apt update
     - apt install -y --no-install-recommends curl wine64 libwine:i386
     
-    - npm ci --legacy-peer-deps --prefer-offline --no-audit
+    # Utiliser npm install avec --legacy-peer-deps
+    - npm install --legacy-peer-deps --prefer-offline --no-audit
     
     - npm run db:reset
     - npm run generate:addresses
