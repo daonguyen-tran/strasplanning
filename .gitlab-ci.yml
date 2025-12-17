@@ -2,16 +2,17 @@ image: node:20
 
 stages:
   - prepare
-  - quality
+  - lint
   - build
+  - test
 
 variables:
   npm_config_cache: "$CI_PROJECT_DIR/.npm"
   ELECTRON_CACHE: "$CI_PROJECT_DIR/.cache/electron"
   ELECTRON_BUILDER_CACHE: "$CI_PROJECT_DIR/.cache/electron-builder"
 
-# Job de préparation : installe les dépendances et télécharge la map
-prepare:
+# Job de préparation 1 : installe les dépendances
+prepare:dependencies:
   stage: prepare
   cache:
     - key: 
@@ -21,19 +22,29 @@ prepare:
         - .npm
         - node_modules/
       policy: pull-push
-    
-    - key: standard-tiles-v1
-      paths:
-        - tiles-data/standard.mbtiles
-      policy: pull-push
   
   script:
     - npm install --legacy-peer-deps --prefer-offline --no-audit
     - npm run db:reset
     - npm run generate:addresses
     - npx prisma generate
-    
-    # Télécharge la map seulement si elle n'existe pas en cache
+  
+  artifacts:
+    paths:
+      - node_modules/
+      - prisma/
+    expire_in: 1 hour
+
+# Job de préparation 2 : télécharge la map
+prepare:map:
+  stage: prepare
+  cache:
+    - key: standard-tiles-v1
+      paths:
+        - tiles-data/standard.mbtiles
+      policy: pull-push
+  
+  script:
     - mkdir -p tiles-data
     - |
       if [ ! -f tiles-data/standard.mbtiles ]; then
@@ -45,17 +56,15 @@ prepare:
   
   artifacts:
     paths:
-      - node_modules/
       - tiles-data/
-      - prisma/
     expire_in: 1 hour
 
 # Job de lint : vérifie la qualité du code
 lint:
-  stage: quality
-  needs: ["prepare"]
+  stage: lint
+  needs: ["prepare:dependencies"]
   dependencies:
-    - prepare
+    - prepare:dependencies
   cache:
     - key: 
         files:
@@ -71,45 +80,13 @@ lint:
   
   allow_failure: true
 
-# Job de test : exécute les tests
-test:
-  stage: quality
-  needs: ["prepare"]
-  dependencies:
-    - prepare
-  cache:
-    - key: 
-        files:
-          - package.json
-      paths:
-        - .npm
-        - node_modules/
-      policy: pull
-  
-  script:
-    - echo "=== Exécution des tests ==="
-    - npm run test -- --watchAll=false --coverage
-  
-  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
-  
-  artifacts:
-    when: always
-    reports:
-      coverage_report:
-        coverage_format: cobertura
-        path: coverage/cobertura-coverage.xml
-    paths:
-      - coverage/
-    expire_in: 30 days
-  
-  allow_failure: false
-
 # Job de build : compile pour Windows et Linux
 build:
   stage: build
-  needs: ["prepare", "lint", "test"]
+  needs: ["prepare:dependencies", "prepare:map", "lint"]
   dependencies:
-    - prepare
+    - prepare:dependencies
+    - prepare:map
   
   cache:
     - key: 
@@ -142,5 +119,40 @@ build:
   artifacts:
     paths:
       - release/
+      - node_modules/
+      - build/
     expire_in: 7 days
     when: always
+
+# Job de test : exécute les tests
+test:
+  stage: test
+  needs: ["build"]
+  dependencies:
+    - build
+  cache:
+    - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+  
+  script:
+    - echo "=== Exécution des tests ==="
+    - npm run test -- --watchAll=false --coverage
+  
+  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+  
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura-coverage.xml
+    paths:
+      - coverage/
+    expire_in: 30 days
+  
+  allow_failure: false
