@@ -9,6 +9,7 @@ variables:
   npm_config_cache: "$CI_PROJECT_DIR/.npm"
   ELECTRON_CACHE: "$CI_PROJECT_DIR/.cache/electron"
   ELECTRON_BUILDER_CACHE: "$CI_PROJECT_DIR/.cache/electron-builder"
+  WINEDEBUG: "-all"
 
 prepare:dependencies:
   stage: prepare
@@ -77,7 +78,9 @@ build:windows:
     - dpkg --add-architecture i386
     - apt update
     - apt install -y --no-install-recommends curl wine wine32 wine64
-    - ln -s /usr/bin/wine /usr/bin/wine64
+    - echo "Configuration de Wine"
+    - export WINEPREFIX=/root/.wine
+    - wineboot -u
     - echo "Reinstallation des dépendances"
     - rm -rf node_modules package-lock.json .npm
     - npm install --force --no-audit
