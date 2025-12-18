@@ -68,67 +68,125 @@ prepare:map:
 # ------------------------
 # Build Windows
 # ------------------------
-build:windows:
-  stage: build
-  needs:
-    - job: prepare:dependencies
-      artifacts: true
-    - job: prepare:map
-      artifacts: true
-  dependencies:
-    - prepare:dependencies
-    - prepare:map
-  cache:
-    - key: 
-        files:
-          - package.json
-      paths:
-        - .npm
-        - node_modules/
-      policy: pull
-    - key: electron-cache-v1
-      paths:
-        - .cache/
-      policy: pull-push
-    - key: standard-tiles-v1
-      paths:
-        - tiles-data/standard.mbtiles
-      policy: pull
-  script:
-    - dpkg --add-architecture i386
-    - apt update
-    - apt install -y --no-install-recommends curl wine wine32 wine64 zip
-    - ln -sf /usr/bin/wine /usr/local/bin/wine64
-    - echo "Verification de tiles-data"
-    - ls -lh tiles-data/ || echo "tiles-data non trouvé"
-    - echo "Reinstallation des dépendances"
-    - rm -rf node_modules package-lock.json .npm
-    - npm install --force --no-audit
-    - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
-    - echo "Build Windows"
-    - npm run build:win
-    - echo "Copie de node_modules et tiles-data dans le build"
-    - cp -r node_modules release/Nidhoggr-win32-x64/resources/app/
-    - cp -r tiles-data release/Nidhoggr-win32-x64/resources/app/
-    - echo "Nettoyage"
-    - rm -rf node_modules .npm build
-    - echo "Compression du build Windows en ZIP"
-    - cd release && zip -r ../Nidhoggr-win32-x64.zip Nidhoggr-win32-x64 && cd ..
-    - rm -rf release
-    - ls -lh Nidhoggr-win32-x64.zip
-    - echo "Upload vers Package Registry"
-    - curl --user "${CI_DEPLOY_USER}:${CI_DEPLOY_PASSWORD}" --upload-file "Nidhoggr-win32-x64.zip" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-win32-x64.zip"
-    - echo "Package Windows disponible sur ${CI_PROJECT_URL}/-/packages"
-  only:
-    - main
-    - dev
-    - tags
+# build:windows:
+#   stage: build
+#   needs:
+#     - job: prepare:dependencies
+#       artifacts: true
+#     - job: prepare:map
+#       artifacts: true
+#   dependencies:
+#     - prepare:dependencies
+#     - prepare:map
+#   cache:
+#     - key: 
+#         files:
+#           - package.json
+#       paths:
+#         - .npm
+#         - node_modules/
+#       policy: pull
+#     - key: electron-cache-v1
+#       paths:
+#         - .cache/
+#       policy: pull-push
+#     - key: standard-tiles-v1
+#       paths:
+#         - tiles-data/standard.mbtiles
+#       policy: pull
+#   script:
+#     - dpkg --add-architecture i386
+#     - apt update
+#     - apt install -y --no-install-recommends curl wine wine32 wine64 zip
+#     - ln -sf /usr/bin/wine /usr/local/bin/wine64
+#     - echo "Verification de tiles-data"
+#     - ls -lh tiles-data/ || echo "tiles-data non trouvé"
+#     - echo "Reinstallation des dépendances"
+#     - rm -rf node_modules package-lock.json .npm
+#     - npm install --force --no-audit
+#     - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
+#     - echo "Build Windows"
+#     - npm run build:win
+#     - echo "Copie de node_modules et tiles-data dans le build"
+#     - cp -r node_modules release/Nidhoggr-win32-x64/resources/app/
+#     - cp -r tiles-data release/Nidhoggr-win32-x64/resources/app/
+#     - echo "Nettoyage"
+#     - rm -rf node_modules .npm build
+#     - echo "Compression du build Windows en ZIP"
+#     - cd release && zip -r ../Nidhoggr-win32-x64.zip Nidhoggr-win32-x64 && cd ..
+#     - rm -rf release
+#     - ls -lh Nidhoggr-win32-x64.zip
+#     - echo "Upload vers Package Registry"
+#     - curl --user "${CI_DEPLOY_USER}:${CI_DEPLOY_PASSWORD}" --upload-file "Nidhoggr-win32-x64.zip" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-win32-x64.zip"
+#     - echo "Package Windows disponible sur ${CI_PROJECT_URL}/-/packages"
+#   only:
+#     - main
+#     - dev
+#     - tags
 
 # ------------------------
 # Build Linux
 # ------------------------
-build:linux:
+# build:linux:
+#   stage: build
+#   needs:
+#     - job: prepare:dependencies
+#       artifacts: true
+#     - job: prepare:map
+#       artifacts: true
+#   dependencies:
+#     - prepare:dependencies
+#     - prepare:map
+#   cache:
+#     - key: 
+#         files:
+#           - package.json
+#       paths:
+#         - .npm
+#         - node_modules/
+#       policy: pull
+#     - key: electron-cache-v1
+#       paths:
+#         - .cache/
+#       policy: pull-push
+#     - key: standard-tiles-v1
+#       paths:
+#         - tiles-data/standard.mbtiles
+#       policy: pull
+#   script:
+#     - echo "Verification de tiles-data"
+#     - ls -lh tiles-data/ || echo "tiles-data non trouvé"
+#     - echo "Reinstallation des dépendances"
+#     - rm -rf node_modules package-lock.json .npm
+#     - npm install --force --no-audit
+#     - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
+#     - echo "Build Linux"
+#     - npm run build:linux
+#     - echo "Copie de node_modules et tiles-data dans le build"
+#     - cp -r node_modules release/Nidhoggr-linux-x64/resources/app/
+#     - cp -r tiles-data release/Nidhoggr-linux-x64/resources/app/
+#     - echo "Nettoyage"
+#     - rm -rf node_modules .npm build
+#     - echo "Compression du build Linux"
+#     - cd release/Nidhoggr-linux-x64 && tar -czf ../../Nidhoggr-linux-x64.tar.gz . && cd ../..
+#     - rm -rf release
+#     - ls -lh Nidhoggr-linux-x64.tar.gz
+#     - echo "Upload vers Package Registry"
+#     - curl --user "${CI_DEPLOY_USER}:${CI_DEPLOY_PASSWORD}" --upload-file "Nidhoggr-linux-x64.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-linux-x64.tar.gz"
+#     - echo "Package Linux disponible sur ${CI_PROJECT_URL}/-/packages"
+#   only:
+#     - main
+#     - dev
+#     - tags
+
+# ------------------------
+# Build Docker
+# ------------------------
+build:docker:
   stage: build
+  image: docker:24.0.5
+  services:
+    - docker:24.0.5-dind
   needs:
     - job: prepare:dependencies
       artifacts: true
@@ -137,43 +195,16 @@ build:linux:
   dependencies:
     - prepare:dependencies
     - prepare:map
-  cache:
-    - key: 
-        files:
-          - package.json
-      paths:
-        - .npm
-        - node_modules/
-      policy: pull
-    - key: electron-cache-v1
-      paths:
-        - .cache/
-      policy: pull-push
-    - key: standard-tiles-v1
-      paths:
-        - tiles-data/standard.mbtiles
-      policy: pull
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
   script:
-    - echo "Verification de tiles-data"
-    - ls -lh tiles-data/ || echo "tiles-data non trouvé"
-    - echo "Reinstallation des dépendances"
-    - rm -rf node_modules package-lock.json .npm
-    - npm install --force --no-audit
-    - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
-    - echo "Build Linux"
-    - npm run build:linux
-    - echo "Copie de node_modules et tiles-data dans le build"
-    - cp -r node_modules release/Nidhoggr-linux-x64/resources/app/
-    - cp -r tiles-data release/Nidhoggr-linux-x64/resources/app/
-    - echo "Nettoyage"
-    - rm -rf node_modules .npm build
-    - echo "Compression du build Linux"
-    - cd release/Nidhoggr-linux-x64 && tar -czf ../../Nidhoggr-linux-x64.tar.gz . && cd ../..
-    - rm -rf release
-    - ls -lh Nidhoggr-linux-x64.tar.gz
-    - echo "Upload vers Package Registry"
-    - curl --user "${CI_DEPLOY_USER}:${CI_DEPLOY_PASSWORD}" --upload-file "Nidhoggr-linux-x64.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-linux-x64.tar.gz"
-    - echo "Package Linux disponible sur ${CI_PROJECT_URL}/-/packages"
+    - echo "Vérification de la présence de la map"
+    - ls -lh tiles-data/standard.mbtiles
+    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA -t $CI_REGISTRY_IMAGE:latest .
+    - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
+    - docker push $CI_REGISTRY_IMAGE:latest
   only:
     - main
     - dev
@@ -185,9 +216,11 @@ build:linux:
 lint:
   stage: quality
   needs: 
-    - job: build:windows
-      artifacts: false
-    - job: build:linux
+    # - job: build:windows
+    #   artifacts: false
+    # - job: build:linux
+    #   artifacts: false
+    - job: build:docker
       artifacts: false
   cache:
     - key: 
@@ -208,9 +241,11 @@ lint:
 test:
   stage: quality
   needs:
-    - job: build:windows
-      artifacts: false
-    - job: build:linux
+    # - job: build:windows
+    #   artifacts: false
+    # - job: build:linux
+    #   artifacts: false
+    - job: build:docker
       artifacts: false
   cache:
     - key: 
