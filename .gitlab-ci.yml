@@ -4,7 +4,6 @@ stages:
   - prepare
   - build
   - quality
-  - deploy
 
 variables:
   npm_config_cache: "$CI_PROJECT_DIR/.npm"
@@ -91,11 +90,13 @@ build:windows:
     - cd release/Nidhoggr-win32-x64 && tar -czf ../../Nidhoggr-win32-x64.tar.gz . && cd ../..
     - rm -rf release
     - ls -lh Nidhoggr-win32-x64.tar.gz
-  artifacts:
-    paths:
-      - Nidhoggr-win32-x64.tar.gz
-    expire_in: 1 day
-    when: always
+    - echo "Upload vers Package Registry"
+    - curl --header "JOB-TOKEN ${CI_JOB_TOKEN}" --upload-file "Nidhoggr-win32-x64.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-win32-x64.tar.gz"
+    - echo "Package Windows disponible sur ${CI_PROJECT_URL}/-/packages"
+  only:
+    - main
+    - dev
+    - tags
 
 build:linux:
   stage: build
@@ -135,11 +136,13 @@ build:linux:
     - cd release/Nidhoggr-linux-x64 && tar -czf ../../Nidhoggr-linux-x64.tar.gz . && cd ../..
     - rm -rf release
     - ls -lh Nidhoggr-linux-x64.tar.gz
-  artifacts:
-    paths:
-      - Nidhoggr-linux-x64.tar.gz
-    expire_in: 1 day
-    when: always
+    - echo "Upload vers Package Registry"
+    - curl --header "JOB-TOKEN ${CI_JOB_TOKEN}" --upload-file "Nidhoggr-linux-x64.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-linux-x64.tar.gz"
+    - echo "Package Linux disponible sur ${CI_PROJECT_URL}/-/packages"
+  only:
+    - main
+    - dev
+    - tags
 
 lint:
   stage: quality
@@ -186,33 +189,3 @@ test:
       - coverage/
     expire_in: 30 days
   allow_failure: false
-
-deploy:
-  stage: deploy
-  needs:
-    - job: build:windows
-      artifacts: true
-    - job: build:linux
-      artifacts: true
-    - job: lint
-      artifacts: false
-    - job: test
-      artifacts: false
-  dependencies:
-    - build:windows
-    - build:linux
-  script:
-    - apt update && apt install -y curl
-    - echo "Verification des archives"
-    - ls -lh *.tar.gz
-    - for file in *.tar.gz; do curl --header "JOB-TOKEN ${CI_JOB_TOKEN}" --upload-file "$file" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/$file"; done
-    - echo "Packages disponibles sur ${CI_PROJECT_URL}/-/packages"
-  artifacts:
-    paths:
-      - "*.tar.gz"
-    expire_in: 7 days
-    when: on_success
-  only:
-    - main
-    - dev
-    - tags
