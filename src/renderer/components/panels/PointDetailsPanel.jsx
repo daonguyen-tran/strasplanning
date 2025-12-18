@@ -4,7 +4,7 @@ import { ConfirmDialog } from "../ui";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { validateInstallationDates, validateDatesWithinEvent } from "../../utils/validators/equipmentValidators";
-import { findZoneContainingPoint, calculateNextOrder } from "../../utils/geometry";
+import { findZoneContainingPoint, calculateNextOrder, calculatePolylineLength } from "../../utils/geometry";
 import api from "../../services/api";
 
 const SectionCard = ({ title, children, actions }) => (
@@ -30,16 +30,26 @@ const Pill = ({ children }) => (
   </span>
 );
 
+const POLYLINE_CATEGORIES = ["BARRIERE_VAUBAN", "BARRIERE_HERAS", "GBA", "BLOC_BETON"];
+
 export default function PointDetailsPanel({
   marker,
   equipmentOptions,
   selectedEvent,
   eventZones = [],
   eventPoints = [],
+  equipmentDrawing,
+  drawingLength = 0,
+  onStartPolyline,
+  onCancelPolyline,
+  onFinalizePolyline,
+  onResetPolyline,
   onClose,
   onDelete,
   onSave,
 }) {
+  const normalizePolyline = (pts = []) =>
+    (pts || []).map((p) => (Array.isArray(p) ? { lat: p[0], lng: p[1] } : p));
   // Auto-open in edit mode if marker is not saved
   const [isEditing, setIsEditing] = useState(!marker?.customData?.saved);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -122,6 +132,8 @@ export default function PointDetailsPanel({
       zoneId: marker?.customData?.zoneId || (detectedZone?.id || null),
       order: order,
       completed: marker?.customData?.completed || false,
+      polyline: normalizePolyline(marker?.customData?.polyline || []),
+      drawnLength: marker?.customData?.drawnLength || null,
     };
   });
 
@@ -129,6 +141,38 @@ export default function PointDetailsPanel({
   const selectedEquipment = equipmentOptions.find(
     (e) => String(e.value) === String(formData.equipmentId)
   );
+  const selectedLengthOption = selectedEquipment?.lengths?.find(
+    (l) => String(l.id) === String(formData.lengthOptionId)
+  );
+  const supportsPolyline =
+    selectedEquipment && POLYLINE_CATEGORIES.includes(selectedEquipment.category);
+  const markerId = marker?.customData?.markerId || marker?.customData?.dbPointId || null;
+  const drawingForMarker = equipmentDrawing && equipmentDrawing.markerId && markerId
+    ? equipmentDrawing.markerId === markerId
+    : false;
+  const activeDrawingPoints = drawingForMarker
+    ? (equipmentDrawing?.points || [])
+    : (formData.polyline || []);
+  const activeDrawingLength = drawingForMarker
+    ? (drawingLength || formData.drawnLength || (formData.polyline?.length ? calculatePolylineLength(formData.polyline) : 0))
+    : (formData.drawnLength || (formData.polyline?.length ? calculatePolylineLength(formData.polyline) : 0));
+  const suggestedQuantity = supportsPolyline && selectedLengthOption?.lengthMeters
+    ? Math.max(1, Math.ceil((activeDrawingLength || 0) / selectedLengthOption.lengthMeters))
+    : null;
+  const allowMapInteraction = Boolean(equipmentDrawing?.isActive);
+  // Hide default pin when working on polyline-friendly equipment
+  useEffect(() => {
+    if (supportsPolyline && marker?.setOpacity) {
+      marker.setOpacity(0);
+    } else if (marker?.setOpacity) {
+      marker.setOpacity(1);
+    }
+    return () => {
+      if (marker?.setOpacity) {
+        marker.setOpacity(1);
+      }
+    };
+  }, [supportsPolyline, marker]);
 
   // Unique radio group name based on marker ID
   const radioGroupName = `panel-length-${marker?.customData?.markerId || 'default'}`;
@@ -213,6 +257,8 @@ export default function PointDetailsPanel({
         group: formData.group || null,
         zoneId: formData.zoneId || null,
         order: parseInt(formData.order, 10) || 0,
+        polyline: formData.polyline || [],
+        drawnLength: formData.drawnLength || null,
       };
 
       // If point exists in DB, update its details first
@@ -261,6 +307,8 @@ export default function PointDetailsPanel({
         group: marker?.customData?.group || "",
         order: marker?.customData?.order || 0,
         completed: marker?.customData?.completed || false,
+        polyline: normalizePolyline(marker?.customData?.polyline || []),
+        drawnLength: marker?.customData?.drawnLength || null,
       });
     }
   };
@@ -287,6 +335,30 @@ export default function PointDetailsPanel({
     });
   };
 
+  const handleApplyPolyline = () => {
+    if (!supportsPolyline) return;
+    const points = activeDrawingPoints || [];
+    if (!points || points.length < 2) return;
+
+    const length = activeDrawingLength || calculatePolylineLength(points);
+    setFormData((prev) => ({
+      ...prev,
+      polyline: points,
+      drawnLength: length || null,
+      quantity: suggestedQuantity || prev.quantity,
+    }));
+    if (marker?.setLatLng && points.length > 0) {
+      marker.setLatLng(points[0]);
+      marker.customData = {
+        ...marker.customData,
+        coords: points[0],
+      };
+    }
+    if (onFinalizePolyline) {
+      onFinalizePolyline();
+    }
+  };
+
   const handleBackdropClick = () => {
     // If marker is not saved and user closes, delete it
     if (!marker?.customData?.saved && onDelete) {
@@ -308,12 +380,32 @@ export default function PointDetailsPanel({
     };
   }, [marker, onDelete, onClose]);
 
+  useEffect(() => {
+    if (!supportsPolyline && (formData.polyline?.length || formData.drawnLength)) {
+      setFormData((prev) => ({
+        ...prev,
+        polyline: [],
+        drawnLength: null,
+      }));
+    } else if (supportsPolyline && drawingForMarker && equipmentDrawing?.points?.length) {
+      setFormData((prev) => ({
+        ...prev,
+        polyline: equipmentDrawing.points,
+        drawnLength: drawingLength || prev.drawnLength,
+      }));
+    }
+  }, [supportsPolyline, drawingForMarker, equipmentDrawing?.points, drawingLength]);
+
   return (
     <>
       {/* Backdrop overlay */}
       <div
         className="fixed inset-0 bg-black bg-opacity-30"
-        style={{ zIndex: 9998 }}
+        style={{
+          zIndex: 9998,
+          pointerEvents: allowMapInteraction ? 'none' : 'auto',
+          backgroundColor: allowMapInteraction ? 'transparent' : 'rgba(0,0,0,0.18)',
+        }}
         onClick={handleBackdropClick}
       />
 
@@ -374,6 +466,12 @@ export default function PointDetailsPanel({
                           (l) => String(l.id) === String(formData.lengthOptionId)
                         )?.label || "N/A"
                       }
+                    />
+                  )}
+                  {customData?.polyline?.length >= 2 && (
+                    <InfoRow
+                      label="Tracé"
+                      value={`${(customData.drawnLength || calculatePolylineLength(customData.polyline)).toFixed(1)} m (${customData.polyline.length} pts)`}
                     />
                   )}
                   {formData.installationDateTime && (
@@ -540,6 +638,60 @@ export default function PointDetailsPanel({
                 </div>
               )}
 
+              {supportsPolyline && (
+                <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-blue-900 uppercase tracking-wider">Tracé polyligne</span>
+                    <span className="text-xs font-semibold text-blue-900">
+                      {activeDrawingLength ? `${activeDrawingLength.toFixed(1)} m` : "--"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-blue-800">
+                    Cliquez sur la carte pour tracer la barrière / le bloc. Au moins 2 points sont nécessaires.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant={drawingForMarker && equipmentDrawing?.isActive ? "primary" : "secondary"}
+                      onClick={() => onStartPolyline && onStartPolyline(marker, formData.polyline || [])}
+                      className="flex-1 justify-center"
+                    >
+                      {drawingForMarker && equipmentDrawing?.isActive ? "Dessin en cours" : "Dessiner sur la carte"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="muted"
+                      onClick={() => {
+                        onResetPolyline?.();
+                        setFormData((prev) => ({ ...prev, polyline: [], drawnLength: null }));
+                      }}
+                      className="flex-1 justify-center"
+                    >
+                      Réinitialiser
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={!selectedLengthOption || (activeDrawingPoints?.length || 0) < 2}
+                      onClick={handleApplyPolyline}
+                      className="flex-1 justify-center"
+                    >
+                      Appliquer le tracé
+                    </Button>
+                  </div>
+                  {selectedLengthOption && (
+                    <p className="text-xs text-blue-900">
+                      Variante choisie: {selectedLengthOption.label || `${selectedLengthOption.lengthMeters} m`}
+                    </p>
+                  )}
+                  {suggestedQuantity && (
+                    <p className="text-xs font-semibold text-blue-900">
+                      Quantité suggérée: {suggestedQuantity} élément(s)
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="">
                 <Input
                   label="Quantité"
@@ -678,8 +830,9 @@ export default function PointDetailsPanel({
           details={selectedEquipment ? [
             `${selectedEquipment.label}`,
             `Quantité: ${formData.quantity}`,
+            customData.drawnLength ? `Tracé: ${Number(customData.drawnLength).toFixed(1)} m` : null,
             `Position: ${coords.lat?.toFixed(4)}, ${coords.lng?.toFixed(4)}`
-          ] : null}
+          ].filter(Boolean) : null}
           variant="danger"
         />
       </div>

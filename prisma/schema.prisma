@@ -112,6 +112,10 @@ model PointEquipment {
   // quantity to place at this point
   quantity Int @default(1)
 
+  // Optional polyligne geometry for linear equipment placement
+  geometryGeoJson String? // GeoJSON LineString
+  drawnLength     Float?  // total length (m) of the drawn line
+
   // Installation/Removal tracking
   installationDateTime DateTime?
   removalDateTime      DateTime?

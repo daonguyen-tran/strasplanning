@@ -349,6 +349,8 @@ const api = {
             equipmentId: data.equipmentId,
             lengthOptionId: data.lengthOptionId,
             quantity: data.quantity,
+            geometryGeoJson: data.geometry ? (typeof data.geometry === 'string' ? data.geometry : JSON.stringify(data.geometry)) : null,
+            drawnLength: data.drawnLength || null,
           };
           point.equipments = point.equipments || [];
           point.equipments.push(equipmentEntry);
@@ -368,6 +370,12 @@ const api = {
           if (equip) {
             equip.lengthOptionId = data.lengthOptionId;
             equip.quantity = data.quantity;
+            if (data.geometry !== undefined) {
+              equip.geometryGeoJson = data.geometry ? (typeof data.geometry === 'string' ? data.geometry : JSON.stringify(data.geometry)) : null;
+            }
+            if (data.drawnLength !== undefined) {
+              equip.drawnLength = data.drawnLength || null;
+            }
             console.log("Equipment updated:", equip);
             return Promise.resolve({ success: true, data: equip });
           }

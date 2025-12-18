@@ -1,5 +1,5 @@
 import "leaflet/dist/leaflet.css";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { QrCode } from "lucide-react";
 import StaticOfflineMap from "./components/map/StaticOfflineMap";
 import Search from "./components/search/Search";
@@ -20,6 +20,7 @@ import { useMapState } from "./hooks/useMapState";
 import { useZoneManagement } from "./hooks/useZoneManagement";
 import { withElectronAPI } from "./utils/errorHandler";
 import { MESSAGES } from "./utils/constants";
+import { calculatePolylineLength } from "./utils/geometry";
 import api from "./services/api";
 import LogoutButton from "./components/controls/LogoutButton";
 
@@ -80,6 +81,13 @@ function AppContent({ setIsExporting = () => { } }) {
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
 
+  // Equipment polyligne drawing state
+  const [equipmentDrawing, setEquipmentDrawing] = useState({
+    isActive: false,
+    points: [],
+    markerId: null,
+  });
+
   // Load event points when event changes
   useEffect(() => {
     const loadEventPoints = async () => {
@@ -98,6 +106,69 @@ function AppContent({ setIsExporting = () => { } }) {
     };
     loadEventPoints();
   }, [selectedEvent]);
+
+  // Polyligne drawing helpers for equipment placement
+  const equipmentDrawingLength = useMemo(() => calculatePolylineLength(equipmentDrawing.points), [equipmentDrawing.points]);
+
+  const startEquipmentDrawing = useCallback((marker, existingPoints = []) => {
+    if (!marker) return;
+    if (!selectedEvent) {
+      showNotification("Veuillez d'abord sélectionner un événement", "warning");
+      return;
+    }
+
+    const markerId = marker.customData?.markerId || marker.customData?.dbPointId || null;
+    setEquipmentDrawing({
+      isActive: true,
+      points: existingPoints.length > 0 ? existingPoints : [],
+      markerId,
+    });
+    showNotification("Mode polyligne activé - cliquez sur la carte pour tracer", "info");
+  }, [selectedEvent, showNotification]);
+
+  const cancelEquipmentDrawing = useCallback(() => {
+    setEquipmentDrawing({
+      isActive: false,
+      points: [],
+      markerId: null,
+    });
+  }, []);
+
+  const finalizeEquipmentDrawing = useCallback(() => {
+    setEquipmentDrawing((prev) => ({
+      ...prev,
+      isActive: false,
+    }));
+  }, []);
+
+  const resetEquipmentDrawing = useCallback(() => {
+    setEquipmentDrawing((prev) => ({
+      ...prev,
+      points: [],
+    }));
+  }, []);
+
+  const handleEquipmentDrawingClick = useCallback((latlng) => {
+    setEquipmentDrawing((prev) => {
+      if (!prev.isActive) return prev;
+      if (selectedMarker && prev.markerId && prev.markerId !== (selectedMarker.customData?.markerId || selectedMarker.customData?.dbPointId)) {
+        return prev;
+      }
+      return {
+        ...prev,
+        points: [...prev.points, latlng],
+      };
+    });
+  }, [selectedMarker]);
+
+  // Stop drawing if we lose the marker context
+  useEffect(() => {
+    if (!equipmentDrawing.isActive) return;
+    const currentId = selectedMarker?.customData?.markerId || selectedMarker?.customData?.dbPointId;
+    if (!selectedMarker || (equipmentDrawing.markerId && equipmentDrawing.markerId !== currentId)) {
+      setEquipmentDrawing({ isActive: false, points: [], markerId: null });
+    }
+  }, [selectedMarker, equipmentDrawing.isActive, equipmentDrawing.markerId]);
 
   // Handle successful transfer from mobile
   const handleTransferSuccess = useCallback(async (importedPoints) => {
@@ -175,6 +246,7 @@ function AppContent({ setIsExporting = () => { } }) {
         const result = await api.mapPoint.delete(marker.customData.dbPointId);
         if (result?.success) {
           showNotification("Point supprimé avec succès.", "success");
+          await refreshEventEquipments();
         } else {
           showNotification("Erreur lors de la suppression.", "error");
         }
@@ -203,6 +275,8 @@ function AppContent({ setIsExporting = () => { } }) {
       marker.customData.lengthOptionId = formData.lengthOptionId;
       marker.customData.quantity = formData.quantity;
       marker.customData.group = formData.group || null;
+      marker.customData.polyline = formData.polyline || [];
+      marker.customData.drawnLength = formData.drawnLength || null;
       marker.customData.saved = true;
 
       const coords = marker.customData.coords;
@@ -210,6 +284,17 @@ function AppContent({ setIsExporting = () => { } }) {
         showNotification("Coordonnées non disponibles.", "error");
         return;
       }
+
+      const geometry =
+        formData.polyline && formData.polyline.length >= 2
+          ? {
+            type: "LineString",
+            coordinates: formData.polyline.map((p) => [p.lng, p.lat]),
+          }
+          : null;
+      const drawnLength =
+        formData.drawnLength ||
+        (geometry ? calculatePolylineLength(formData.polyline) : null);
 
       let pointId = marker.customData.dbPointId;
 
@@ -241,6 +326,8 @@ function AppContent({ setIsExporting = () => { } }) {
             installationDateTime: formData.installationDateTime || null,
             removalDateTime: formData.removalDateTime || null,
             eventId: selectedEvent.id,
+            geometry,
+            drawnLength,
           });
 
           if (!updateResult || !updateResult.success) {
@@ -260,6 +347,8 @@ function AppContent({ setIsExporting = () => { } }) {
             installationDateTime: formData.installationDateTime || null,
             removalDateTime: formData.removalDateTime || null,
             eventId: selectedEvent.id,
+            geometry,
+            drawnLength,
           });
 
           if (!addResult || !addResult.success) {
@@ -368,6 +457,7 @@ function AppContent({ setIsExporting = () => { } }) {
       // Create a simple marker data object with the point information
       const markerData = {
         customData: {
+          markerId: mapPoint.id ? `db-${mapPoint.id}` : null,
           dbPointId: mapPoint.id,
           coords: { lat: mapPoint.lat, lng: mapPoint.lng },
           saved: true,
@@ -517,6 +607,9 @@ function AppContent({ setIsExporting = () => { } }) {
           isDrawingMode={zoneManagement.isDrawingMode}
           drawingPoints={zoneManagement.drawingPoints}
           onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : undefined}
+          isEquipmentDrawingMode={equipmentDrawing.isActive}
+          equipmentDrawing={equipmentDrawing}
+          onEquipmentDrawingClick={handleEquipmentDrawingClick}
           eventZones={eventZones}
           eventEquipments={eventEquipments}
           selectedEvent={selectedEvent}
@@ -540,6 +633,12 @@ function AppContent({ setIsExporting = () => { } }) {
           selectedEvent={selectedEvent}
           eventZones={eventZones}
           eventPoints={eventPoints}
+          equipmentDrawing={equipmentDrawing}
+          drawingLength={equipmentDrawingLength}
+          onStartPolyline={startEquipmentDrawing}
+          onCancelPolyline={cancelEquipmentDrawing}
+          onFinalizePolyline={finalizeEquipmentDrawing}
+          onResetPolyline={resetEquipmentDrawing}
           onClose={() => setSelectedMarker(null)}
           onEdit={() => { }}
           onDelete={handleMarkerDelete}

@@ -25,7 +25,10 @@ const StaticOfflineMap = ({
   selectedMarkerId,
   isDrawingMode = false,
   drawingPoints = [],
+  isEquipmentDrawingMode = false,
+  equipmentDrawing = { isActive: false, points: [] },
   onMapClick,
+  onEquipmentDrawingClick,
   eventZones = [],
   eventEquipments = [],
   selectedEvent = null,
@@ -53,6 +56,9 @@ const StaticOfflineMap = ({
   const clickMarkersRef = useRef([]);
   // store POI markers
   const poiMarkersRef = useRef([]);
+  // store polylines for equipment
+  const equipmentLineMapRef = useRef({});
+  const equipmentLinesRef = useRef([]);
   // store equipment & equipment options
   const [equipmentOptions, setEquipmentOptions] = useState([]);
   // track if equipment has been loaded to prevent duplicate calls
@@ -62,6 +68,26 @@ const StaticOfflineMap = ({
 
   // Tile server state
   const [tileServerPort, setTileServerPort] = useState(null);
+  // Fully transparent icon to keep markers clickable without showing the default pin
+  const defaultIconRef = useRef(
+    L.divIcon({
+      html: '<div style="width:24px;height:24px;background:transparent;border:none;"></div>',
+      className: '',
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+    })
+  );
+  const highlightIconRef = useRef(
+    new L.Icon({
+      iconUrl: require("leaflet/dist/images/marker-icon.png"),
+      iconRetinaUrl: require("leaflet/dist/images/marker-icon-2x.png"),
+      shadowUrl: require("leaflet/dist/images/marker-shadow.png"),
+      iconSize: [30, 45],
+      iconAnchor: [15, 45],
+      popupAnchor: [1, -34],
+      shadowSize: [45, 45],
+    })
+  );
 
   // Strasbourg coordinates
   const STRASBOURG_CENTER = [48.583328, 7.75];
@@ -80,6 +106,48 @@ const StaticOfflineMap = ({
       7.925,
     ], // Droite
   ];
+
+  const parseGeometryLatLngs = (geometry) => {
+    if (!geometry) return null;
+    let geo = geometry;
+    try {
+      if (typeof geo === 'string') {
+        geo = JSON.parse(geo);
+      }
+      if (geo.geoJson) {
+        geo = geo.geoJson;
+      }
+    } catch (err) {
+      console.warn('Unable to parse geometry:', err);
+      return null;
+    }
+
+    const geom = geo.geometry ? geo.geometry : geo;
+    if (!geom || !geom.coordinates) return null;
+    if (geom.type === 'LineString') {
+      return geom.coordinates.map((c) => ({ lat: c[1], lng: c[0] }));
+    }
+    return null;
+  };
+
+  const clearEquipmentLines = (map) => {
+    const targetMap = map || mapInstanceRef.current;
+    if (!targetMap) {
+      equipmentLinesRef.current = [];
+      equipmentLineMapRef.current = {};
+      return;
+    }
+
+    equipmentLinesRef.current.forEach((line) => {
+      if (targetMap.hasLayer(line)) {
+        targetMap.removeLayer(line);
+      }
+    });
+    equipmentLinesRef.current = [];
+    equipmentLineMapRef.current = {};
+  };
+
+  const toLeafletLatLngs = (points = []) => points.map((p) => [p.lat, p.lng]);
 
   // Fonction d'export en PDF
   const exportMapToPDF = async () => {
@@ -352,6 +420,7 @@ const StaticOfflineMap = ({
             value: e.id,
             label: e.name,
             lengths: e.lengths || [],
+            category: e.category || null,
             hasOccultation: e.hasOccultation || false,
           }));
           console.log("✓ Equipment ready:", mapped.length, "types available");
@@ -392,6 +461,8 @@ const StaticOfflineMap = ({
           }
         });
         clickMarkersRef.current = [];
+        clearEquipmentLines(mapInstanceRef.current);
+        clearEquipmentLines(mapInstanceRef.current);
 
         let points = [];
 
@@ -426,12 +497,14 @@ const StaticOfflineMap = ({
 
           const map = mapInstanceRef.current;
 
-          points.forEach(point => {
+          points.forEach((point, idx) => {
             // Create marker for each saved point
-            const marker = L.marker([point.lat, point.lng], { draggable: true }).addTo(map);
+            const marker = L.marker([point.lat, point.lng], { draggable: true, icon: defaultIconRef.current }).addTo(map);
+            const markerId = point.id ? `db-${point.id}` : `marker-${idx}`;
 
             // Set up custom data from database
             marker.customData = {
+              markerId,
               dbPointId: point.id,
               coords: { lat: point.lat, lng: point.lng },
               saved: true,
@@ -451,6 +524,9 @@ const StaticOfflineMap = ({
               marker.customData.quantity = equip.quantity;
               marker.customData.installationDateTime = equip.installationDateTime;
               marker.customData.removalDateTime = equip.removalDateTime;
+              const polylinePoints = parseGeometryLatLngs(equip.geometryGeoJson || equip.geometry || equip.geoJsonData);
+              marker.customData.polyline = polylinePoints || [];
+              marker.customData.drawnLength = equip.drawnLength || null;
             }
 
             marker.on("dragend", () => {
@@ -472,8 +548,34 @@ const StaticOfflineMap = ({
             clickMarkersRef.current.push(marker);
           });
 
+          // Draw saved polylines for equipments
+          if (eventEquipments && eventEquipments.length > 0) {
+            eventEquipments.forEach((eq) => {
+              const latLngPoints = parseGeometryLatLngs(eq.geometryGeoJson || eq.geometry || eq.geoJsonData);
+              if (!latLngPoints || latLngPoints.length < 2) return;
+              const line = L.polyline(toLeafletLatLngs(latLngPoints), {
+                ...defaultLineStyle,
+                isEquipmentLine: true,
+              }).addTo(map);
+              const tooltipText = `${eq.equipment?.name || 'Équipement'}${eq.drawnLength ? ` (${Number(eq.drawnLength).toFixed(1)} m)` : ''}`;
+              line.bindTooltip(tooltipText, { permanent: false, className: 'equipment-polyline' });
+              line.on('click', () => {
+                const marker = clickMarkersRef.current.find(
+                  (m) =>
+                    m.customData?.dbPointEquipmentId === eq.id ||
+                    m.customData?.dbPointId === eq.pointId
+                );
+                if (marker && onMarkerSelect) {
+                  onMarkerSelect(marker);
+                }
+              });
+              equipmentLinesRef.current.push(line);
+              equipmentLineMapRef.current[eq.id] = line;
+            });
+          }
+
           mapPointsLoadedRef.current = true;
-          console.log(`✓ Loaded ${points.length} map points`);
+          console.log(`Loaded ${points.length} map points`);
         }
       } catch (error) {
         console.error("Error loading map points:", error);
@@ -525,9 +627,10 @@ const StaticOfflineMap = ({
 
             points.forEach((point, index) => {
               console.log(`Creating marker ${index + 1}:`, point);
-              const marker = L.marker([point.lat, point.lng], { draggable: true }).addTo(map);
+              const marker = L.marker([point.lat, point.lng], { draggable: true, icon: defaultIconRef.current }).addTo(map);
 
               marker.customData = {
+                markerId: point.id ? `db-${point.id}` : `marker-import-${index}`,
                 dbPointId: point.id,
                 coords: { lat: point.lat, lng: point.lng },
                 saved: true,
@@ -538,16 +641,19 @@ const StaticOfflineMap = ({
                 photos: point.photos || []
               };
 
-              if (point.equipments && point.equipments.length > 0) {
-                const equip = point.equipments[0];
-                marker.customData.dbPointEquipmentId = equip.id;
-                marker.customData.equipmentId = equip.equipmentId;
-                marker.customData.lengthOptionId = equip.lengthOptionId;
-                marker.customData.quantity = equip.quantity;
-                console.log(`  Equipment: ${equip.equipment?.name}, Quantity: ${equip.quantity}`);
-              } else {
-                console.log(`  No equipment data for point ${point.id}`);
-              }
+                if (point.equipments && point.equipments.length > 0) {
+                  const equip = point.equipments[0];
+                  marker.customData.dbPointEquipmentId = equip.id;
+                  marker.customData.equipmentId = equip.equipmentId;
+                  marker.customData.lengthOptionId = equip.lengthOptionId;
+                  marker.customData.quantity = equip.quantity;
+                  const polylinePoints = parseGeometryLatLngs(equip.geometryGeoJson || equip.geometry || equip.geoJsonData);
+                  marker.customData.polyline = polylinePoints || [];
+                  marker.customData.drawnLength = equip.drawnLength || null;
+                  console.log(`  Equipment: ${equip.equipment?.name}, Quantity: ${equip.quantity}`);
+                } else {
+                  console.log(`  No equipment data for point ${point.id}`);
+                }
 
               marker.on("dragend", () => {
                 marker.customData.coords = marker.getLatLng();
@@ -560,13 +666,39 @@ const StaticOfflineMap = ({
                 }
               });
 
-              clickMarkersRef.current.push(marker);
-            });
+                clickMarkersRef.current.push(marker);
+              });
 
-            console.log(`Successfully loaded ${points.length} map points after import`);
-          } else {
-            console.warn("No map points data in response:", response);
-          }
+              // Draw saved polylines for equipments in reload
+              points.forEach((point) => {
+                if (!point.equipments || point.equipments.length === 0) return;
+                const equip = point.equipments[0];
+                const latLngPoints = parseGeometryLatLngs(equip.geometryGeoJson || equip.geometry || equip.geoJsonData);
+                if (!latLngPoints || latLngPoints.length < 2) return;
+                const line = L.polyline(toLeafletLatLngs(latLngPoints), {
+                  ...defaultLineStyle,
+                  isEquipmentLine: true,
+                }).addTo(map);
+                const tooltipText = `${equip.equipment?.name || 'Équipement'}${equip.drawnLength ? ` (${Number(equip.drawnLength).toFixed(1)} m)` : ''}`;
+                line.bindTooltip(tooltipText, { permanent: false, className: 'equipment-polyline' });
+                line.on('click', () => {
+                  const marker = clickMarkersRef.current.find(
+                    (m) =>
+                      m.customData?.dbPointEquipmentId === equip.id ||
+                      m.customData?.dbPointId === equip.pointId
+                  );
+                  if (marker && onMarkerSelect) {
+                    onMarkerSelect(marker);
+                  }
+                });
+                equipmentLinesRef.current.push(line);
+                equipmentLineMapRef.current[equip.id] = line;
+              });
+
+              console.log(`Successfully loaded ${points.length} map points after import`);
+            } else {
+              console.warn("No map points data in response:", response);
+            }
 
           // Load POIs
           if (api.poi) {
@@ -679,6 +811,23 @@ const StaticOfflineMap = ({
 
       // --- Register new click handler with current equipmentOptions ---
       const onMapClickHandler = (e) => {
+        const tgt = e.originalEvent && e.originalEvent.target;
+
+        // Equipment polyligne drawing has priority over other interactions
+        if (isEquipmentDrawingMode && onEquipmentDrawingClick) {
+          if (tgt && tgt instanceof Element) {
+            if (
+              tgt.closest(".leaflet-control") ||
+              tgt.closest(".leaflet-marker-icon") ||
+              tgt.closest(".leaflet-marker-pane")
+            ) {
+              return;
+            }
+          }
+          onEquipmentDrawingClick(e.latlng);
+          return;
+        }
+
         // If drawing mode is active, handle drawing instead of placing markers
         if (isDrawingMode && onMapClick) {
           onMapClick(e.latlng);
@@ -694,7 +843,6 @@ const StaticOfflineMap = ({
         console.log("Map clicked, equipmentOptions available:", equipmentOptions.length);
 
         // Ignore clicks on map controls or existing markers
-        const tgt = e.originalEvent && e.originalEvent.target;
         if (tgt && tgt instanceof Element) {
           if (
             tgt.closest(".leaflet-control") ||
@@ -708,7 +856,7 @@ const StaticOfflineMap = ({
 
         const latlng = e.latlng;
         console.log("Adding marker at:", latlng);
-        const m = L.marker(latlng, { draggable: true }).addTo(map);
+        const m = L.marker(latlng, { draggable: true, icon: defaultIconRef.current }).addTo(map);
 
         // Generate unique ID for marker
         const markerId = `marker-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -757,7 +905,7 @@ const StaticOfflineMap = ({
         mapInstanceRef.current._nidhogger_click_cleanup();
       }
     };
-  }, [equipmentOptions, tileServerPort, isDrawingMode, onMapClick, canPlaceMarkers]);
+  }, [equipmentOptions, tileServerPort, isDrawingMode, onMapClick, canPlaceMarkers, isEquipmentDrawingMode, onEquipmentDrawingClick]);
 
   useEffect(() => {
     if (mapInstanceRef.current && selectedLocation) {
@@ -777,7 +925,7 @@ const StaticOfflineMap = ({
           mapInstanceRef.current.removeLayer(markerRef.current);
         }
 
-        const marker = L.marker([selectedLocation.lat, selectedLocation.lng])
+        const marker = L.marker([selectedLocation.lat, selectedLocation.lng], { icon: defaultIconRef.current })
           .addTo(mapInstanceRef.current);
 
         markerRef.current = marker;
@@ -803,9 +951,8 @@ const StaticOfflineMap = ({
         mapInstanceRef.current.removeLayer(markerRef.current);
       }
 
-      const marker = L.marker([previewLocation.lat, previewLocation.lng]).addTo(
-        mapInstanceRef.current
-      );
+      const marker = L.marker([previewLocation.lat, previewLocation.lng], { icon: defaultIconRef.current })
+        .addTo(mapInstanceRef.current);
 
       markerRef.current = marker;
 
@@ -847,7 +994,13 @@ const StaticOfflineMap = ({
       // Reset all markers to default style
       clickMarkersRef.current.forEach((marker) => {
         if (marker.setIcon) {
-          marker.setIcon(new L.Icon.Default());
+          marker.setIcon(defaultIconRef.current);
+        }
+      });
+      // Reset equipment line styles
+      Object.values(equipmentLineMapRef.current || {}).forEach((line) => {
+        if (line.setStyle) {
+          line.setStyle(defaultLineStyle);
         }
       });
       return;
@@ -857,19 +1010,25 @@ const StaticOfflineMap = ({
     clickMarkersRef.current.forEach((marker) => {
       if (marker.customData?.markerId === selectedMarkerId) {
         // Highlight selected marker
-        const highlightIcon = new L.Icon({
-          iconUrl: require("leaflet/dist/images/marker-icon.png"),
-          iconRetinaUrl: require("leaflet/dist/images/marker-icon-2x.png"),
-          shadowUrl: require("leaflet/dist/images/marker-shadow.png"),
-          iconSize: [30, 45],
-          iconAnchor: [15, 45],
-          popupAnchor: [1, -34],
-          shadowSize: [45, 45],
-        });
-        marker.setIcon(highlightIcon);
+        marker.setIcon(highlightIconRef.current);
       } else {
         // Reset other markers to default
-        marker.setIcon(new L.Icon.Default());
+        marker.setIcon(defaultIconRef.current);
+      }
+    });
+
+    // Highlight equipment line linked to selected marker
+    const selectedMarker = clickMarkersRef.current.find(
+      (marker) => marker.customData?.markerId === selectedMarkerId
+    );
+    const selectedEquipId = selectedMarker?.customData?.dbPointEquipmentId;
+
+    Object.entries(equipmentLineMapRef.current || {}).forEach(([equipId, line]) => {
+      if (!line?.setStyle) return;
+      if (selectedEquipId && Number(equipId) === Number(selectedEquipId)) {
+        line.setStyle(highlightLineStyle);
+      } else {
+        line.setStyle(defaultLineStyle);
       }
     });
   }, [selectedMarkerId]);
@@ -888,6 +1047,7 @@ const StaticOfflineMap = ({
 
         // clear click markers ref
         clickMarkersRef.current = [];
+        clearEquipmentLines();
       }
     };
   }, []);
@@ -945,6 +1105,47 @@ const StaticOfflineMap = ({
       }
     }
   }, [isDrawingMode, drawingPoints]);
+
+  // Equipment drawing overlay
+  useEffect(() => {
+    if (!mapInstanceRef.current) return;
+
+    const map = mapInstanceRef.current;
+
+    // Remove previous equipment drawing layers
+    map.eachLayer((layer) => {
+      if (layer.options && layer.options.isEquipmentDrawingLayer) {
+        map.removeLayer(layer);
+      }
+    });
+
+    if (equipmentDrawing?.points && equipmentDrawing.points.length > 0) {
+      equipmentDrawing.points.forEach((point, index) => {
+        L.circleMarker([point.lat, point.lng], {
+          radius: 5,
+          fillColor: '#0ea5e9',
+          color: '#0284c7',
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.8,
+          isEquipmentDrawingLayer: true
+        })
+          .addTo(map)
+          .bindTooltip(`Point ${index + 1}`, { permanent: false });
+      });
+
+      if (equipmentDrawing.points.length > 1) {
+        L.polyline(toLeafletLatLngs(equipmentDrawing.points), {
+          color: '#0ea5e9',
+          weight: 6,
+          opacity: 0.95,
+          lineCap: 'round',
+          lineJoin: 'round',
+          isEquipmentDrawingLayer: true
+        }).addTo(map);
+      }
+    }
+  }, [equipmentDrawing]);
 
   // Display event zones
   useEffect(() => {
@@ -1160,3 +1361,18 @@ const StaticOfflineMap = ({
 };
 
 export default StaticOfflineMap;
+  const defaultLineStyle = {
+    color: '#0ea5e9',
+    weight: 6,
+    opacity: 0.9,
+    lineCap: 'round',
+    lineJoin: 'round',
+  };
+
+  const highlightLineStyle = {
+    color: '#f59e0b',
+    weight: 7,
+    opacity: 0.95,
+    lineCap: 'round',
+    lineJoin: 'round',
+  };

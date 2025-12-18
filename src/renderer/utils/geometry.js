@@ -95,3 +95,42 @@ export function calculateNextOrder(existingPoints, zoneId = null) {
   const maxOrder = Math.max(...filteredPoints.map(p => p.order || 0));
   return maxOrder + 1;
 }
+
+/**
+ * Calculate distance in meters between two lat/lng points using haversine formula
+ */
+export function haversineDistance(a, b) {
+  if (!a || !b) return 0;
+
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371000; // meters
+
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLng = Math.sin(dLng / 2);
+
+  const aVal =
+    sinDLat * sinDLat +
+    Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;
+
+  const c = 2 * Math.atan2(Math.sqrt(aVal), Math.sqrt(1 - aVal));
+  return R * c;
+}
+
+/**
+ * Calculate total length of a polyline (array of {lat,lng}) in meters
+ */
+export function calculatePolylineLength(points = []) {
+  if (!points || points.length < 2) return 0;
+
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    total += haversineDistance(points[i - 1], points[i]);
+  }
+  return total;
+}
