@@ -84,14 +84,7 @@ build:windows:
     - dpkg --add-architecture i386
     - apt update
     - apt install -y --no-install-recommends curl wine wine32 wine64
-    - echo "Configuration de Wine"
-    - which wine
-    - wine --version
     - ln -sf /usr/bin/wine /usr/local/bin/wine64
-    - which wine64
-    - wine64 --version
-    - export WINEPREFIX=/root/.wine
-    - wineboot -u
     - echo "Reinstallation des dépendances"
     - rm -rf node_modules package-lock.json .npm
     - npm install --force --no-audit
@@ -105,7 +98,7 @@ build:windows:
     - rm -rf release
     - ls -lh Nidhoggr-win32-x64.tar.gz
     - echo "Upload vers Package Registry"
-    - curl --header "JOB-TOKEN ${CI_JOB_TOKEN}" --upload-file "Nidhoggr-win32-x64.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-win32-x64.tar.gz"
+    - curl --user "${CI_DEPLOY_USER}:${CI_DEPLOY_PASSWORD}" --upload-file "Nidhoggr-win32-x64.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-win32-x64.tar.gz"
     - echo "Package Windows disponible sur ${CI_PROJECT_URL}/-/packages"
   only:
     - main
@@ -151,7 +144,7 @@ build:linux:
     - rm -rf release
     - ls -lh Nidhoggr-linux-x64.tar.gz
     - echo "Upload vers Package Registry"
-    - curl --header "JOB-TOKEN ${CI_JOB_TOKEN}" --upload-file "Nidhoggr-linux-x64.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-linux-x64.tar.gz"
+    - curl --user "${CI_DEPLOY_USER}:${CI_DEPLOY_PASSWORD}" --upload-file "Nidhoggr-linux-x64.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-linux-x64.tar.gz"
     - echo "Package Linux disponible sur ${CI_PROJECT_URL}/-/packages"
   only:
     - main
