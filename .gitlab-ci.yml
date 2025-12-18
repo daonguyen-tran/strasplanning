@@ -41,12 +41,7 @@ build:buildah:
       fi
 
     - echo "Build image with Buildah"
-    - buildah bud \
-        --format docker \
-        -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" \
-        -t "$CI_REGISTRY_IMAGE:latest" \
-        .
-
+    - buildah bud --format docker -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" -t "$CI_REGISTRY_IMAGE:latest" .
     - echo "Push images"
     - buildah push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
     - buildah push "$CI_REGISTRY_IMAGE:latest"
