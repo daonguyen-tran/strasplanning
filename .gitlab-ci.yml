@@ -1,7 +1,6 @@
 image: node:20
 
 stages:
-  - prepare
   - build
   - quality
 
@@ -10,174 +9,6 @@ variables:
   ELECTRON_CACHE: "$CI_PROJECT_DIR/.cache/electron"
   ELECTRON_BUILDER_CACHE: "$CI_PROJECT_DIR/.cache/electron-builder"
   WINEDEBUG: "-all"
-
-# ------------------------
-# Préparation des dépendances
-# ------------------------
-prepare:dependencies:
-  stage: prepare
-  cache:
-    - key:
-        files:
-          - package.json
-      paths:
-        - .npm
-        - node_modules/
-      policy: pull-push
-  script:
-    - rm -rf node_modules package-lock.json
-    - npm install --force --no-audit
-    - npm run db:reset
-    - |
-      if [ ! -f public/data/places.json ] || [ ! -f public/data/places-poi.json ]; then
-        echo "Génération des adresses"
-        npm run generate:addresses
-      else
-        echo "Fichiers places.json et places-poi.json trouvés"
-      fi
-    - npx prisma generate
-  artifacts:
-    paths:
-      - prisma/
-    expire_in: 1 hour
-
-# ------------------------
-# Préparation de la map
-# ------------------------
-prepare:map:
-  stage: prepare
-  cache:
-    - key: standard-tiles-v1
-      paths:
-        - tiles-data/standard.mbtiles
-      policy: pull-push
-  script:
-    - mkdir -p tiles-data
-    - |
-      if [ ! -f tiles-data/standard.mbtiles ]; then
-        echo "Téléchargement de la map"
-        curl -L "https://seafile.unistra.fr/f/b94cbe9ab23d4583a285/?dl=1" -o tiles-data/standard.mbtiles
-      else
-        echo "Map trouvée en cache"
-      fi
-  # artifacts:
-  #   paths:
-  #     - tiles-data/standard.mbtiles
-  #   expire_in: 1 hour
-
-# ------------------------
-# Build Windows
-# ------------------------
-# build:windows:
-#   stage: build
-#   needs:
-#     - job: prepare:dependencies
-#       artifacts: true
-#     - job: prepare:map
-#       artifacts: true
-#   dependencies:
-#     - prepare:dependencies
-#     - prepare:map
-#   cache:
-#     - key:
-#         files:
-#           - package.json
-#       paths:
-#         - .npm
-#         - node_modules/
-#       policy: pull
-#     - key: electron-cache-v1
-#       paths:
-#         - .cache/
-#       policy: pull-push
-#     - key: standard-tiles-v1
-#       paths:
-#         - tiles-data/standard.mbtiles
-#       policy: pull
-#   script:
-#     - dpkg --add-architecture i386
-#     - apt update
-#     - apt install -y --no-install-recommends curl wine wine32 wine64 zip
-#     - ln -sf /usr/bin/wine /usr/local/bin/wine64
-#     - echo "Verification de tiles-data"
-#     - ls -lh tiles-data/ || echo "tiles-data non trouvé"
-#     - echo "Reinstallation des dépendances"
-#     - rm -rf node_modules package-lock.json .npm
-#     - npm install --force --no-audit
-#     - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
-#     - echo "Build Windows"
-#     - npm run build:win
-#     - echo "Copie de node_modules et tiles-data dans le build"
-#     - cp -r node_modules release/Nidhoggr-win32-x64/resources/app/
-#     - cp -r tiles-data release/Nidhoggr-win32-x64/resources/app/
-#     - echo "Nettoyage"
-#     - rm -rf node_modules .npm build
-#     - echo "Compression du build Windows en ZIP"
-#     - cd release && zip -r ../Nidhoggr-win32-x64.zip Nidhoggr-win32-x64 && cd ..
-#     - rm -rf release
-#     - ls -lh Nidhoggr-win32-x64.zip
-#     - echo "Upload vers Package Registry"
-#     - curl --user "${CI_DEPLOY_USER}:${CI_DEPLOY_PASSWORD}" --upload-file "Nidhoggr-win32-x64.zip" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-win32-x64.zip"
-#     - echo "Package Windows disponible sur ${CI_PROJECT_URL}/-/packages"
-#   only:
-#     - main
-#     - dev
-#     - tags
-
-# ------------------------
-# Build Linux
-# ------------------------
-# build:linux:
-#   stage: build
-#   needs:
-#     - job: prepare:dependencies
-#       artifacts: true
-#     - job: prepare:map
-#       artifacts: true
-#   dependencies:
-#     - prepare:dependencies
-#     - prepare:map
-#   cache:
-#     - key:
-#         files:
-#           - package.json
-#       paths:
-#         - .npm
-#         - node_modules/
-#       policy: pull
-#     - key: electron-cache-v1
-#       paths:
-#         - .cache/
-#       policy: pull-push
-#     - key: standard-tiles-v1
-#       paths:
-#         - tiles-data/standard.mbtiles
-#       policy: pull
-#   script:
-#     - echo "Verification de tiles-data"
-#     - ls -lh tiles-data/ || echo "tiles-data non trouvé"
-#     - echo "Reinstallation des dépendances"
-#     - rm -rf node_modules package-lock.json .npm
-#     - npm install --force --no-audit
-#     - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
-#     - echo "Build Linux"
-#     - npm run build:linux
-#     - echo "Copie de node_modules et tiles-data dans le build"
-#     - cp -r node_modules release/Nidhoggr-linux-x64/resources/app/
-#     - cp -r tiles-data release/Nidhoggr-linux-x64/resources/app/
-#     - echo "Nettoyage"
-#     - rm -rf node_modules .npm build
-#     - echo "Compression du build Linux"
-#     - cd release/Nidhoggr-linux-x64 && tar -czf ../../Nidhoggr-linux-x64.tar.gz . && cd ../..
-#     - rm -rf release
-#     - ls -lh Nidhoggr-linux-x64.tar.gz
-#     - echo "Upload vers Package Registry"
-#     - curl --user "${CI_DEPLOY_USER}:${CI_DEPLOY_PASSWORD}" --upload-file "Nidhoggr-linux-x64.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-linux-x64.tar.gz"
-#     - echo "Package Linux disponible sur ${CI_PROJECT_URL}/-/packages"
-#   only:
-#     - main
-#     - dev
-#     - tags
 
 # ------------------------
 # Build Docker
@@ -191,21 +22,23 @@ build:docker:
     - key: standard-tiles-v1
       paths:
         - tiles-data/standard.mbtiles
-      policy: pull
-  needs:
-    - job: prepare:dependencies
-      artifacts: true
-    - job: prepare:map
-      artifacts: false
-  dependencies:
-    - prepare:dependencies
+      policy: pull-push
   variables:
     DOCKER_TLS_CERTDIR: "/certs"
   before_script:
     - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - apk add --no-cache curl
   script:
-    - echo "Vérification de la présence de la map"
-    - ls -lh tiles-data/standard.mbtiles
+    - echo "Gestion de la map"
+    - mkdir -p tiles-data
+    - |
+      if [ ! -f tiles-data/standard.mbtiles ]; then
+        echo "Téléchargement de la map..."
+        curl -L "https://seafile.unistra.fr/f/b94cbe9ab23d4583a285/?dl=1" -o tiles-data/standard.mbtiles
+      else
+        echo "Map trouvée en cache"
+      fi
+    - echo "Build Docker"
     - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA -t $CI_REGISTRY_IMAGE:latest .
     - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
     - docker push $CI_REGISTRY_IMAGE:latest
@@ -215,6 +48,56 @@ build:docker:
     - tags
 
 # ------------------------
+# Lint
+# ------------------------
+lint:
+  stage: quality
+  needs: 
+    - job: build:docker
+      artifacts: false
+  cache:
+    - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+  script:
+    - npm ci
+    - npx prisma generate
+    - echo "Lint du code"
+    - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "Warnings détectés"
+  allow_failure: true
+
+# ------------------------
+# Test
+# ------------------------
+test:
+  stage: quality
+  needs:
+    - job: build:docker
+      artifacts: false
+  cache:
+    - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+  script:
+    - npm ci
+    - npx prisma generate
+    - echo "Exécution des tests"
+    - npm run test -- --watchAll=false --coverage
+  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+  artifacts:
+    when: always
+    paths:
+      - coverage/
+    expire_in: 30 days
+  allow_failure: false# ------------------------
 # Lint
 # ------------------------
 lint:

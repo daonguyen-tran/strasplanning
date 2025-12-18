@@ -31,6 +31,10 @@ COPY . .
 # Generate Prisma client
 RUN npx prisma generate
 
+# Generate addresses and setup database
+RUN npm run generate:addresses
+RUN npm run db:reset
+
 # Build the React app (optional, if needed for electron)
 RUN npm run build-react
 
