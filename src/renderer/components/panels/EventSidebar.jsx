@@ -1,0 +1,1180 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+    Plus, Edit2, Trash2, Check, X, ChevronDown, ChevronRight,
+    ListOrdered, Clock, Save, Eye, EyeOff, Pencil,
+    Users, MapPin, Navigation
+} from 'lucide-react';
+import { useEventContext } from '../../contexts/EventContext';
+import { SidebarTabs } from './event-sidebar/SidebarTabs';
+import { SidebarFooter } from './event-sidebar/SidebarFooter';
+import { ResizeHandle } from './event-sidebar/ResizeHandle';
+import { EventsTab } from './event-sidebar/EventsTab';
+import { PersonnelTab } from './event-sidebar/PersonnelTab';
+import CreatePersonModal from '../modals/CreatePersonModal';
+
+/**
+ * EventSidebar - Panel fixe à gauche pour la gestion centralisée des événements et équipes
+ * 
+ * Contient:
+ * - Onglets: Événements / Équipes
+ * - Liste des événements
+ * - Détails de l'événement sélectionné
+ * - Gestion des zones
+ * - Mode édition (placement de points)
+ * - Listes chronologiques
+ * - Gestion des personnes et équipes
+ */
+
+const MIN_PANEL_WIDTH = 280;
+const MAX_PANEL_WIDTH = 600;
+const DEFAULT_PANEL_WIDTH = 320;
+
+export default function EventSidebar({
+    onOpenChronological,
+    isEditMode,
+    onToggleEditMode,
+    // Zone management
+    isDrawingMode,
+    drawingPoints,
+    onToggleDrawingMode,
+    onFinishDrawing,
+    onCancelDrawing,
+    selectedZone,
+    onZoneSelect,
+    onZoneEdit,
+    onZoneDelete,
+    // Zone geometry editing
+    isEditingZoneGeometry,
+    onToggleEditZoneGeometry,
+    hasUnsavedZoneChanges,
+    selectedVertexIndex,
+    // Point navigation
+    onNavigateToPoint,
+    // Panel width control
+    panelWidth,
+    onPanelWidthChange,
+}) {
+    const { selectedEvent, eventZones, selectEvent, refreshEventZones } = useEventContext();
+
+    // Panel tabs
+    const [activeTab, setActiveTab] = useState('events'); // 'events' or 'personnel'
+
+    // Resizing state
+    const [isResizing, setIsResizing] = useState(false);
+    const resizeRef = useRef(null);
+    const currentWidth = panelWidth || DEFAULT_PANEL_WIDTH;
+
+    // Events state
+    const [events, setEvents] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [showEventForm, setShowEventForm] = useState(false);
+    const [editingEvent, setEditingEvent] = useState(null);
+    const [expandedSections, setExpandedSections] = useState({
+        zones: true,
+        points: false,
+        persons: false,
+        lists: false,
+    });
+
+    // Expanded zones (to show points inside)
+    const [expandedZoneIds, setExpandedZoneIds] = useState(new Set());
+
+    // Event points and event persons
+    const [eventPoints, setEventPoints] = useState([]);
+    const [eventPersons, setEventPersons] = useState([]);
+    const [allPersons, setAllPersons] = useState([]);
+    const [showPersonSelector, setShowPersonSelector] = useState(false);
+
+    // Form state for events
+    const [formData, setFormData] = useState({
+        name: '',
+        startDate: '',
+        endDate: '',
+        description: '',
+    });
+
+    // Personnel tab state - only persons now
+    const [persons, setPersons] = useState([]);
+    const [personnelLoading, setPersonnelLoading] = useState(true);
+
+    // Person form
+    const [showCreatePersonModal, setShowCreatePersonModal] = useState(false);
+    const [editingPerson, setEditingPerson] = useState(null);
+    const [personForm, setPersonForm] = useState({ firstName: '', lastName: '', email: '', phone: '' });
+
+    // Person search for event assignment
+    const [personSearchQuery, setPersonSearchQuery] = useState('');
+
+    // Resize handlers
+    const handleMouseDown = useCallback((e) => {
+        e.preventDefault();
+        setIsResizing(true);
+    }, []);
+
+    const handleMouseMove = useCallback((e) => {
+        if (!isResizing) return;
+
+        const newWidth = e.clientX;
+        if (newWidth >= MIN_PANEL_WIDTH && newWidth <= MAX_PANEL_WIDTH) {
+            onPanelWidthChange?.(newWidth);
+        }
+    }, [isResizing, onPanelWidthChange]);
+
+    const handleMouseUp = useCallback(() => {
+        setIsResizing(false);
+    }, []);
+
+    useEffect(() => {
+        if (isResizing) {
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', handleMouseUp);
+            document.body.style.cursor = 'col-resize';
+            document.body.style.userSelect = 'none';
+        }
+
+        return () => {
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('mouseup', handleMouseUp);
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+        };
+    }, [isResizing, handleMouseMove, handleMouseUp]);
+
+    useEffect(() => {
+        loadEvents();
+        loadAllPersons();
+    }, []);
+
+    // Load data for personnel tab when switching
+    useEffect(() => {
+        if (activeTab === 'personnel') {
+            loadPersonnelTabData();
+        }
+    }, [activeTab]);
+
+    // Load event points and persons when event changes
+    useEffect(() => {
+        if (selectedEvent) {
+            loadEventPoints();
+            loadEventPersons();
+        } else {
+            setEventPoints([]);
+            setEventPersons([]);
+        }
+    }, [selectedEvent]);
+
+    const loadEvents = async () => {
+        try {
+            setLoading(true);
+            const result = await window.electronAPI.event.getAll();
+            if (result.success) {
+                setEvents(result.data);
+            }
+        } catch (error) {
+            console.error('Error loading events:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const loadAllPersons = async () => {
+        try {
+            const result = await window.electronAPI.person.getAll();
+            if (result.success) {
+                setAllPersons(result.data);
+            }
+        } catch (error) {
+            console.error('Error loading persons:', error);
+        }
+    };
+
+    const loadEventPoints = async () => {
+        if (!selectedEvent) return;
+        try {
+            const result = await window.electronAPI.event.getPoints(selectedEvent.id);
+            if (result.success) {
+                setEventPoints(result.data);
+            }
+        } catch (error) {
+            console.error('Error loading event points:', error);
+        }
+    };
+
+    // Expose refresh function globally for external calls
+    useEffect(() => {
+        window.refreshEventPoints = loadEventPoints;
+        return () => {
+            delete window.refreshEventPoints;
+        };
+    }, [selectedEvent]);
+
+    const loadEventPersons = async () => {
+        if (!window.electronAPI?.event || !selectedEvent?.id) {
+            return;
+        }
+
+        try {
+            const result = await window.electronAPI.event.getPersons(selectedEvent.id);
+            if (result.success) {
+                setEventPersons(result.data);
+            }
+        } catch (error) {
+            console.error('Error loading event persons:', error);
+        }
+    };
+
+    // === PERSONNEL TAB DATA ===
+    const loadPersonnelTabData = async () => {
+        try {
+            setPersonnelLoading(true);
+            await loadPersons();
+        } catch (error) {
+            console.error('Error loading personnel tab data:', error);
+        } finally {
+            setPersonnelLoading(false);
+        }
+    };
+
+    const loadPersons = async () => {
+        if (!window.electronAPI?.person) {
+            console.warn('Person API not available');
+            return;
+        }
+
+        try {
+            const result = await window.electronAPI.person.getAll();
+            if (result.success) {
+                setPersons(result.data);
+                setAllPersons(result.data); // Also update allPersons for event assignment
+            }
+        } catch (error) {
+            console.error('Error loading persons:', error);
+        }
+    };
+
+    // === PERSON HANDLERS ===
+    const handlePersonSubmit = async (e) => {
+        e.preventDefault();
+
+        // Check if API is available
+        if (!window.electronAPI?.person) {
+            console.error('Person API not available');
+            alert('Erreur: API non disponible. Veuillez redémarrer l\'application.');
+            return;
+        }
+
+        try {
+            let result;
+            if (editingPerson) {
+                result = await window.electronAPI.person.update(editingPerson.id, personForm);
+            } else {
+                result = await window.electronAPI.person.create(personForm);
+            }
+
+            if (result.success) {
+                await loadPersons();
+                resetPersonForm();
+            }
+        } catch (error) {
+            console.error('Error saving person:', error);
+        }
+    };
+
+    const handlePersonDelete = async (personId) => {
+        if (!window.confirm('Êtes-vous sûr de vouloir supprimer cette personne ?')) {
+            return;
+        }
+
+        if (!window.electronAPI?.person) {
+            console.error('Person API not available');
+            return;
+        }
+
+        try {
+            const result = await window.electronAPI.person.delete(personId);
+            if (result.success) {
+                await loadPersons();
+            }
+        } catch (error) {
+            console.error('Error deleting person:', error);
+        }
+    };
+
+    const handlePersonEdit = (person) => {
+        setEditingPerson(person);
+        setPersonForm({
+            firstName: person.firstName,
+            lastName: person.lastName,
+            email: person.email || '',
+            phone: person.phone || '',
+        });
+    };
+
+    const resetPersonForm = () => {
+        setPersonForm({ firstName: '', lastName: '', email: '', phone: '' });
+        setEditingPerson(null);
+    };
+
+    const handlePersonCreated = async () => {
+        await loadPersons();
+    };
+
+    // === EVENT PERSON HANDLERS ===
+    const handleTogglePerson = async (personId) => {
+        if (!window.electronAPI?.event || !selectedEvent?.id) {
+            console.error('Event API not available');
+            return;
+        }
+
+        const currentPersonIds = eventPersons.map(p => p.id);
+        const newPersonIds = currentPersonIds.includes(personId)
+            ? currentPersonIds.filter(id => id !== personId)
+            : [...currentPersonIds, personId];
+
+        try {
+            const result = await window.electronAPI.event.setPersons(selectedEvent.id, newPersonIds);
+            if (result.success) {
+                setEventPersons(result.data);
+            }
+        } catch (error) {
+            console.error('Error updating event persons:', error);
+        }
+    };
+
+    const getPointLabel = (point) => {
+        if (point.description) return point.description;
+        return `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+
+        // Check if API is available
+        if (!window.electronAPI?.event) {
+            console.error('Event API not available');
+            alert('Erreur: API non disponible. Veuillez redémarrer l\'application.');
+            return;
+        }
+
+        try {
+            const eventData = {
+                ...formData,
+                startDate: new Date(formData.startDate).toISOString(),
+                endDate: new Date(formData.endDate).toISOString(),
+            };
+
+            let result;
+            if (editingEvent) {
+                result = await window.electronAPI.event.update(editingEvent.id, eventData);
+            } else {
+                result = await window.electronAPI.event.create(eventData);
+            }
+
+            if (result.success) {
+                await loadEvents();
+                if (editingEvent && selectedEvent?.id === editingEvent.id) {
+                    selectEvent(result.data);
+                } else if (!editingEvent) {
+                    selectEvent(result.data);
+                }
+                resetForm();
+            }
+        } catch (error) {
+            console.error('Error saving event:', error);
+        }
+    };
+
+    const handleDelete = async (eventId) => {
+        if (!window.confirm('Supprimer cet événement et toutes ses données ?')) return;
+
+        if (!window.electronAPI?.event) {
+            console.error('Event API not available');
+            return;
+        }
+
+        try {
+            const result = await window.electronAPI.event.delete(eventId);
+            if (result.success) {
+                await loadEvents();
+                if (selectedEvent?.id === eventId) {
+                    selectEvent(null);
+                }
+            }
+        } catch (error) {
+            console.error('Error deleting event:', error);
+        }
+    };
+
+    const handleEdit = (event) => {
+        setEditingEvent(event);
+        setFormData({
+            name: event.name,
+            startDate: new Date(event.startDate).toISOString().split('T')[0],
+            endDate: new Date(event.endDate).toISOString().split('T')[0],
+            description: event.description || '',
+        });
+        setShowEventForm(true);
+    };
+
+    const resetForm = () => {
+        setFormData({ name: '', startDate: '', endDate: '', description: '' });
+        setEditingEvent(null);
+        setShowEventForm(false);
+    };
+
+    const toggleSection = (section) => {
+        setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));
+    };
+
+    // Toggle zone expansion
+    const toggleZoneExpansion = (zoneId) => {
+        setExpandedZoneIds(prev => {
+            const next = new Set(prev);
+            if (next.has(zoneId)) {
+                next.delete(zoneId);
+            } else {
+                next.add(zoneId);
+            }
+            return next;
+        });
+    };
+
+    // Check if a point is inside a zone polygon
+    const isPointInZone = (point, zone) => {
+        let geoJson = zone.geoJson;
+        if (!geoJson && zone.geoJsonData) {
+            try {
+                geoJson = JSON.parse(zone.geoJsonData);
+            } catch (e) {
+                return false;
+            }
+        }
+        if (!geoJson || !geoJson.coordinates || !geoJson.coordinates[0]) return false;
+
+        const polygon = geoJson.coordinates[0];
+        const x = point.lng;
+        const y = point.lat;
+
+        let inside = false;
+        for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+            const xi = polygon[i][0], yi = polygon[i][1];
+            const xj = polygon[j][0], yj = polygon[j][1];
+
+            if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) {
+                inside = !inside;
+            }
+        }
+        return inside;
+    };
+
+    // Get points inside a zone
+    const getPointsInZone = (zone) => {
+        return eventPoints.filter(point => isPointInZone(point, zone));
+    };
+
+    const formatDate = (dateStr) => {
+        return new Date(dateStr).toLocaleDateString('fr-FR', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+        });
+    };
+
+    // Render Events Tab Content
+    const renderEventsTab = () => (
+        <div className="flex-1 overflow-y-auto panel-scrollbar">
+            {/* Event Form */}
+            {showEventForm ? (
+                <div className="p-4">
+                    <div className="flex items-center justify-between mb-4">
+                        <h2 className="text-sm font-semibold text-gray-700">
+                            {editingEvent ? 'Modifier' : 'Nouvel événement'}
+                        </h2>
+                        <button
+                            onClick={resetForm}
+                            className="p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
+                        >
+                            <X size={16} />
+                        </button>
+                    </div>
+
+                    <form onSubmit={handleSubmit} className="space-y-3">
+                        <div>
+                            <label className="block text-xs font-medium text-gray-600 mb-1">Nom</label>
+                            <input
+                                type="text"
+                                required
+                                value={formData.name}
+                                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
+                                placeholder="Marathon de Strasbourg 2025"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label className="block text-xs font-medium text-gray-600 mb-1">Début</label>
+                                <input
+                                    type="date"
+                                    required
+                                    value={formData.startDate}
+                                    onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                                    className="w-full px-2 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-gray-600 mb-1">Fin</label>
+                                <input
+                                    type="date"
+                                    required
+                                    value={formData.endDate}
+                                    onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                                    className="w-full px-2 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-medium text-gray-600 mb-1">Description</label>
+                            <textarea
+                                value={formData.description}
+                                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-gray-400 focus:border-gray-400 resize-none"
+                                rows="2"
+                                placeholder="Description optionnelle..."
+                            />
+                        </div>
+
+                        <div className="flex gap-2 pt-2">
+                            <button
+                                type="submit"
+                                className="flex-1 px-3 py-2 text-sm font-medium text-white bg-gray-800 rounded-lg hover:bg-gray-900 flex items-center justify-center gap-1"
+                            >
+                                <Save size={14} />
+                                {editingEvent ? 'Enregistrer' : 'Créer'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={resetForm}
+                                className="px-3 py-2 text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
+                            >
+                                Annuler
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            ) : (
+                <>
+                    {/* Create button */}
+                    <div className="p-3">
+                        <button
+                            onClick={() => setShowEventForm(true)}
+                            className="w-full px-3 py-2 text-sm font-medium text-gray-600 border border-dashed border-gray-300 rounded-lg hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-2"
+                        >
+                            <Plus size={16} />
+                            Nouvel événement
+                        </button>
+                    </div>
+
+                    {/* Events List */}
+                    <div className="px-3 pb-3">
+                        {loading ? (
+                            <div className="text-center py-8 text-gray-400 text-sm">Chargement...</div>
+                        ) : events.length === 0 ? (
+                            <div className="text-center py-8 text-gray-400 text-sm">
+                                Aucun événement
+                            </div>
+                        ) : (
+                            <div className="space-y-1">
+                                {events.map((event) => {
+                                    const isSelected = selectedEvent?.id === event.id;
+                                    return (
+                                        <div
+                                            key={event.id}
+                                            className={`rounded-lg transition-all ${isSelected ? 'bg-gray-100 ring-1 ring-gray-300' : 'hover:bg-gray-50'
+                                                }`}
+                                        >
+                                            <div
+                                                className="px-3 py-2 cursor-pointer"
+                                                onClick={() => selectEvent(isSelected ? null : event)}
+                                            >
+                                                <div className="flex items-center justify-between">
+                                                    <span className={`text-sm font-medium ${isSelected ? 'text-gray-900' : 'text-gray-700'}`}>
+                                                        {event.name}
+                                                    </span>
+                                                    {isSelected && (
+                                                        <Check size={14} className="text-gray-600" />
+                                                    )}
+                                                </div>
+                                                <div className="text-xs text-gray-500 mt-0.5">
+                                                    {formatDate(event.startDate)} - {formatDate(event.endDate)}
+                                                </div>
+                                            </div>
+
+                                            {/* Actions for selected event */}
+                                            {isSelected && (
+                                                <div className="px-3 pb-2 flex gap-1">
+                                                    <button
+                                                        onClick={() => handleEdit(event)}
+                                                        className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-200 rounded"
+                                                        title="Modifier"
+                                                    >
+                                                        <Edit2 size={14} />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDelete(event.id)}
+                                                        className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-200 rounded"
+                                                        title="Supprimer"
+                                                    >
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Selected Event Details */}
+                    {selectedEvent && (
+                        <div className="border-t border-gray-200">
+                            {/* Edit Mode Toggle */}
+                            <div className="px-4 py-3 bg-gray-50 border-b border-gray-200">
+                                <button
+                                    onClick={onToggleEditMode}
+                                    className={`w-full px-3 py-2 text-sm font-medium rounded-lg flex items-center justify-center gap-2 transition-all ${isEditMode
+                                        ? 'bg-gray-800 text-white'
+                                        : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
+                                        }`}
+                                >
+                                    {isEditMode ? <EyeOff size={16} /> : <Pencil size={16} />}
+                                    {isEditMode ? 'Terminer l\'édition' : 'Mode édition'}
+                                </button>
+                                {isEditMode && (
+                                    <p className="text-xs text-gray-500 mt-2 text-center">
+                                        Cliquez sur la carte pour placer des équipements
+                                    </p>
+                                )}
+                            </div>
+
+                            {/* Zones Section */}
+                            <div className="border-b border-gray-200">
+                                <button
+                                    onClick={() => toggleSection('zones')}
+                                    className="w-full px-4 py-2.5 flex items-center justify-between text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <Layers size={16} />
+                                        Zones
+                                        {eventZones.length > 0 && (
+                                            <span className="text-xs bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded">
+                                                {eventZones.length}
+                                            </span>
+                                        )}
+                                    </span>
+                                    {expandedSections.zones ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                                </button>
+
+                                {expandedSections.zones && (
+                                    <div className="px-4 pb-3">
+                                        {/* Drawing mode controls */}
+                                        {isDrawingMode ? (
+                                            <div className="mb-3 p-3 bg-gray-100 border border-gray-300 rounded-lg">
+                                                <div className="flex items-center gap-2 text-gray-700 text-sm font-medium mb-2">
+                                                    <Pencil size={14} />
+                                                    Dessin en cours
+                                                </div>
+                                                <div className="text-xs text-gray-600 mb-2">
+                                                    Points: {drawingPoints.length} {drawingPoints.length < 3 && '(min. 3)'}
+                                                </div>
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        onClick={onFinishDrawing}
+                                                        disabled={drawingPoints.length < 3}
+                                                        className="flex-1 px-2 py-1.5 text-xs font-medium bg-gray-800 text-white rounded hover:bg-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    >
+                                                        Terminer
+                                                    </button>
+                                                    <button
+                                                        onClick={onCancelDrawing}
+                                                        className="flex-1 px-2 py-1.5 text-xs font-medium bg-white text-gray-700 border border-gray-300 rounded hover:bg-gray-50"
+                                                    >
+                                                        Annuler
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ) : eventZones.length === 0 && (
+                                            <button
+                                                onClick={onToggleDrawingMode}
+                                                className="w-full px-3 py-2 mb-3 text-sm font-medium text-gray-600 border border-dashed border-gray-300 rounded-lg hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-2"
+                                            >
+                                                <Plus size={14} />
+                                                Dessiner une zone
+                                            </button>
+                                        )}
+
+                                        {/* Zones list */}
+                                        {eventZones.length === 0 ? (
+                                            <p className="text-xs text-gray-400 text-center py-2">
+                                                Aucune zone définie
+                                            </p>
+                                        ) : (
+                                            <div className="space-y-1">
+                                                {eventZones.map((zone) => {
+                                                    const zonePoints = getPointsInZone(zone);
+                                                    const isExpanded = expandedZoneIds.has(zone.id);
+                                                    const isSelected = selectedZone?.id === zone.id;
+
+                                                    return (
+                                                        <div key={zone.id} className="border-b border-gray-100 last:border-b-0">
+                                                            <div
+                                                                className={`flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer ${isSelected
+                                                                    ? 'bg-gray-100 ring-1 ring-gray-300'
+                                                                    : 'hover:bg-gray-50'
+                                                                    }`}
+                                                                onClick={() => onZoneSelect(zone)}
+                                                            >
+                                                                {/* Expand toggle */}
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        toggleZoneExpansion(zone.id);
+                                                                    }}
+                                                                    className="p-0.5 text-gray-400 hover:text-gray-600"
+                                                                >
+                                                                    {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                                                                </button>
+                                                                <div
+                                                                    className="w-3 h-3 rounded-full flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-gray-400"
+                                                                    style={{ backgroundColor: zone.color || '#3B82F6' }}
+                                                                    onDoubleClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        onZoneEdit(zone);
+                                                                    }}
+                                                                />
+                                                                <span
+                                                                    className="text-sm text-gray-700 flex-1 truncate cursor-pointer hover:text-gray-900"
+                                                                    onDoubleClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        onZoneEdit(zone);
+                                                                    }}
+                                                                >
+                                                                    {zone.name}
+                                                                </span>
+                                                                <span className="text-xs text-gray-400">
+                                                                    {zonePoints.length} pt{zonePoints.length !== 1 ? 's' : ''}
+                                                                </span>
+                                                            </div>
+
+                                                            {/* Expanded zone content - points list */}
+                                                            {isExpanded && (
+                                                                <div className="ml-6 pl-2 border-l border-gray-200 py-1">
+                                                                    {zonePoints.length === 0 ? (
+                                                                        <p className="text-xs text-gray-400 py-1">Aucun point</p>
+                                                                    ) : (
+                                                                        <div className="space-y-0.5">
+                                                                            {zonePoints.map((point) => (
+                                                                                <button
+                                                                                    key={point.id}
+                                                                                    onClick={() => onNavigateToPoint && onNavigateToPoint(point)}
+                                                                                    className="w-full px-2 py-1 text-xs text-left text-gray-600 rounded hover:bg-gray-100 flex items-center gap-1.5 group"
+                                                                                >
+                                                                                    <MapPin size={10} className="text-gray-400 flex-shrink-0" />
+                                                                                    <span className="flex-1 truncate">{getPointLabel(point)}</span>
+                                                                                    <Navigation size={10} className="text-gray-400 opacity-0 group-hover:opacity-100" />
+                                                                                </button>
+                                                                            ))}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            )}
+
+                                                            {/* Add zone button under selected zone */}
+                                                            {isSelected && !isDrawingMode && (
+                                                                <div className="mt-1 mb-1">
+                                                                    <button
+                                                                        onClick={onToggleDrawingMode}
+                                                                        className="w-full px-2 py-1.5 text-xs font-medium text-gray-500 border border-dashed border-gray-300 rounded hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-1"
+                                                                    >
+                                                                        <Plus size={12} />
+                                                                        Ajouter une zone
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+
+                                        {/* Add zone button (when no zone selected or no zones exist) */}
+                                        {!selectedZone && !isDrawingMode && eventZones.length > 0 && (
+                                            <button
+                                                onClick={onToggleDrawingMode}
+                                                className="w-full px-3 py-2 mt-2 text-sm font-medium text-gray-600 border border-dashed border-gray-300 rounded-lg hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-2"
+                                            >
+                                                <Plus size={14} />
+                                                Dessiner une zone
+                                            </button>
+                                        )}
+
+                                        {/* Selected zone actions */}
+                                        {selectedZone && (
+                                            <div className="mt-2 pt-2 border-t border-gray-200 space-y-2">
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        onClick={onToggleEditZoneGeometry}
+                                                        className={`flex-1 px-2 py-1.5 text-xs font-medium rounded flex items-center justify-center gap-1 transition-all ${isEditingZoneGeometry
+                                                            ? 'bg-gray-800 text-white hover:bg-gray-900'
+                                                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                                                            }`}
+                                                    >
+                                                        {isEditingZoneGeometry ? (
+                                                            <>
+                                                                <Check size={12} />
+                                                                Terminer
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <Edit2 size={12} />
+                                                                Modifier
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                    {!isEditingZoneGeometry && (
+                                                        <button
+                                                            onClick={() => onZoneDelete(selectedZone)}
+                                                            className="px-2 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 rounded hover:bg-gray-200"
+                                                        >
+                                                            <Trash2 size={12} />
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                {/* Editing instructions */}
+                                                {isEditingZoneGeometry && (
+                                                    <div className="text-xs bg-gray-50 rounded p-2 space-y-1">
+                                                        <p className="text-gray-600 font-medium">Mode modification :</p>
+                                                        <ul className="text-gray-500 space-y-0.5">
+                                                            <li>• <span className="text-gray-700">Glissez</span> un sommet pour le déplacer</li>
+                                                            <li>• <span className="text-gray-700">Cliquez</span> sur une ligne pour ajouter un point</li>
+                                                            <li>• <span className="text-gray-700">Sélectionnez</span> un sommet puis <kbd className="px-1 bg-gray-200 rounded text-[10px]">Suppr</kbd></li>
+                                                        </ul>
+                                                        {selectedVertexIndex !== null && (
+                                                            <p className="text-green-600 font-medium mt-1">
+                                                                Sommet {selectedVertexIndex + 1} sélectionné
+                                                            </p>
+                                                        )}
+                                                        {hasUnsavedZoneChanges && (
+                                                            <p className="text-amber-600 text-[10px] mt-1">
+                                                                ⚠ Modifications non sauvegardées
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Points Section */}
+                            <div>
+                                <button
+                                    onClick={() => toggleSection('points')}
+                                    className="w-full px-4 py-2.5 flex items-center justify-between text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <MapPin size={16} />
+                                        Points ({eventPoints.length})
+                                    </span>
+                                    {expandedSections.points ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                                </button>
+
+                                {expandedSections.points && (
+                                    <div className="px-4 pb-3">
+                                        {eventPoints.length === 0 ? (
+                                            <p className="text-xs text-gray-400 text-center py-2">
+                                                Aucun point placé
+                                            </p>
+                                        ) : (
+                                            <div className="space-y-1 max-h-40 overflow-y-auto panel-scrollbar">
+                                                {eventPoints.map((point) => (
+                                                    <button
+                                                        key={point.id}
+                                                        onClick={() => onNavigateToPoint && onNavigateToPoint(point)}
+                                                        className="w-full px-2 py-1.5 text-xs text-left text-gray-700 bg-gray-50 rounded hover:bg-gray-100 flex items-center gap-2 group"
+                                                    >
+                                                        <MapPin size={12} className="text-gray-400 flex-shrink-0" />
+                                                        <span className="flex-1 truncate">{getPointLabel(point)}</span>
+                                                        <Navigation size={12} className="text-gray-400 opacity-0 group-hover:opacity-100" />
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Persons Section */}
+                            <div className="border-b border-gray-200">
+                                <button
+                                    onClick={() => toggleSection('persons')}
+                                    className="w-full px-4 py-2.5 flex items-center justify-between text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <Users size={16} />
+                                        Personnes ({eventPersons.length})
+                                    </span>
+                                    {expandedSections.persons ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                                </button>
+
+                                {expandedSections.persons && (
+                                    <div className="px-4 pb-3">
+                                        {/* Assigned persons */}
+                                        {eventPersons.length === 0 ? (
+                                            <p className="text-xs text-gray-400 text-center py-2">
+                                                Aucune personne assignée
+                                            </p>
+                                        ) : (
+                                            <div className="space-y-1 mb-2">
+                                                {eventPersons.map((person) => (
+                                                    <div
+                                                        key={person.id}
+                                                        className="px-2 py-1.5 text-xs bg-gray-50 rounded flex items-center justify-between"
+                                                    >
+                                                        <span className="text-gray-700 truncate">
+                                                            {person.firstName} {person.lastName}
+                                                        </span>
+                                                        <button
+                                                            onClick={() => handleTogglePerson(person.id)}
+                                                            className="ml-2 p-0.5 text-gray-400 hover:text-red-600 hover:bg-gray-100 rounded flex-shrink-0"
+                                                            title="Retirer"
+                                                        >
+                                                            <X size={12} />
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {/* Add/remove persons button */}
+                                        <button
+                                            onClick={() => {
+                                                setShowPersonSelector(!showPersonSelector);
+                                                if (!showPersonSelector) {
+                                                    setPersonSearchQuery('');
+                                                }
+                                            }}
+                                            className="w-full px-2 py-1.5 text-xs text-gray-600 border border-dashed border-gray-300 rounded hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-1"
+                                        >
+                                            <Plus size={12} />
+                                            {showPersonSelector ? 'Fermer' : 'Gérer les personnes'}
+                                        </button>
+
+                                        {/* Person selector with search */}
+                                        {showPersonSelector && (
+                                            <div className="mt-2 border border-gray-200 rounded bg-gray-50">
+                                                {/* Search input */}
+                                                <div className="p-2 border-b border-gray-200">
+                                                    <input
+                                                        type="text"
+                                                        value={personSearchQuery}
+                                                        onChange={(e) => setPersonSearchQuery(e.target.value)}
+                                                        placeholder="Rechercher..."
+                                                        className="w-full px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
+                                                    />
+                                                </div>
+
+                                                {/* Person list */}
+                                                {allPersons.length === 0 ? (
+                                                    <div className="p-2 text-xs text-gray-400 text-center">
+                                                        Aucune personne disponible
+                                                    </div>
+                                                ) : (
+                                                    <div className="p-2 max-h-40 overflow-y-auto panel-scrollbar">
+                                                        {allPersons
+                                                            .filter(person => {
+                                                                if (!personSearchQuery) return true;
+                                                                const query = personSearchQuery.toLowerCase();
+                                                                const fullName = `${person.firstName} ${person.lastName}`.toLowerCase();
+                                                                const email = person.email?.toLowerCase() || '';
+                                                                return fullName.includes(query) || email.includes(query);
+                                                            })
+                                                            .map((person) => (
+                                                                <label
+                                                                    key={person.id}
+                                                                    className="flex items-center gap-2 px-1 py-1 text-xs cursor-pointer hover:bg-gray-100 rounded"
+                                                                >
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={eventPersons.some(p => p.id === person.id)}
+                                                                        onChange={() => handleTogglePerson(person.id)}
+                                                                        className="rounded text-gray-600"
+                                                                    />
+                                                                    <span className="text-gray-700 flex-1 truncate">
+                                                                        {person.firstName} {person.lastName}
+                                                                    </span>
+                                                                    {person.email && (
+                                                                        <span className="text-gray-400 text-[10px] truncate max-w-[100px]">
+                                                                            {person.email}
+                                                                        </span>
+                                                                    )}
+                                                                </label>
+                                                            ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Lists Section */}
+                            <div>
+                                <button
+                                    onClick={() => toggleSection('lists')}
+                                    className="w-full px-4 py-2.5 flex items-center justify-between text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <ListOrdered size={16} />
+                                        Listes chronologiques
+                                    </span>
+                                    {expandedSections.lists ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                                </button>
+
+                                {expandedSections.lists && (
+                                    <div className="px-4 pb-3 space-y-2">
+                                        <button
+                                            onClick={() => onOpenChronological('installation')}
+                                            className="w-full px-3 py-2 text-sm text-left text-gray-700 bg-gray-50 rounded-lg hover:bg-gray-100 flex items-center gap-2"
+                                        >
+                                            <Clock size={14} />
+                                            Liste de pose
+                                        </button>
+                                        <button
+                                            onClick={() => onOpenChronological('removal')}
+                                            className="w-full px-3 py-2 text-sm text-left text-gray-700 bg-gray-50 rounded-lg hover:bg-gray-100 flex items-center gap-2"
+                                        >
+                                            <Clock size={14} />
+                                            Liste de dépose
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </>
+            )}
+        </div>
+    );
+
+    return (
+        <>
+            <style>{`
+                .panel-scrollbar {
+                    scrollbar-width: thin;
+                    scrollbar-color: #d1d5db transparent;
+                }
+                .panel-scrollbar::-webkit-scrollbar {
+                    width: 6px;
+                }
+                .panel-scrollbar::-webkit-scrollbar-track {
+                    background: transparent;
+                }
+                .panel-scrollbar::-webkit-scrollbar-thumb {
+                    background: #d1d5db;
+                    border-radius: 3px;
+                }
+                .panel-scrollbar::-webkit-scrollbar-thumb:hover {
+                    background: #9ca3af;
+                }
+            `}</style>
+            <div
+                className="h-full flex flex-col bg-white border-r border-gray-200 relative"
+                style={{ width: currentWidth }}
+            >
+                <SidebarTabs activeTab={activeTab} onChange={setActiveTab} />
+
+                {/* Tab Content */}
+                {activeTab === 'events' ? (
+                    <EventsTab
+                        events={events}
+                        loading={loading}
+                        expandedSections={expandedSections}
+                        setExpandedSections={setExpandedSections}
+                        showEventForm={showEventForm}
+                        setShowEventForm={setShowEventForm}
+                        formData={formData}
+                        setFormData={setFormData}
+                        editingEvent={editingEvent}
+                        setEditingEvent={setEditingEvent}
+                        selectedEvent={selectedEvent}
+                        selectEvent={selectEvent}
+                        onOpenChronological={onOpenChronological}
+                        onToggleEditMode={onToggleEditMode}
+                        isEditMode={isEditMode}
+                        eventZones={eventZones}
+                        eventPoints={eventPoints}
+                        selectedZone={selectedZone}
+                        onZoneSelect={onZoneSelect}
+                        onZoneEdit={onZoneEdit}
+                        onZoneDelete={onZoneDelete}
+                        onToggleDrawingMode={onToggleDrawingMode}
+                        onFinishDrawing={onFinishDrawing}
+                        onCancelDrawing={onCancelDrawing}
+                        isDrawingMode={isDrawingMode}
+                        drawingPoints={drawingPoints}
+                        hasUnsavedZoneChanges={hasUnsavedZoneChanges}
+                        onToggleEditZoneGeometry={onToggleEditZoneGeometry}
+                        isEditingZoneGeometry={isEditingZoneGeometry}
+                        selectedVertexIndex={selectedVertexIndex}
+                        onNavigateToPoint={onNavigateToPoint}
+                        loadEvents={loadEvents}
+                        refreshEventZones={refreshEventZones}
+                        loadEventPoints={loadEventPoints}
+                        loadEventPersons={loadEventPersons}
+                        eventPersons={eventPersons}
+                        allPersons={allPersons}
+                        onTogglePerson={handleTogglePerson}
+                    />
+                ) : (
+                    <PersonnelTab
+                        persons={persons}
+                        personnelLoading={personnelLoading}
+                        editingPerson={editingPerson}
+                        personForm={personForm}
+                        setPersonForm={setPersonForm}
+                        onPersonSubmit={handlePersonSubmit}
+                        onPersonDelete={handlePersonDelete}
+                        onPersonEdit={handlePersonEdit}
+                        onResetPersonForm={resetPersonForm}
+                        onOpenCreatePersonModal={() => setShowCreatePersonModal(true)}
+                    />
+                )}
+
+                <SidebarFooter
+                    activeTab={activeTab}
+                    selectedEvent={selectedEvent}
+                    showEventForm={showEventForm}
+                />
+
+                {/* Resize Handle */}
+                <ResizeHandle
+                    ref={resizeRef}
+                    onMouseDown={handleMouseDown}
+                    isResizing={isResizing}
+                />
+            </div>
+
+            {/* Create Person Modal */}
+            <CreatePersonModal
+                isOpen={showCreatePersonModal}
+                onClose={() => setShowCreatePersonModal(false)}
+                onPersonCreated={handlePersonCreated}
+            />
+        </>
+    );
+}

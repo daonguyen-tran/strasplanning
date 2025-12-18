@@ -1,0 +1,8 @@
+node_modules
+build
+release
+dist
+.git
+.gitlab-ci.yml
+.env
+coverage

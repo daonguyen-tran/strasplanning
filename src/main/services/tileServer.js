@@ -2,23 +2,44 @@ const express = require('express');
 const MBTiles = require('@mapbox/mbtiles');
 const path = require('path');
 
+const TILES_FILE_NAME = 'standard.mbtiles';
+const DEFAULT_TILES_BASE_PATH = process.env.TILES_DATA_PATH || path.resolve(__dirname, '../../../tiles-data');
+function resolveTilesFilePath(tilesBasePath) {
+  const basePath = tilesBasePath || DEFAULT_TILES_BASE_PATH;
+  return path.join(basePath, TILES_FILE_NAME);
+}
+const TILES_PORT = 3456;
+const TILES_URL = `http://localhost:${TILES_PORT}/tiles`;
+const TILES_HEALTH_URL = `http://localhost:${TILES_PORT}/health`;
+const TILES_NAME = 'standard';
+
+function log(message) {
+  console.log(`[TileServer] ${message}`);
+}
+function error(message) {
+  console.error(`[TileServer] ${message}`);
+}
+
+
 class TileServer {
   constructor() {
     this.app = express();
     this.server = null;
-    this.port = 3456;
+    this.port = TILES_PORT;
     this.mbtilesConnections = {};
+    this.tilesBasePath = DEFAULT_TILES_BASE_PATH;
+    this.tilesFilePath = resolveTilesFilePath();
   }
 
-  async loadMBTiles(name, filePath) {
+  async loadMBTiles() {
     return new Promise((resolve, reject) => {
-      new MBTiles(filePath, (err, mbtiles) => {
+      new MBTiles(this.tilesFilePath, (err, mbtiles) => {
         if (err) {
-          console.error(`Error loading ${name} mbtiles:`, err);
+          error(`Error loading ${TILES_NAME} mbtiles:`, err);
           reject(err);
         } else {
-          this.mbtilesConnections[name] = mbtiles;
-          console.log(`✓ Loaded ${name} mbtiles from ${filePath}`);
+          this.mbtilesConnections[TILES_NAME] = mbtiles;
+          log(`Loaded ${TILES_NAME} mbtiles from ${this.tilesFilePath}`);
           resolve(mbtiles);
         }
       });
@@ -29,18 +50,18 @@ class TileServer {
     // Route for standard tiles
     this.app.get('/tiles/:z/:x/:y.png', async (req, res) => {
       const { z, x, y } = req.params;
-      const mbtiles = this.mbtilesConnections['standard'];
-      
+      const mbtiles = this.mbtilesConnections[TILES_NAME];
+
       if (!mbtiles) {
         return res.status(500).send('MBTiles not loaded');
       }
 
       mbtiles.getTile(z, x, y, (err, tile, headers) => {
         if (err) {
-          console.error(`Tile not found: ${z}/${x}/${y}`, err.message);
+          error(`Tile not found: ${z}/${x}/${y}`, err.message);
           return res.status(404).send('Tile not found');
         }
-        
+
         res.set({
           'Content-Type': 'image/png',
           'Cache-Control': 'public, max-age=86400',
@@ -50,86 +71,27 @@ class TileServer {
       });
     });
 
-    // Route for satellite tiles (if exists)
-    this.app.get('/tiles-satellite/:z/:x/:y.png', async (req, res) => {
-      const { z, x, y } = req.params;
-      const mbtiles = this.mbtilesConnections['satellite'];
-      
-      if (!mbtiles) {
-        return res.status(404).send('Satellite tiles not available');
-      }
-
-      mbtiles.getTile(z, x, y, (err, tile, headers) => {
-        if (err) {
-          console.error(`Satellite tile not found: ${z}/${x}/${y}`, err.message);
-          return res.status(404).send('Tile not found');
-        }
-        
-        res.set({
-          'Content-Type': 'image/png',
-          'Cache-Control': 'public, max-age=86400',
-          ...headers
-        });
-        res.send(tile);
-      });
-    });
-
-    // Route for simplified tiles (if exists)
-    this.app.get('/tiles-simplified/:z/:x/:y.png', async (req, res) => {
-      const { z, x, y } = req.params;
-      const mbtiles = this.mbtilesConnections['simplified'];
-      
-      if (!mbtiles) {
-        return res.status(404).send('Simplified tiles not available');
-      }
-
-      mbtiles.getTile(z, x, y, (err, tile, headers) => {
-        if (err) {
-          console.error(`Simplified tile not found: ${z}/${x}/${y}`, err.message);
-          return res.status(404).send('Tile not found');
-        }
-        
-        res.set({
-          'Content-Type': 'image/png',
-          'Cache-Control': 'public, max-age=86400',
-          ...headers
-        });
-        res.send(tile);
-      });
-    });
 
     // Health check
     this.app.get('/health', (req, res) => {
-      res.json({ 
-        status: 'ok', 
-        tiles: Object.keys(this.mbtilesConnections) 
+      res.json({
+        status: 'ok',
+        tiles: Object.keys(this.mbtilesConnections)
       });
     });
   }
 
-  async start(tilesDataPath) {
+  async start(tilesBasePath) {
     try {
+      if (tilesBasePath) {
+        this.tilesBasePath = tilesBasePath;
+        this.tilesFilePath = resolveTilesFilePath(tilesBasePath);
+      }
+      log(`Using tiles file at ${this.tilesFilePath}`);
+
       // Load all available mbtiles files
-      const standardPath = path.join(tilesDataPath, 'standard.mbtiles');
-      const satellitePath = path.join(tilesDataPath, 'satellite.mbtiles');
-      const simplifiedPath = path.join(tilesDataPath, 'simplified.mbtiles');
-
       // Load standard tiles (required)
-      await this.loadMBTiles('standard', standardPath);
-
-      // Load satellite tiles if exists
-      try {
-        await this.loadMBTiles('satellite', satellitePath);
-      } catch (err) {
-        console.log('Satellite tiles not found, skipping...');
-      }
-
-      // Load simplified tiles if exists
-      try {
-        await this.loadMBTiles('simplified', simplifiedPath);
-      } catch (err) {
-        console.log('Simplified tiles not found, skipping...');
-      }
+      await this.loadMBTiles();
 
       // Setup routes
       this.setupRoutes();
@@ -137,21 +99,21 @@ class TileServer {
       // Start server
       return new Promise((resolve, reject) => {
         this.server = this.app.listen(this.port, () => {
-          console.log(`✓ Tile server running on http://localhost:${this.port}`);
+          log(`Tile server running on http://localhost:${this.port}`);
           resolve(this.port);
         }).on('error', (err) => {
           if (err.code === 'EADDRINUSE') {
-            console.log(`Port ${this.port} in use, trying ${this.port + 1}`);
+            log(`Port ${this.port} in use, trying ${this.port + 1}`);
             this.port++;
-            this.start(tilesDataPath).then(resolve).catch(reject);
+            this.start().then(resolve).catch(reject);
           } else {
             reject(err);
           }
         });
       });
-    } catch (error) {
-      console.error('Failed to start tile server:', error);
-      throw error;
+    } catch (err) {
+      error('Failed to start tile server:', err);
+      throw err;
     }
   }
 
@@ -159,14 +121,14 @@ class TileServer {
     if (this.server) {
       return new Promise((resolve) => {
         this.server.close(() => {
-          console.log('✓ Tile server stopped');
-          
+          log('Tile server stopped');
+
           // Close all mbtiles connections
           Object.values(this.mbtilesConnections).forEach(mbtiles => {
-            mbtiles.close(() => {});
+            mbtiles.close(() => { });
           });
           this.mbtilesConnections = {};
-          
+
           resolve();
         });
       });

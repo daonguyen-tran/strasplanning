@@ -23,7 +23,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Export operations
   savePDF: (pdfData, fileName) =>
     ipcRenderer.invoke("export:savePDF", pdfData, fileName),
-  saveExcel: (eventId = null) => ipcRenderer.invoke("export:saveExcel", eventId),
+  saveExcel: () => ipcRenderer.invoke("export:saveExcel"),
 
   // Equipment operations
   getEquipments: () => ipcRenderer.invoke("equipment:getAll"),
@@ -44,43 +44,38 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("mapPoint:updateEquipment", data),
   removeEquipmentFromPoint: (pointEquipmentId) =>
     ipcRenderer.invoke("mapPoint:removeEquipment", pointEquipmentId),
-  getChronologicalLists: () =>
-    ipcRenderer.invoke("mapPoint:getChronologicalLists"),
 
-  // Event management operations
+  // Event operations
   event: {
     getAll: () => ipcRenderer.invoke("event:getAll"),
     getById: (eventId) => ipcRenderer.invoke("event:getById", eventId),
     create: (eventData) => ipcRenderer.invoke("event:create", eventData),
-    update: (eventId, eventData) => ipcRenderer.invoke("event:update", eventId, eventData),
+    update: (eventId, eventData) =>
+      ipcRenderer.invoke("event:update", eventId, eventData),
     delete: (eventId) => ipcRenderer.invoke("event:delete", eventId),
-    addMapPoint: (eventId, mapPointId, description) =>
-      ipcRenderer.invoke("event:addMapPoint", eventId, mapPointId, description),
-    removeMapPoint: (eventId, mapPointId) =>
-      ipcRenderer.invoke("event:removeMapPoint", eventId, mapPointId),
-    getInstallationList: (eventId) => ipcRenderer.invoke("event:getInstallationList", eventId),
-    getRemovalList: (eventId) => ipcRenderer.invoke("event:getRemovalList", eventId),
     getPoints: (eventId) => ipcRenderer.invoke("event:getPoints", eventId),
-    getTeams: (eventId) => ipcRenderer.invoke("event:getTeams", eventId),
-    setTeams: (eventId, teamIds) => ipcRenderer.invoke("event:setTeams", eventId, teamIds),
+    getPersons: (eventId) => ipcRenderer.invoke("event:getPersons", eventId),
+    setPersons: (eventId, personIds) =>
+      ipcRenderer.invoke("event:setPersons", eventId, personIds),
+    addZone: (eventId, zoneData) =>
+      ipcRenderer.invoke("event:addZone", eventId, zoneData),
+    updateZone: (zoneId, zoneData) =>
+      ipcRenderer.invoke("event:updateZone", zoneId, zoneData),
+    deleteZone: (zoneId) => ipcRenderer.invoke("event:deleteZone", zoneId),
+    getInstallationList: (eventId) =>
+      ipcRenderer.invoke("event:getInstallationList", eventId),
+    getRemovalList: (eventId) =>
+      ipcRenderer.invoke("event:getRemovalList", eventId),
   },
 
-  // Person management operations
+  // Person operations
   person: {
     getAll: () => ipcRenderer.invoke("person:getAll"),
+    getById: (personId) => ipcRenderer.invoke("person:getById", personId),
     create: (personData) => ipcRenderer.invoke("person:create", personData),
-    update: (personId, personData) => ipcRenderer.invoke("person:update", personId, personData),
+    update: (personId, personData) =>
+      ipcRenderer.invoke("person:update", personId, personData),
     delete: (personId) => ipcRenderer.invoke("person:delete", personId),
-  },
-
-  // Team management operations
-  team: {
-    getAll: () => ipcRenderer.invoke("team:getAll"),
-    create: (teamData) => ipcRenderer.invoke("team:create", teamData),
-    update: (teamId, teamData) => ipcRenderer.invoke("team:update", teamId, teamData),
-    delete: (teamId) => ipcRenderer.invoke("team:delete", teamId),
-    addMember: (teamId, personId) => ipcRenderer.invoke("team:addMember", teamId, personId),
-    removeMember: (teamId, personId) => ipcRenderer.invoke("team:removeMember", teamId, personId),
   },
 
   // Listen for import results
@@ -88,8 +83,17 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.on("import:result", (event, result) => callback(result));
   },
 
-  // Tile server operations
-  getTileServerPort: () => ipcRenderer.invoke("tiles:getPort"),
+  // Listen for pending POIs requiring event selection
+  onPendingPOIs: (callback) => {
+    ipcRenderer.on("pois:pending", (event, data) => callback(data));
+  },
+
+  // Confirm POI import with selected event
+  confirmPOIImport: (eventId, pois) =>
+    ipcRenderer.invoke("pois:confirmImport", eventId, pois),
+
+  // Cancel pending POI import
+  cancelPOIImport: () => ipcRenderer.invoke("pois:cancelImport"),
 
   // Generic invoke for flexible IPC calls
   invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args),

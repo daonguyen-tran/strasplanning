@@ -7,13 +7,13 @@ const ExcelJS = require("exceljs");
 // Import services
 const { getPrismaClient, ensureDatabase } = require("./src/main/services/database");
 const { registerAllHandlers } = require("./src/main/handlers/index");
-const { 
-  startSocketServer, 
-  stopSocketServer, 
-  requestPOIsFromClients,
+const {
+  startSocketServer,
+  stopSocketServer,
   getConnectedClientsCount,
   hasConnectedClients,
   setMainWindow,
+  setupPOIConfirmationHandlers,
 } = require("./src/main/services/socketServer");
 const TileServer = require("./src/main/services/tileServer");
 
@@ -140,7 +140,7 @@ ipcMain.handle("export:saveExcel", async (event, eventId = null) => {
     }
 
     // 1) Demander où enregistrer le fichier
-    const defaultFileName = eventData 
+    const defaultFileName = eventData
       ? `${eventData.name.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().split("T")[0]}.xlsx`
       : `Plan_Equipements_${new Date().toISOString().split("T")[0]}.xlsx`;
 
@@ -170,7 +170,7 @@ ipcMain.handle("export:saveExcel", async (event, eventId = null) => {
 
     // 3) Créer le classeur Excel
     const workbook = new ExcelJS.Workbook();
-    
+
     // Feuille info événement (si événement sélectionné)
     if (eventData) {
       const infoSheet = workbook.addWorksheet("Informations Événement");
@@ -179,7 +179,7 @@ ipcMain.handle("export:saveExcel", async (event, eventId = null) => {
         { header: "Valeur", key: "value", width: 50 },
       ];
       infoSheet.getRow(1).font = { bold: true };
-      
+
       infoSheet.addRow({ property: "Nom de l'événement", value: eventData.name });
       infoSheet.addRow({ property: "Date de début", value: new Date(eventData.startDate).toLocaleString('fr-FR') });
       infoSheet.addRow({ property: "Date de fin", value: new Date(eventData.endDate).toLocaleString('fr-FR') });
@@ -199,7 +199,7 @@ ipcMain.handle("export:saveExcel", async (event, eventId = null) => {
         { header: "Créé le", key: "createdAt", width: 20 },
       ];
       zonesSheet.getRow(1).font = { bold: true };
-      
+
       for (const zone of eventData.geometries) {
         zonesSheet.addRow({
           id: zone.id,
@@ -235,10 +235,10 @@ ipcMain.handle("export:saveExcel", async (event, eventId = null) => {
       { header: "Label longueur", key: "lengthLabel", width: 20 },
 
       { header: "Quantité", key: "quantity", width: 10 },
-      
+
       { header: "Date de pose", key: "installationDate", width: 20 },
       { header: "Date de dépose", key: "removalDate", width: 20 },
-      
+
       { header: "Date export", key: "timestamp", width: 20 },
     ];
 
@@ -287,14 +287,14 @@ ipcMain.handle("export:saveExcel", async (event, eventId = null) => {
           lengthLabel: len?.label ?? "",
 
           quantity: usage.quantity,
-          
-          installationDate: usage.installationDateTime 
-            ? new Date(usage.installationDateTime).toLocaleString('fr-FR') 
+
+          installationDate: usage.installationDateTime
+            ? new Date(usage.installationDateTime).toLocaleString('fr-FR')
             : "",
-          removalDate: usage.removalDateTime 
-            ? new Date(usage.removalDateTime).toLocaleString('fr-FR') 
+          removalDate: usage.removalDateTime
+            ? new Date(usage.removalDateTime).toLocaleString('fr-FR')
             : "",
-          
+
           timestamp: nowString,
         });
       }
@@ -322,6 +322,11 @@ function createWindow() {
       preload: path.join(__dirname, "preload.js"),
       webSecurity: false,
     },
+    icon: path.join(
+      __dirname,
+      "public",
+      process.platform === "darwin" ? "logo.icns" : "logo.png"
+    ),
   });
 
   // Remove the menu bar
@@ -333,16 +338,87 @@ function createWindow() {
 
   // et chargez l'index.html de l'application.
   if (process.env.NODE_ENV === "development") {
-    win.loadURL("http://localhost:3000");
-    win.webContents.openDevTools();
+    // Register handler for f12 to open devtools
+    win.webContents.on('before-input-event', (event, input) => {
+      if (input.key === 'F12') {
+        win.webContents.openDevTools();
+        event.preventDefault();
+      }
+    });
+
+
+    win.loadURL(url.format({
+      pathname: path.join(__dirname, "public", "loading.html"),
+      protocol: "file:",
+      slashes: true,
+    }));
+
+    // Probe dev server via HTTP (port 3000) and auto-refresh when ready
+    const checkServer = () => new Promise((resolve) => {
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      const request = net.request({
+        method: "GET",
+        url: "http://localhost:3000",
+      });
+      request.on("response", (response) => {
+        const ok = response.statusCode >= 200 && response.statusCode < 500;
+        finish(ok);
+      });
+      request.on("error", () => finish(false));
+      request.setHeader("Cache-Control", "no-cache");
+      request.end();
+      // Safety timeout
+      setTimeout(() => finish(false), 1500);
+    });
+
+    const waitForServer = async () => {
+      let serverIsUp = false;
+      while (!serverIsUp) {
+        serverIsUp = await checkServer();
+        if (!serverIsUp) {
+          console.log("Waiting for dev server on http://localhost:3000 ...");
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
+      console.log("Dev server detected, loading React app");
+      win.loadURL("http://localhost:3000").catch((e) => {
+        console.error("Failed to load dev server, retrying...", e);
+        setTimeout(waitForServer, 1000);
+      });
+    };
+
+    waitForServer();
   } else {
-    // In packaged app, load from file using custom protocol
-    win.loadURL("app://./index.html");
+    const indexPath = path.join(__dirname, "build", "index.html");
+    console.log("[Production] Loading from:", indexPath);
+    console.log("[Production] File exists:", fs.existsSync(indexPath));
+
+    win.loadURL(
+      url.format({
+        pathname: indexPath,
+        protocol: "file:",
+        slashes: true,
+      })
+    );
   }
 
   // Log for debugging
   win.webContents.on("did-fail-load", (event, errorCode, errorDescription) => {
-    console.error("Failed to load:", errorDescription);
+    console.error("[Electron] Failed to load:", errorCode, errorDescription);
+  });
+
+  win.webContents.on("did-finish-load", () => {
+    console.log("[Electron] Page loaded successfully");
+  });
+
+  // Log all console messages from the renderer
+  win.webContents.on("console-message", (_event, _level, message) => {
+    console.log(`[Renderer] ${message}`);
   });
 }
 
@@ -350,6 +426,14 @@ app.whenReady().then(async () => {
   console.log("========================================");
   console.log("ELECTRON APP READY - INITIALIZING...");
   console.log("========================================");
+
+  if (process.platform === "darwin") {
+    try {
+      app.dock.setIcon(path.join(__dirname, "public", "logo.icns"));
+    } catch (err) {
+      console.warn("Unable to set dock icon:", err);
+    }
+  }
 
   await ensureDatabase();
 
@@ -359,30 +443,28 @@ app.whenReady().then(async () => {
   console.log('========================================');
   console.log('STARTING WEBSOCKET SERVER...');
   console.log('========================================');
-  
+
+  // Setup IPC handlers for POI confirmation
+  setupPOIConfirmationHandlers();
+
   // Start WebSocket server for mobile sync
-  const prisma = getPrismaClient();
-  if (prisma) {
-    console.log(
-      "[Main] Prisma initialized, starting socket server on port 5555..."
-    );
-    startSocketServer(5555, prisma);
-    console.log("[Main] Socket server start command sent");
-  } else {
-    console.error('[Main] Cannot start socket server: Database not initialized');
-  }
+  console.log(
+    "[Main] Starting socket server on port 5555..."
+  );
+  startSocketServer(5555);
+  console.log("[Main] Socket server start command sent");
 
   console.log('========================================');
   console.log('STARTING TILE SERVER...');
   console.log('========================================');
-  
+
   // Start tile server for map tiles
   try {
     tileServer = new TileServer();
     const tilesDataPath = path.join(__dirname, 'tiles-data');
     const port = await tileServer.start(tilesDataPath);
     console.log(`[Main] Tile server started on port ${port}`);
-    
+
     // Send tile server port to renderer
     ipcMain.handle('tiles:getPort', () => {
       return port;

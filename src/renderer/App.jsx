@@ -1,0 +1,641 @@
+import "leaflet/dist/leaflet.css";
+import { useState, useEffect, useCallback } from "react";
+import { QrCode } from "lucide-react";
+import StaticOfflineMap from "./components/map/StaticOfflineMap";
+import Search from "./components/search/Search";
+import ExportPDFExcelButton from "./components/controls/ExportPDFExcelButton";
+import PointDetailsPanel from "./components/panels/PointDetailsPanel";
+import { Notification, useNotification } from "./components/feedback/Notification";
+import EventSidebar from "./components/panels/EventSidebar";
+import ChronologicalListModal from "./components/modals/ChronologicalListModal";
+import ZoneDrawingModal from "./components/modals/ZoneDrawingModal";
+import ZoneEditModal from "./components/modals/ZoneEditModal";
+import { TransferModal } from "./components/modals/TransferModal";
+import JsonPreviewModal from "./components/modals/JsonPreviewModal";
+import { LoadingScreen } from "./components/app-shell/LoadingScreen";
+import { AuthView } from "./components/app-shell/AuthView";
+import { EventProvider, useEventContext } from "./contexts/EventContext";
+import { useAuth } from "./hooks/useAuth";
+import { useMapState } from "./hooks/useMapState";
+import { useZoneManagement } from "./hooks/useZoneManagement";
+import { withElectronAPI } from "./utils/errorHandler";
+import { MESSAGES } from "./utils/constants";
+import api from "./services/api";
+import LogoutButton from "./components/controls/LogoutButton";
+
+const DEFAULT_PANEL_WIDTH = 320;
+
+function AppContent({ setIsExporting = () => { } }) {
+  // Panel width state for resizable panel
+  const [panelWidth, setPanelWidth] = useState(DEFAULT_PANEL_WIDTH);
+
+  // Edit mode - controls if user can place points on map
+  const [isEditMode, setIsEditMode] = useState(false);
+
+  // Modals
+  const [showChronologicalModal, setShowChronologicalModal] = useState(false);
+  const [chronoListType, setChronoListType] = useState('installation');
+  const [showZoneModal, setShowZoneModal] = useState(false);
+  const [tempZoneCoords, setTempZoneCoords] = useState(null);
+  const [showZoneEditModal, setShowZoneEditModal] = useState(false);
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [showModal, setShowModal] = useState(false); // For JsonPreview
+
+  // Event points for order calculation
+  const [eventPoints, setEventPoints] = useState([]);
+
+  // Notification system
+  const { notification, showNotification } = useNotification();
+
+  // Event context
+  const { selectedEvent, eventZones, eventEquipments, selectEvent, refreshEventEquipments } = useEventContext();
+
+  // Zone management hook
+  const zoneManagement = useZoneManagement(showNotification);
+
+  // Authentication
+  const {
+    isAuthenticated,
+    isSetupMode,
+    authLoading,
+    handleLogin,
+    handleCreateAdmin,
+  } = useAuth(showNotification);
+
+  // Map & Search state
+  const {
+    selectedLocation,
+    previewLocation,
+    mapRefreshTrigger,
+    restoreViewRef,
+    exportPDFRef,
+    handleSelectLocation,
+    handlePreviewLocation,
+    handleCancelPreview,
+    triggerMapRefresh,
+  } = useMapState();
+
+
+  // Panel state for point details
+  const [selectedMarker, setSelectedMarker] = useState(null);
+  const [equipmentOptions, setEquipmentOptions] = useState([]);
+
+  // Load event points when event changes
+  useEffect(() => {
+    const loadEventPoints = async () => {
+      if (selectedEvent) {
+        try {
+          const result = await window.electronAPI.event.getPoints(selectedEvent.id);
+          if (result.success) {
+            setEventPoints(result.data);
+          }
+        } catch (error) {
+          console.error('Error loading event points:', error);
+        }
+      } else {
+        setEventPoints([]);
+      }
+    };
+    loadEventPoints();
+  }, [selectedEvent]);
+
+  // Handle successful transfer from mobile
+  const handleTransferSuccess = useCallback(async (importedPoints) => {
+    showNotification(`${importedPoints?.length || 0} points importés avec succès`, "success");
+
+    // Refresh data
+    if (selectedEvent) {
+      await refreshEventEquipments();
+    }
+
+    triggerMapRefresh();
+
+    if (window.refreshEventPoints) {
+      window.refreshEventPoints();
+    }
+  }, [selectedEvent, refreshEventEquipments, showNotification, triggerMapRefresh]);
+
+  // Listen for pending POIs to open transfer modal
+  useEffect(() => {
+    if (!window.electronAPI) return;
+
+    const handlePendingPOIs = (data) => {
+      console.log('App received pending POIs, opening modal');
+      setShowTransferModal(true);
+    };
+
+    if (window.electronAPI.onPendingPOIs) {
+      window.electronAPI.onPendingPOIs(handlePendingPOIs);
+    }
+
+    return () => {
+      // Cleanup if API supports it
+    };
+  }, []);
+
+  // Export handlers
+  const triggerExportPDF = async () => {
+    if (!exportPDFRef.current) return;
+    setIsExporting(true);
+    try {
+      await exportPDFRef.current();
+    } catch (error) {
+      console.error("Export PDF error:", error);
+      showNotification(MESSAGES.EXPORT.PDF_UNAVAILABLE || "Export PDF indisponible", "error");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const triggerExportExcel = async () => {
+    setIsExporting(true);
+    try {
+      const result = await withElectronAPI(
+        () => window.electronAPI.saveExcel(selectedEvent?.id || null),
+        showNotification,
+        MESSAGES.EXPORT.EXCEL_UNAVAILABLE
+      );
+
+      if (result.success) {
+        showNotification(MESSAGES.EXPORT.EXCEL_SUCCESS, "success");
+      }
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  // Marker handlers
+  const handleMarkerDelete = async (marker) => {
+    try {
+      if (marker && marker._map) {
+        marker._map.removeLayer(marker);
+      }
+
+      if (marker.customData?.dbPointId && api?.mapPoint) {
+        const result = await api.mapPoint.delete(marker.customData.dbPointId);
+        if (result?.success) {
+          showNotification("Point supprimé avec succès.", "success");
+        } else {
+          showNotification("Erreur lors de la suppression.", "error");
+        }
+      } else {
+        showNotification("Point supprimé de la carte.", "info");
+      }
+    } catch (error) {
+      console.error("Error deleting marker:", error);
+      showNotification(`Erreur: ${error.message}`, "error");
+    }
+  };
+
+  const handleMarkerSave = async (marker, formData) => {
+    try {
+      if (!selectedEvent) {
+        showNotification("Veuillez d'abord sélectionner un événement", "warning");
+        return;
+      }
+
+      if (!api?.mapPoint) {
+        showNotification("API non disponible.", "error");
+        return;
+      }
+
+      marker.customData.equipmentId = formData.equipmentId;
+      marker.customData.lengthOptionId = formData.lengthOptionId;
+      marker.customData.quantity = formData.quantity;
+      marker.customData.group = formData.group || null;
+      marker.customData.saved = true;
+
+      const coords = marker.customData.coords;
+      if (!coords) {
+        showNotification("Coordonnées non disponibles.", "error");
+        return;
+      }
+
+      let pointId = marker.customData.dbPointId;
+
+      if (!pointId) {
+        const createResult = await api.mapPoint.create({
+          lat: coords.lat,
+          lng: coords.lng,
+          description: null,
+          group: formData.group || null,
+          order: formData.order || 0,
+          equipments: [],
+        });
+
+        if (!createResult?.success) {
+          showNotification("Erreur lors de la création du point.", "error");
+          return;
+        }
+
+        pointId = createResult.data.id;
+        marker.customData.dbPointId = pointId;
+      }
+
+      if (formData.equipmentId) {
+        if (marker.customData.dbPointEquipmentId) {
+          const updateResult = await api.mapPoint.updateEquipment({
+            id: parseInt(marker.customData.dbPointEquipmentId, 10),
+            lengthOptionId: parseInt(formData.lengthOptionId, 10),
+            quantity: parseInt(formData.quantity, 10),
+            installationDateTime: formData.installationDateTime || null,
+            removalDateTime: formData.removalDateTime || null,
+            eventId: selectedEvent.id,
+          });
+
+          if (!updateResult || !updateResult.success) {
+            showNotification(
+              "Erreur lors de la mise à jour de l'équipement.",
+              "error"
+            );
+            console.error("Update equipment failed:", updateResult);
+            return;
+          }
+        } else {
+          const addResult = await api.mapPoint.addEquipment({
+            pointId: parseInt(pointId, 10),
+            equipmentId: parseInt(formData.equipmentId, 10),
+            lengthOptionId: parseInt(formData.lengthOptionId, 10),
+            quantity: parseInt(formData.quantity, 10),
+            installationDateTime: formData.installationDateTime || null,
+            removalDateTime: formData.removalDateTime || null,
+            eventId: selectedEvent.id,
+          });
+
+          if (!addResult || !addResult.success) {
+            showNotification(
+              "Erreur lors de l'ajout de l'équipement.",
+              "error"
+            );
+            console.error("Add equipment failed:", addResult);
+            return;
+          }
+
+          marker.customData.dbPointEquipmentId = addResult.data.id;
+        }
+      }
+
+      showNotification("Point sauvegardé avec succès.", "success");
+
+      // Refresh the equipments in context (to update map markers)
+      await refreshEventEquipments();
+
+      // Refresh the points list in Event sidebar
+      if (window.refreshEventPoints) {
+        window.refreshEventPoints();
+      }
+    } catch (error) {
+      console.error("Error saving marker:", error);
+      showNotification(`Erreur: ${error.message}`, "error");
+    }
+  };
+
+  // Zone handlers
+  const handleFinishDrawing = () => {
+    const coords = zoneManagement.finishDrawing();
+    if (coords) {
+      setTempZoneCoords(coords);
+      setShowZoneModal(true);
+    }
+  };
+
+  const handleSaveZone = async (zoneData) => {
+    try {
+      await zoneManagement.createZone(zoneData);
+      setShowZoneModal(false);
+      setTempZoneCoords(null);
+    } catch (error) {
+      console.error('Error saving zone:', error);
+      showNotification("Erreur lors de la sauvegarde de la zone", "error");
+    }
+  };
+
+  const handleZoneSelect = (zone) => {
+    if (!zoneManagement.isDrawingMode) {
+      zoneManagement.selectZone(zone);
+    }
+  };
+
+  const handleZoneEdit = (zone) => {
+    setShowZoneEditModal(true);
+  };
+
+  const handleEditZone = async (updatedZone) => {
+    try {
+      await zoneManagement.updateZone(updatedZone);
+      setShowZoneEditModal(false);
+    } catch (error) {
+      console.error('Error updating zone:', error);
+      showNotification("Erreur lors de la modification de la zone", "error");
+    }
+  };
+
+  const handleDeleteZone = async (zoneToDelete) => {
+    try {
+      await zoneManagement.deleteZone(zoneToDelete);
+      setShowZoneEditModal(false);
+      zoneManagement.selectZone(null);
+    } catch (error) {
+      console.error('Error deleting zone:', error);
+      showNotification("Erreur lors de la suppression de la zone", "error");
+    }
+  };
+
+  const handleZoneClick = (zone) => {
+    if (zoneManagement.isDrawingMode) return;
+    zoneManagement.selectZone(zone);
+  };
+
+  // Chronological list handlers
+  const handleOpenChronological = (type) => {
+    if (!selectedEvent) {
+      showNotification("Veuillez d'abord sélectionner un événement", "warning");
+      return;
+    }
+    setChronoListType(type);
+    setShowChronologicalModal(true);
+  };
+
+  // Select a point from the chronological list
+  const handleSelectPointFromChronological = useCallback((mapPoint) => {
+    if (mapPoint && mapPoint.lat && mapPoint.lng) {
+      // Close the modal first
+      setShowChronologicalModal(false);
+      
+      // Navigate to the point on the map
+      handleNavigateToPoint(mapPoint);
+      
+      // Create a simple marker data object with the point information
+      const markerData = {
+        customData: {
+          dbPointId: mapPoint.id,
+          coords: { lat: mapPoint.lat, lng: mapPoint.lng },
+          saved: true,
+          description: mapPoint.description || '',
+          group: mapPoint.group || '',
+          order: mapPoint.order || 0,
+          completed: mapPoint.completed || false,
+          photos: mapPoint.photos || []
+        }
+      };
+      
+      // Set the selected marker (this will open the details panel)
+      setSelectedMarker(markerData);
+    }
+  }, []);
+
+  // Navigate to a point on the map with zoom animation
+  const handleNavigateToPoint = (point) => {
+    if (point && point.lat && point.lng) {
+      handleSelectLocation({
+        lat: point.lat,
+        lng: point.lng,
+        name: point.description || `Point ${point.id}`,
+        permanent: false,
+      });
+    }
+  };
+
+  // Toggle edit mode - disable when no event selected
+  const handleToggleEditMode = () => {
+    if (!selectedEvent) {
+      showNotification("Veuillez d'abord sélectionner un événement", "warning");
+      return;
+    }
+    setIsEditMode(prev => !prev);
+  };
+
+  // Keyboard handler for zone editing (Delete key to remove vertex)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.key === 'Delete' || e.key === 'Backspace') &&
+        zoneManagement.isEditingZone &&
+        zoneManagement.selectedVertexIndex !== null) {
+        e.preventDefault();
+        zoneManagement.deleteSelectedVertex();
+      }
+      // Escape to cancel editing
+      if (e.key === 'Escape' && zoneManagement.isEditingZone) {
+        zoneManagement.cancelEditing();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [zoneManagement]);
+
+  // Loading state
+  if (authLoading) {
+    return <LoadingScreen />;
+  }
+
+  // Auth screen
+  if (!isAuthenticated) {
+    return (
+      <AuthView
+        selectedLocation={selectedLocation}
+        previewLocation={previewLocation}
+        restoreViewRef={restoreViewRef}
+        exportPDFRef={exportPDFRef}
+        mapRefreshTrigger={mapRefreshTrigger}
+        isSetupMode={isSetupMode}
+        onLogin={handleLogin}
+        onCreateAdmin={handleCreateAdmin}
+        notification={notification}
+        onCloseNotification={() => showNotification(null)}
+      />
+    );
+  }
+
+  // Main app
+  return (
+    <div className="w-full h-screen flex overflow-hidden">
+      {/* Left Panel - Event Management */}
+      <div
+        className="h-full flex-shrink-0 z-[1001]"
+        style={{ width: panelWidth }}
+      >
+        <EventSidebar
+          onOpenChronological={handleOpenChronological}
+          isEditMode={isEditMode}
+          onToggleEditMode={handleToggleEditMode}
+          isDrawingMode={zoneManagement.isDrawingMode}
+          drawingPoints={zoneManagement.drawingPoints}
+          onToggleDrawingMode={zoneManagement.toggleDrawingMode}
+          onFinishDrawing={handleFinishDrawing}
+          onCancelDrawing={zoneManagement.cancelDrawing}
+          selectedZone={zoneManagement.selectedZone}
+          onZoneSelect={handleZoneSelect}
+          onZoneEdit={handleZoneEdit}
+          onZoneDelete={handleDeleteZone}
+          isEditingZoneGeometry={zoneManagement.isEditingZone}
+          onToggleEditZoneGeometry={zoneManagement.toggleZoneEditing}
+          hasUnsavedZoneChanges={zoneManagement.hasUnsavedChanges}
+          selectedVertexIndex={zoneManagement.selectedVertexIndex}
+          onNavigateToPoint={handleNavigateToPoint}
+          panelWidth={panelWidth}
+          onPanelWidthChange={setPanelWidth}
+        />
+      </div>
+
+      {/* Map Area */}
+      <div className="flex-1 relative">
+        {/* Search */}
+        <Search
+          onSelectLocation={handleSelectLocation}
+          onPreviewLocation={handlePreviewLocation}
+          onCancelPreview={handleCancelPreview}
+        />
+
+        {/* Toolbar - top right */}
+        <div
+          className="absolute top-4 right-4 z-[1000] flex gap-2"
+          style={{
+            right: selectedMarker ? `calc(380px + 16px)` : "16px",
+            transition: "right 0.3s ease",
+          }}
+        >
+          <QrCodeButton onClick={() => setShowTransferModal(true)} />
+          <ExportPDFExcelButton
+            onExportPDF={triggerExportPDF}
+            onExportExcel={triggerExportExcel}
+          />
+          <LogoutButton />
+        </div>
+
+        {/* Map */}
+        <StaticOfflineMap
+          selectedLocation={selectedLocation}
+          previewLocation={previewLocation}
+          onRestoreView={restoreViewRef}
+          onExportRef={exportPDFRef}
+          refreshTrigger={mapRefreshTrigger}
+          onMarkerSelect={setSelectedMarker}
+          onEquipmentUpdate={setEquipmentOptions}
+          onMarkerDelete={handleMarkerDelete}
+          selectedMarkerId={selectedMarker?.customData?.markerId}
+          isDrawingMode={zoneManagement.isDrawingMode}
+          drawingPoints={zoneManagement.drawingPoints}
+          onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : undefined}
+          eventZones={eventZones}
+          eventEquipments={eventEquipments}
+          selectedEvent={selectedEvent}
+          selectedZone={zoneManagement.selectedZone}
+          onZoneClick={handleZoneClick}
+          isEditingZone={zoneManagement.isEditingZone}
+          canPlaceMarkers={isEditMode && !!selectedEvent}
+          // Zone geometry editing props
+          editingPoints={zoneManagement.editingPoints}
+          selectedVertexIndex={zoneManagement.selectedVertexIndex}
+          onMoveVertex={zoneManagement.moveVertex}
+          onAddVertex={zoneManagement.addVertex}
+          onSelectVertex={zoneManagement.setSelectedVertexIndex}
+        />
+      </div>
+
+      {selectedMarker && (
+        <PointDetailsPanel
+          marker={selectedMarker}
+          equipmentOptions={equipmentOptions}
+          selectedEvent={selectedEvent}
+          eventZones={eventZones}
+          eventPoints={eventPoints}
+          onClose={() => setSelectedMarker(null)}
+          onEdit={() => { }}
+          onDelete={handleMarkerDelete}
+          onSave={handleMarkerSave}
+        />
+      )}
+
+      {/* Modals */}
+      {selectedEvent && (
+        <ChronologicalListModal
+          isOpen={showChronologicalModal}
+          onClose={() => setShowChronologicalModal(false)}
+          eventId={selectedEvent.id}
+          type={chronoListType}
+          onSelectPoint={handleSelectPointFromChronological}
+        />
+      )}
+
+      <ZoneDrawingModal
+        isOpen={showZoneModal}
+        onClose={() => {
+          setShowZoneModal(false);
+          setTempZoneCoords(null);
+        }}
+        onSave={handleSaveZone}
+        coordinates={tempZoneCoords}
+      />
+
+      <ZoneEditModal
+        isOpen={showZoneEditModal}
+        onClose={() => {
+          setShowZoneEditModal(false);
+          zoneManagement.selectZone(null);
+        }}
+        zone={zoneManagement.selectedZone}
+        onSave={handleEditZone}
+        onDelete={handleDeleteZone}
+      />
+
+      {/* Transfer Modal */}
+      <TransferModal
+        isOpen={showTransferModal}
+        onClose={() => setShowTransferModal(false)}
+        onImportSuccess={handleTransferSuccess}
+      />
+
+      {/* Notifications */}
+      <Notification
+        notification={notification}
+        onClose={() => showNotification(null)}
+
+      />
+    </div>
+  );
+}
+
+// QR Code Button Component - same style as Export button
+function QrCodeButton({ onClick }) {
+  const [isHovered, setIsHovered] = useState(false);
+
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className={`transition-all duration-300 ${isHovered ? "w-32" : "w-10"
+        } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500`}
+      title="Connecter mobile"
+      style={{ overflow: 'hidden' }}
+    >
+      <QrCode size={20} className="flex-shrink-0" />
+      {isHovered && (
+        <span className="text-sm ml-2 whitespace-nowrap">Connecter</span>
+      )}
+    </button>
+  );
+}
+
+function App() {
+  const [isExporting, setIsExporting] = useState(false);
+
+  return (
+    <EventProvider>
+      <AppContent setIsExporting={setIsExporting} />
+      {isExporting && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50">
+          <div className="bg-white p-4 rounded-lg shadow-lg w-full max-w-md">
+            <div className="text-center">
+              <div className="inline-block w-12 h-12 border-4 border-gray-300 border-t-gray-600 rounded-full animate-spin" />
+              <p className="mt-4 text-gray-600">Export en cours...</p>
+            </div>
+          </div>
+        </div>
+      )}
+    </EventProvider>
+  );
+}
+
+export default App;
