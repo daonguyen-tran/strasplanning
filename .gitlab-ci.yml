@@ -25,7 +25,9 @@ prepare:dependencies:
     - rm -rf node_modules package-lock.json
     - npm install --force --no-audit
     - npm run db:reset
-    - npm run generate:addresses
+    - if [ ! -f public/data/places.json ] || [ ! -f public/data/places-poi.json ]; then
+      npm run generate:addresses
+      fi
     - npx prisma generate
   artifacts:
     paths:
