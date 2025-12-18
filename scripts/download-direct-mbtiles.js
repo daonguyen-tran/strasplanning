@@ -14,12 +14,12 @@ const sqlite3 = require('sqlite3');
 
 // --- CONFIGURATION ---
 const OUTPUT_FILE = path.join(__dirname, '..', 'tiles-data', 'standard.mbtiles');
-const TILE_SERVER = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png';
+const TILE_SERVER = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
 // const TILE_SERVER = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 
 const MIN_ZOOM = 11;
 const MAX_ZOOM = 20;
-const CONCURRENT_DOWNLOADS = 2500; // High concurrency
+const CONCURRENT_DOWNLOADS = 4000; // High concurrency
 const BATCH_SIZE = 1000; // Database commit batch size
 const MAX_RETRIES = 3;
 
