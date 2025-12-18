@@ -63,7 +63,7 @@ build:buildah:
 lint:
   stage: quality
   needs: 
-    - job: build:docker
+    - job: build:buildah
       artifacts: false
   cache:
     - key: 
@@ -86,7 +86,7 @@ lint:
 test:
   stage: quality
   needs:
-    - job: build:docker
+    - job: build:buildah
       artifacts: false
   cache:
     - key: 
@@ -117,7 +117,7 @@ lint:
     #   artifacts: false
     # - job: build:linux
     #   artifacts: false
-    - job: build:docker
+    - job: build:buildah
       artifacts: false
   cache:
     - key:
@@ -142,7 +142,7 @@ test:
     #   artifacts: false
     # - job: build:linux
     #   artifacts: false
-    - job: build:docker
+    - job: build:buildah
       artifacts: false
   cache:
     - key:
