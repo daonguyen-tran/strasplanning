@@ -79,6 +79,11 @@ build:windows:
     - apt update
     - apt install -y --no-install-recommends curl wine wine32 wine64
     - echo "Configuration de Wine"
+    - which wine
+    - wine --version
+    - ln -sf /usr/bin/wine /usr/local/bin/wine64
+    - which wine64
+    - wine64 --version
     - export WINEPREFIX=/root/.wine
     - wineboot -u
     - echo "Reinstallation des dépendances"
