@@ -13,22 +13,22 @@ variables:
 # ------------------------
 # Build Docker
 # ------------------------
-build:docker:
+
+build:buildah:
   stage: build
-  image: docker:24.0.5
-  services: [{name: "docker:24.0.5-dind", alias: "docker"}]
+  image: quay.io/buildah/stable:latest
+  variables:
+    STORAGE_DRIVER: vfs
+    BUILDAH_FORMAT: docker
   cache:
     - key: standard-tiles-v1
       paths:
         - tiles-data/standard.mbtiles
       policy: pull-push
-  variables:
-    DOCKER_TLS_CERTDIR: "/certs"
   before_script:
-    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
-    - export DOCKER_HOST="tcp://docker:2375"
-    - export DOCKER_TLS_CERTDIR=""
     - apk add --no-cache curl
+    # Login to GitLab container registry
+    - buildah login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
   script:
     - echo "Gestion de la map"
     - mkdir -p tiles-data
@@ -39,14 +39,23 @@ build:docker:
       else
         echo "Map trouvée en cache"
       fi
-    - echo "Build Docker"
-    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA -t $CI_REGISTRY_IMAGE:latest .
-    - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
-    - docker push $CI_REGISTRY_IMAGE:latest
+
+    - echo "Build image with Buildah"
+    - buildah bud \
+        --format docker \
+        -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" \
+        -t "$CI_REGISTRY_IMAGE:latest" \
+        .
+
+    - echo "Push images"
+    - buildah push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - buildah push "$CI_REGISTRY_IMAGE:latest"
+
   only:
     - main
     - dev
     - tags
+
 
 # ------------------------
 # Lint
