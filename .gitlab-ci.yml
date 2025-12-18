@@ -16,8 +16,7 @@ variables:
 build:docker:
   stage: build
   image: docker:24.0.5
-  services:
-    - docker:24.0.5-dind
+  services: [{name: "docker:24.0.5-dind", alias: "docker"}]
   cache:
     - key: standard-tiles-v1
       paths:
