@@ -1,19 +1,59 @@
 image: node:20
 
 stages:
-  - prepare
-  - lint
   - build
-  - test
-  - deploy
+  - quality
 
 variables:
   npm_config_cache: "$CI_PROJECT_DIR/.npm"
   ELECTRON_CACHE: "$CI_PROJECT_DIR/.cache/electron"
   ELECTRON_BUILDER_CACHE: "$CI_PROJECT_DIR/.cache/electron-builder"
+  WINEDEBUG: "-all"
 
-prepare:dependencies:
-  stage: prepare
+# ------------------------
+# Build Docker
+# ------------------------
+build:docker:
+  stage: build
+  image: docker:24.0.5
+  services: [{name: "docker:24.0.5-dind", alias: "docker"}]
+  cache:
+    - key: standard-tiles-v1
+      paths:
+        - tiles-data/standard.mbtiles
+      policy: pull-push
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - apk add --no-cache curl
+  script:
+    - echo "Gestion de la map"
+    - mkdir -p tiles-data
+    - |
+      if [ ! -f tiles-data/standard.mbtiles ]; then
+        echo "Téléchargement de la map..."
+        curl -L "https://seafile.unistra.fr/f/b94cbe9ab23d4583a285/?dl=1" -o tiles-data/standard.mbtiles
+      else
+        echo "Map trouvée en cache"
+      fi
+    - echo "Build Docker"
+    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA -t $CI_REGISTRY_IMAGE:latest .
+    - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
+    - docker push $CI_REGISTRY_IMAGE:latest
+  only:
+    - main
+    - dev
+    - tags
+
+# ------------------------
+# Lint
+# ------------------------
+lint:
+  stage: quality
+  needs: 
+    - job: build:docker
+      artifacts: false
   cache:
     - key: 
         files:
@@ -21,46 +61,55 @@ prepare:dependencies:
       paths:
         - .npm
         - node_modules/
-      policy: pull-push
+      policy: pull
   script:
-    - npm install --legacy-peer-deps --prefer-offline --no-audit
-    - npm run db:reset
-    - npm run generate:addresses
+    - npm ci
     - npx prisma generate
-  artifacts:
-    paths:
-      - prisma/
-      - node_modules/.bin/
-      - node_modules/@prisma/
-      - node_modules/prisma/
-    expire_in: 1 hour
+    - echo "Lint du code"
+    - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "Warnings détectés"
+  allow_failure: true
 
-prepare:map:
-  stage: prepare
-  cache:
-    - key: standard-tiles-v1
-      paths:
-        - tiles-data/standard.mbtiles
-      policy: pull-push
-  script:
-    - mkdir -p tiles-data
-    - |
-      if [ ! -f tiles-data/standard.mbtiles ]; then
-        echo "Téléchargement de la map"
-        curl -L "https://seafile.unistra.fr/f/b94cbe9ab23d4583a285/?dl=1" -o tiles-data/standard.mbtiles
-      else
-        echo "Map trouvée en cache"
-      fi
-
-lint:
-  stage: lint
-  needs: 
-    - job: prepare:dependencies
-      artifacts: true
-  dependencies:
-    - prepare:dependencies
+# ------------------------
+# Test
+# ------------------------
+test:
+  stage: quality
+  needs:
+    - job: build:docker
+      artifacts: false
   cache:
     - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+  script:
+    - npm ci
+    - npx prisma generate
+    - echo "Exécution des tests"
+    - npm run test -- --watchAll=false --coverage
+  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+  artifacts:
+    when: always
+    paths:
+      - coverage/
+    expire_in: 30 days
+  allow_failure: false# ------------------------
+# Lint
+# ------------------------
+lint:
+  stage: quality
+  needs:
+    # - job: build:windows
+    #   artifacts: false
+    # - job: build:linux
+    #   artifacts: false
+    - job: build:docker
+      artifacts: false
+  cache:
+    - key:
         files:
           - package.json
       paths:
@@ -72,60 +121,20 @@ lint:
     - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "Warnings détectés"
   allow_failure: true
 
-build:
-  stage: build
-  needs:
-    - job: prepare:dependencies
-      artifacts: true
-    - job: prepare:map
-      artifacts: false
-    - job: lint
-      artifacts: false
-  dependencies:
-    - prepare:dependencies
-  cache:
-    - key: 
-        files:
-          - package.json
-      paths:
-        - .npm
-        - node_modules/
-      policy: pull
-    - key: electron-cache-v1
-      paths:
-        - .cache/
-      policy: pull-push
-    - key: standard-tiles-v1
-      paths:
-        - tiles-data/standard.mbtiles
-      policy: pull
-  script:
-    - dpkg --add-architecture i386
-    - apt update
-    - apt install -y --no-install-recommends curl wine64 libwine:i386
-    - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
-    - echo "Build Windows"
-    - npm run build:win
-    - echo "Build Linux"
-    - npm run build:linux
-    - echo "Verification du contenu de release/"
-    - ls -lah release/
-    - du -sh release/*/
-  artifacts:
-    paths:
-      - release/
-    expire_in: 1 day
-    when: always
-
+# ------------------------
+# Test
+# ------------------------
 test:
-  stage: test
+  stage: quality
   needs:
-    - job: build
-      artifacts: true
-  dependencies:
-    - build
+    # - job: build:windows
+    #   artifacts: false
+    # - job: build:linux
+    #   artifacts: false
+    - job: build:docker
+      artifacts: false
   cache:
-    - key: 
+    - key:
         files:
           - package.json
       paths:
@@ -142,31 +151,3 @@ test:
       - coverage/
     expire_in: 30 days
   allow_failure: false
-
-deploy:
-  stage: deploy
-  needs:
-    - job: build
-      artifacts: true
-    - job: test
-      artifacts: false
-  dependencies:
-    - build
-  script:
-    - apt update && apt install -y curl
-    - echo "Verification de release/"
-    - ls -lah release/
-    - test -d release || exit 1
-    - cd release && for dir in */; do cd "$dir" && tar -czf "../../${dir%/}.tar.gz" . && cd ..; done && cd ..
-    - ls -lh *.tar.gz
-    - for file in *.tar.gz; do curl --header "JOB-TOKEN ${CI_JOB_TOKEN}" --upload-file "$file" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/$file"; done
-    - echo "Packages disponibles sur ${CI_PROJECT_URL}/-/packages"
-  artifacts:
-    paths:
-      - "*.tar.gz"
-    expire_in: 7 days
-    when: on_success
-  only:
-    - main
-    - dev
-    - tags
