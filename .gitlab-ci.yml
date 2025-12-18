@@ -83,7 +83,7 @@ build:windows:
   script:
     - dpkg --add-architecture i386
     - apt update
-    - apt install -y --no-install-recommends curl wine wine32 wine64
+    - apt install -y --no-install-recommends curl wine wine32 wine64 zip
     - ln -sf /usr/bin/wine /usr/local/bin/wine64
     - echo "Reinstallation des dépendances"
     - rm -rf node_modules package-lock.json .npm
@@ -91,14 +91,17 @@ build:windows:
     - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
     - echo "Build Windows"
     - npm run build:win
-    - echo "Nettoyage avant compression"
+    - echo "Copie de node_modules et tiles-data dans le build"
+    - cp -r node_modules release/Nidhoggr-win32-x64/resources/app/
+    - cp -r tiles-data release/Nidhoggr-win32-x64/resources/app/
+    - echo "Nettoyage"
     - rm -rf node_modules .npm build
-    - echo "Compression du build Windows"
-    - cd release/Nidhoggr-win32-x64 && tar -czf ../../Nidhoggr-win32-x64.tar.gz . && cd ../..
+    - echo "Compression du build Windows en ZIP"
+    - cd release && zip -r ../Nidhoggr-win32-x64.zip Nidhoggr-win32-x64 && cd ..
     - rm -rf release
-    - ls -lh Nidhoggr-win32-x64.tar.gz
+    - ls -lh Nidhoggr-win32-x64.zip
     - echo "Upload vers Package Registry"
-    - curl --user "${CI_DEPLOY_USER}:${CI_DEPLOY_PASSWORD}" --upload-file "Nidhoggr-win32-x64.tar.gz" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-win32-x64.tar.gz"
+    - curl --user "${CI_DEPLOY_USER}:${CI_DEPLOY_PASSWORD}" --upload-file "Nidhoggr-win32-x64.zip" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/nidhoggr/${CI_COMMIT_SHORT_SHA}/Nidhoggr-win32-x64.zip"
     - echo "Package Windows disponible sur ${CI_PROJECT_URL}/-/packages"
   only:
     - main
@@ -137,7 +140,10 @@ build:linux:
     - export PATH="$PATH:$CI_PROJECT_DIR/node_modules/.bin"
     - echo "Build Linux"
     - npm run build:linux
-    - echo "Nettoyage avant compression"
+    - echo "Copie de node_modules et tiles-data dans le build"
+    - cp -r node_modules release/Nidhoggr-linux-x64/resources/app/
+    - cp -r tiles-data release/Nidhoggr-linux-x64/resources/app/
+    - echo "Nettoyage"
     - rm -rf node_modules .npm build
     - echo "Compression du build Linux"
     - cd release/Nidhoggr-linux-x64 && tar -czf ../../Nidhoggr-linux-x64.tar.gz . && cd ../..
