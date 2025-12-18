@@ -40,3 +40,4 @@ yarn-error.log*
 /tiles-data/satellite.mbtiles
 /tiles-data/simplified.mbtiles
 /tiles-data/standard.mbtiles
+/tiles-data/*
