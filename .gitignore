@@ -28,7 +28,7 @@ yarn-error.log*
 
 /src/generated/prisma
 
-package-lock.json
+# package-lock.json
 
 # Tiles directories (tiles are served from .mbtiles files)
 /public/tiles
