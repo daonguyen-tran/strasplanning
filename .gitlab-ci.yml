@@ -17,7 +17,7 @@ variables:
 prepare:dependencies:
   stage: prepare
   cache:
-    - key: 
+    - key:
         files:
           - package.json
       paths:
@@ -60,10 +60,10 @@ prepare:map:
       else
         echo "Map trouvée en cache"
       fi
-  artifacts:
-    paths:
-      - tiles-data/standard.mbtiles
-    expire_in: 1 hour
+  # artifacts:
+  #   paths:
+  #     - tiles-data/standard.mbtiles
+  #   expire_in: 1 hour
 
 # ------------------------
 # Build Windows
@@ -79,7 +79,7 @@ prepare:map:
 #     - prepare:dependencies
 #     - prepare:map
 #   cache:
-#     - key: 
+#     - key:
 #         files:
 #           - package.json
 #       paths:
@@ -138,7 +138,7 @@ prepare:map:
 #     - prepare:dependencies
 #     - prepare:map
 #   cache:
-#     - key: 
+#     - key:
 #         files:
 #           - package.json
 #       paths:
@@ -187,14 +187,18 @@ build:docker:
   image: docker:24.0.5
   services:
     - docker:24.0.5-dind
+  cache:
+    - key: standard-tiles-v1
+      paths:
+        - tiles-data/standard.mbtiles
+      policy: pull
   needs:
     - job: prepare:dependencies
       artifacts: true
     - job: prepare:map
-      artifacts: true
+      artifacts: false
   dependencies:
     - prepare:dependencies
-    - prepare:map
   variables:
     DOCKER_TLS_CERTDIR: "/certs"
   before_script:
@@ -215,7 +219,7 @@ build:docker:
 # ------------------------
 lint:
   stage: quality
-  needs: 
+  needs:
     # - job: build:windows
     #   artifacts: false
     # - job: build:linux
@@ -223,7 +227,7 @@ lint:
     - job: build:docker
       artifacts: false
   cache:
-    - key: 
+    - key:
         files:
           - package.json
       paths:
@@ -248,7 +252,7 @@ test:
     - job: build:docker
       artifacts: false
   cache:
-    - key: 
+    - key:
         files:
           - package.json
       paths:
