@@ -1,8 +1,8 @@
 image: node:20
 
 stages:
-  - build
   - quality
+  - build
 
 variables:
   npm_config_cache: "$CI_PROJECT_DIR/.npm"
@@ -18,6 +18,9 @@ variables:
 build:build:
   stage: build
   image: quay.io/buildah/stable:latest
+  needs:
+    - job: lint:lint
+      artifacts: false
   variables:
     STORAGE_DRIVER: vfs
     BUILDAH_FORMAT: docker
@@ -58,9 +61,6 @@ build:build:
 # ------------------------
 lint:
   stage: quality
-  needs: 
-    - job: build:build
-      artifacts: false
   cache:
     - key: 
         files:
@@ -81,9 +81,9 @@ lint:
 # ------------------------
 test:
   stage: quality
-  needs:
-    - job: build:build
-      artifacts: false
+  # needs:
+  #   - job: build:build
+  #     artifacts: false
   cache:
     - key: 
         files:
