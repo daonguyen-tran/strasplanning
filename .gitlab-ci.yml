@@ -19,7 +19,9 @@ build:
   stage: build
   image: quay.io/buildah/stable:latest
   needs:
-    - job: lint
+    - job: 
+        - lint
+        - test
       artifacts: false
   variables:
     STORAGE_DRIVER: vfs
