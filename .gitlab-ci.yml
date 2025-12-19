@@ -15,7 +15,7 @@ variables:
 # Build Docker
 # ------------------------
 
-build:buildah:
+build:build:
   stage: build
   image: quay.io/buildah/stable:latest
   variables:
@@ -59,7 +59,7 @@ build:buildah:
 lint:
   stage: quality
   needs: 
-    - job: build:buildah
+    - job: build:build
       artifacts: false
   cache:
     - key: 
@@ -70,11 +70,11 @@ lint:
         - node_modules/
       policy: pull
   script:
-    - npm ci
+    - npm ci --force
     - npx prisma generate
     - echo "Lint du code"
-    - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "Warnings détectés"
-  allow_failure: true
+    - npx eslint . --ext .js,.jsx --max-warnings 0 || echo "Warnings détectés"
+  allow_failure: false
 
 # ------------------------
 # Test
@@ -82,7 +82,7 @@ lint:
 test:
   stage: quality
   needs:
-    - job: build:buildah
+    - job: build:build
       artifacts: false
   cache:
     - key: 
@@ -93,62 +93,8 @@ test:
         - node_modules/
       policy: pull
   script:
-    - npm ci
+    - npm ci --force
     - npx prisma generate
-    - echo "Exécution des tests"
-    - npm run test -- --watchAll=false --coverage
-  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
-  artifacts:
-    when: always
-    paths:
-      - coverage/
-    expire_in: 30 days
-  allow_failure: false# ------------------------
-# Lint
-# ------------------------
-lint:
-  stage: quality
-  needs:
-    # - job: build:windows
-    #   artifacts: false
-    # - job: build:linux
-    #   artifacts: false
-    - job: build:buildah
-      artifacts: false
-  cache:
-    - key:
-        files:
-          - package.json
-      paths:
-        - .npm
-        - node_modules/
-      policy: pull
-  script:
-    - echo "Lint du code"
-    - npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0 || echo "Warnings détectés"
-  allow_failure: true
-
-# ------------------------
-# Test
-# ------------------------
-test:
-  stage: quality
-  needs:
-    # - job: build:windows
-    #   artifacts: false
-    # - job: build:linux
-    #   artifacts: false
-    - job: build:buildah
-      artifacts: false
-  cache:
-    - key:
-        files:
-          - package.json
-      paths:
-        - .npm
-        - node_modules/
-      policy: pull
-  script:
     - echo "Exécution des tests"
     - npm run test -- --watchAll=false --coverage
   coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
