@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
     Plus, Edit2, Trash2, Check, X, ChevronDown, ChevronRight,
     ListOrdered, Clock, Save, Eye, EyeOff, Pencil,
-    Users, MapPin, Navigation
+    Users, MapPin, Navigation, Layers
 } from 'lucide-react';
 import { useEventContext } from '../../contexts/EventContext';
 import { SidebarTabs } from './event-sidebar/SidebarTabs';

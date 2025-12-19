@@ -73,7 +73,7 @@ lint:
     - npm ci --force
     - npx prisma generate
     - echo "Lint du code"
-    - npx eslint . --ext .js,.jsx --max-warnings 0 || echo "Warnings détectés"
+    - npm run lint || echo "Warnings détectés"
   allow_failure: false
 
 # ------------------------

@@ -476,7 +476,8 @@ app.whenReady().then(async () => {
   // Register sync handlers
   ipcMain.handle("sync:requestFromMobile", () => {
     console.log("[IPC] Requesting POIs from connected mobile devices");
-    requestPOIsFromClients();
+    // TODO: Implement requestPOIsFromClients function
+    // requestPOIsFromClients();
     return { success: true };
   });
 

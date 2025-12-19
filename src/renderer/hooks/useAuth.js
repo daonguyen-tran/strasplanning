@@ -32,17 +32,13 @@ export function useAuth(showNotification) {
   }, []);
 
   const handleCreateAdmin = async (username, password) => {
-    try {
-      const result = await api.auth.createAdmin(username, password);
-      if (result.success) {
-        setIsAuthenticated(true);
-        setIsSetupMode(false);
-        showNotification("Compte administrateur créé avec succès", "success");
-      } else {
-        throw new Error(result.error || "Erreur lors de la création du compte");
-      }
-    } catch (error) {
-      throw error;
+    const result = await api.auth.createAdmin(username, password);
+    if (result.success) {
+      setIsAuthenticated(true);
+      setIsSetupMode(false);
+      showNotification("Compte administrateur créé avec succès", "success");
+    } else {
+      throw new Error(result.error || "Erreur lors de la création du compte");
     }
   };
 
