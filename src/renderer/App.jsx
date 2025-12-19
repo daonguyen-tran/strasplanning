@@ -570,24 +570,13 @@ function AppContent({ setIsExporting = () => { } }) {
 
   {/* Map Area */}
   <div className="flex-1 relative">
-    {/* Search + Edit toggle */}
+    {/* Search */}
     <div className="absolute top-4 left-4 z-[1000] flex items-center gap-3">
       <Search
         onSelectLocation={handleSelectLocation}
         onPreviewLocation={handlePreviewLocation}
         onCancelPreview={handleCancelPreview}
       />
-      {selectedEvent && (
-        <button
-          onClick={handleToggleEditMode}
-          className={`px-5 py-2 text-sm font-semibold rounded-3xl border shadow-sm transition ${isEditMode
-            ? "bg-gray-900 text-white border-gray-900"
-            : "bg-white text-gray-800 border-gray-200 hover:bg-gray-50"
-            }`}
-        >
-          {isEditMode ? "Désactiver l'édition" : "Activer l'édition"}
-        </button>
-      )}
     </div>
 
     {/* Toolbar - top right */}
@@ -598,6 +587,17 @@ function AppContent({ setIsExporting = () => { } }) {
             transition: "right 0.3s ease",
           }}
         >
+          {selectedEvent && (
+            <button
+              onClick={handleToggleEditMode}
+              className={`px-5 py-2 text-sm font-semibold rounded-3xl border shadow-sm transition ${isEditMode
+                ? "bg-gray-900 text-white border-gray-900"
+                : "bg-white text-gray-800 border-gray-200 hover:bg-gray-50"
+                }`}
+            >
+              {isEditMode ? "Désactiver l'édition" : "Activer l'édition"}
+            </button>
+          )}
           <QrCodeButton onClick={() => setShowTransferModal(true)} />
           <ExportPDFExcelButton
             onExportPDF={triggerExportPDF}

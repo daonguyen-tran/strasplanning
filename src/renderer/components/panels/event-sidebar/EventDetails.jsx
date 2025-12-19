@@ -42,8 +42,6 @@ export function EventDetails({
   isEditingZoneGeometry,
   selectedVertexIndex,
   onNavigateToPoint,
-  isEditMode,
-  onToggleEditMode,
   onOpenChronological,
   onEditEvent,
   onDeleteEvent,
@@ -249,13 +247,6 @@ export function EventDetails({
           </button>
           {expandedSections.points && (
             <div className="px-3 pb-3 space-y-2">
-              <button
-                className={`w-full px-3 py-2 text-sm rounded-lg border ${isEditMode ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-gray-50 text-gray-800"
-                  }`}
-                onClick={() => onToggleEditMode(!isEditMode)}
-              >
-                {isEditMode ? "Désactiver l'édition" : "Activer l'édition"}
-              </button>
               <button
                 className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100 flex items-center gap-2"
                 onClick={() => onNavigateToPoint?.()}
