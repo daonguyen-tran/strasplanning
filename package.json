@@ -57,12 +57,16 @@
     "seed": "node prisma/seed.js"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.2",
     "autoprefixer": "^10.4.22",
     "concurrently": "^9.2.1",
     "cross-env": "^10.1.0",
     "electron": "^39.1.2",
     "electron-is-dev": "^3.0.1",
     "electron-packager": "^17.1.2",
+    "eslint": "^8.57.1",
+    "eslint-plugin-react": "^7.37.5",
+    "globals": "^16.5.0",
     "leaflet": "^1.9.4",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.18",
