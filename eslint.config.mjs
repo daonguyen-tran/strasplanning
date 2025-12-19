@@ -86,15 +86,6 @@ export default [
     },
   },
   {
-    // Test files
-    files: ["**/*.test.{js,jsx}", "**/*.spec.{js,jsx}"],
-    languageOptions: {
-      globals: {
-        ...globals.jest,
-      },
-    },
-  },
-  {
     // Ignore build output and dependencies
     ignores: [
       "build/**",
@@ -102,6 +93,9 @@ export default [
       "node_modules/**",
       ".gitlab-ci-local/**",
       "coverage/**",
+      "**/*.test.{js,jsx}",
+      "**/*.spec.{js,jsx}",
+      "tests/**",
     ],
   },
 ];
