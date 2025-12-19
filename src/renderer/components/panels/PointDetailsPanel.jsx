@@ -647,17 +647,10 @@ export default function PointDetailsPanel({
                     </span>
                   </div>
                   <p className="text-xs text-blue-800">
-                    Cliquez sur la carte pour tracer la barrière / le bloc. Au moins 2 points sont nécessaires.
+                    Tracez sur la carte en mode édition, puis validez avec le bouton “Valider le dessin” en bas de l’écran.
+                    Au moins 2 points sont nécessaires.
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant={drawingForMarker && equipmentDrawing?.isActive ? "primary" : "secondary"}
-                      onClick={() => onStartPolyline && onStartPolyline(marker, formData.polyline || [])}
-                      className="flex-1 justify-center"
-                    >
-                      {drawingForMarker && equipmentDrawing?.isActive ? "Dessin en cours" : "Dessiner sur la carte"}
-                    </Button>
                     <Button
                       size="sm"
                       variant="muted"
@@ -668,15 +661,6 @@ export default function PointDetailsPanel({
                       className="flex-1 justify-center"
                     >
                       Réinitialiser
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      disabled={!selectedLengthOption || (activeDrawingPoints?.length || 0) < 2}
-                      onClick={handleApplyPolyline}
-                      className="flex-1 justify-center"
-                    >
-                      Appliquer le tracé
                     </Button>
                   </div>
                   {selectedLengthOption && (
