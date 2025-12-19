@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import html2canvas from "html2canvas";
@@ -148,6 +148,21 @@ const StaticOfflineMap = ({
   };
 
   const toLeafletLatLngs = (points = []) => points.map((p) => [p.lat, p.lng]);
+
+  // Hide equipment labels when zoomed out
+  const updateEquipmentTooltipVisibility = useCallback((zoomLevel) => {
+    const visible = zoomLevel >= 16;
+    const opacity = visible ? 0.95 : 0;
+    equipmentLinesRef.current.forEach((line) => {
+      const tooltip = line.getTooltip?.();
+      const el = tooltip?.getElement?.();
+      if (el) {
+        el.style.opacity = opacity;
+        el.style.display = visible ? "block" : "none";
+        el.style.pointerEvents = visible ? "auto" : "none";
+      }
+    });
+  }, []);
 
   // Fonction d'export en PDF
   const exportMapToPDF = async () => {
@@ -557,8 +572,17 @@ const StaticOfflineMap = ({
                 ...defaultLineStyle,
                 isEquipmentLine: true,
               }).addTo(map);
-              const tooltipText = `${eq.equipment?.name || 'Équipement'}${eq.drawnLength ? ` (${Number(eq.drawnLength).toFixed(1)} m)` : ''}`;
-              line.bindTooltip(tooltipText, { permanent: false, className: 'equipment-polyline' });
+              const tooltipText = `${eq.equipment?.name || "Équipement"}${eq.drawnLength ? ` (${Number(eq.drawnLength).toFixed(1)} m)` : ''}`;
+              line.bindTooltip(tooltipText, {
+                permanent: true,
+                direction: "bottom",
+                offset: [0, 8],
+                className: "equipment-polyline",
+              });
+              const zoomLevel = map?.getZoom?.();
+              if (typeof zoomLevel === "number") {
+                updateEquipmentTooltipVisibility(zoomLevel);
+              }
               line.on('click', () => {
                 const marker = clickMarkersRef.current.find(
                   (m) =>
@@ -679,8 +703,17 @@ const StaticOfflineMap = ({
                   ...defaultLineStyle,
                   isEquipmentLine: true,
                 }).addTo(map);
-                const tooltipText = `${equip.equipment?.name || 'Équipement'}${equip.drawnLength ? ` (${Number(equip.drawnLength).toFixed(1)} m)` : ''}`;
-                line.bindTooltip(tooltipText, { permanent: false, className: 'equipment-polyline' });
+                const tooltipText = `${equip.equipment?.name || "Équipement"}${equip.drawnLength ? ` (${Number(equip.drawnLength).toFixed(1)} m)` : ''}`;
+                line.bindTooltip(tooltipText, {
+                  permanent: true,
+                  direction: "bottom",
+                  offset: [0, 8],
+                  className: "equipment-polyline",
+                });
+                const zoomLevel = map?.getZoom?.();
+                if (typeof zoomLevel === "number") {
+                  updateEquipmentTooltipVisibility(zoomLevel);
+                }
                 line.on('click', () => {
                   const marker = clickMarkersRef.current.find(
                     (m) =>
@@ -749,6 +782,16 @@ const StaticOfflineMap = ({
       reloadMapPoints();
     }
   }, [refreshTrigger, equipmentOptions]);
+
+  // Adjust equipment label visibility on zoom
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const handleZoom = () => updateEquipmentTooltipVisibility(map.getZoom());
+    map.on("zoomend", handleZoom);
+    handleZoom();
+    return () => map.off("zoomend", handleZoom);
+  }, [updateEquipmentTooltipVisibility]);
 
   useEffect(() => {
     // Initialize map (only once) and wait for tile server port

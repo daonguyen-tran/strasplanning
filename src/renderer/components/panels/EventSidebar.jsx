@@ -342,8 +342,12 @@ export default function EventSidebar({
     };
 
     const getPointLabel = (point) => {
+        if (!point) return "Équipement de sécurité";
+        const equipmentName = point.equipments?.[0]?.equipment?.name || point.equipment?.name;
+        if (equipmentName) return equipmentName;
         if (point.description) return point.description;
-        return `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+        if (point.lat && point.lng) return `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+        return "Équipement de sécurité";
     };
 
     const handleSubmit = async (e) => {
@@ -771,9 +775,9 @@ export default function EventSidebar({
                                                             {/* Expanded zone content - points list */}
                                                             {isExpanded && (
                                                                 <div className="ml-6 pl-2 border-l border-gray-200 py-1">
-                                                                    {zonePoints.length === 0 ? (
-                                                                        <p className="text-xs text-gray-400 py-1">Aucun point</p>
-                                                                    ) : (
+                                                        {zonePoints.length === 0 ? (
+                                                            <p className="text-xs text-gray-400 py-1">Aucun équipement</p>
+                                                        ) : (
                                                                         <div className="space-y-0.5">
                                                                             {zonePoints.map((point) => (
                                                                                 <button
@@ -880,7 +884,7 @@ export default function EventSidebar({
                                 )}
                             </div>
 
-                            {/* Points Section */}
+                            {/* Équipements de sécurité */}
                             <div>
                                 <button
                                     onClick={() => toggleSection('points')}
@@ -888,7 +892,7 @@ export default function EventSidebar({
                                 >
                                     <span className="flex items-center gap-2">
                                         <MapPin size={16} />
-                                        Points ({eventPoints.length})
+                                        Équipements de sécurité ({eventPoints.length})
                                     </span>
                                     {expandedSections.points ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                                 </button>
@@ -897,7 +901,7 @@ export default function EventSidebar({
                                     <div className="px-4 pb-3">
                                         {eventPoints.length === 0 ? (
                                             <p className="text-xs text-gray-400 text-center py-2">
-                                                Aucun point placé
+                                                Aucun équipement de sécurité placé
                                             </p>
                                         ) : (
                                             <div className="space-y-1 max-h-40 overflow-y-auto panel-scrollbar">

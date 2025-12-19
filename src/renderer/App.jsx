@@ -564,23 +564,36 @@ function AppContent({ setIsExporting = () => { } }) {
           selectedVertexIndex={zoneManagement.selectedVertexIndex}
           onNavigateToPoint={handleNavigateToPoint}
           panelWidth={panelWidth}
-          onPanelWidthChange={setPanelWidth}
-        />
-      </div>
+      onPanelWidthChange={setPanelWidth}
+    />
+  </div>
 
-      {/* Map Area */}
-      <div className="flex-1 relative">
-        {/* Search */}
-        <Search
-          onSelectLocation={handleSelectLocation}
-          onPreviewLocation={handlePreviewLocation}
-          onCancelPreview={handleCancelPreview}
-        />
+  {/* Map Area */}
+  <div className="flex-1 relative">
+    {/* Search + Edit toggle */}
+    <div className="absolute top-4 left-4 z-[1000] flex items-center gap-3">
+      <Search
+        onSelectLocation={handleSelectLocation}
+        onPreviewLocation={handlePreviewLocation}
+        onCancelPreview={handleCancelPreview}
+      />
+      {selectedEvent && (
+        <button
+          onClick={handleToggleEditMode}
+          className={`px-5 py-2 text-sm font-semibold rounded-3xl border shadow-sm transition ${isEditMode
+            ? "bg-gray-900 text-white border-gray-900"
+            : "bg-white text-gray-800 border-gray-200 hover:bg-gray-50"
+            }`}
+        >
+          {isEditMode ? "Désactiver l'édition" : "Activer l'édition"}
+        </button>
+      )}
+    </div>
 
-        {/* Toolbar - top right */}
-        <div
-          className="absolute top-4 right-4 z-[1000] flex gap-2"
-          style={{
+    {/* Toolbar - top right */}
+    <div
+      className="absolute top-4 right-4 z-[1000] flex gap-2"
+      style={{
             right: selectedMarker ? `calc(380px + 16px)` : "16px",
             transition: "right 0.3s ease",
           }}
