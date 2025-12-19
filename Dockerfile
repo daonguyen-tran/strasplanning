@@ -23,7 +23,7 @@ COPY package*.json ./
 COPY prisma ./prisma/
 
 # Install dependencies
-RUN npm ci
+RUN npm ci --force
 
 # Copy source code
 COPY . .
