@@ -15,11 +15,11 @@ variables:
 # Build Docker
 # ------------------------
 
-build:build:
+build:
   stage: build
   image: quay.io/buildah/stable:latest
   needs:
-    - job: lint:lint
+    - job: lint
       artifacts: false
   variables:
     STORAGE_DRIVER: vfs
