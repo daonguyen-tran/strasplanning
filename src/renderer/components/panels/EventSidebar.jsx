@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
     Plus, Edit2, Trash2, Check, X, ChevronDown, ChevronRight,
     ListOrdered, Clock, Save, Eye, EyeOff, Pencil,
-    Users, MapPin, Navigation
+    Users, MapPin, Navigation, Layers, Car
 } from 'lucide-react';
 import { useEventContext } from '../../contexts/EventContext';
 import { SidebarTabs } from './event-sidebar/SidebarTabs';
@@ -33,6 +33,9 @@ export default function EventSidebar({
     onOpenChronological,
     isEditMode,
     onToggleEditMode,
+    // Placement mode: 'equipment' or 'vehicle'
+    placementMode = 'equipment',
+    onPlacementModeChange,
     // Zone management
     isDrawingMode,
     drawingPoints,
@@ -657,9 +660,21 @@ export default function EventSidebar({
                                     {isEditMode ? 'Terminer l\'édition' : 'Mode édition'}
                                 </button>
                                 {isEditMode && (
-                                    <p className="text-xs text-gray-500 mt-2 text-center">
-                                        Cliquez sur la carte pour placer des équipements
-                                    </p>
+                                    <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-lg">
+                                        <p className="text-xs text-center font-medium text-blue-900">
+                                            {placementMode === 'equipment' ? (
+                                                <>🔷 Mode: <span className="font-bold">Équipement</span></>
+                                            ) : (
+                                                <>🚗 Mode: <span className="font-bold">Véhicule</span></>
+                                            )}
+                                        </p>
+                                        <p className="text-xs text-gray-600 mt-1 text-center">
+                                            {placementMode === 'equipment' 
+                                                ? 'Cliquez sur la carte pour placer des équipements'
+                                                : 'Cliquez sur la carte pour placer un véhicule de sécurité'
+                                            }
+                                        </p>
+                                    </div>
                                 )}
                             </div>
 

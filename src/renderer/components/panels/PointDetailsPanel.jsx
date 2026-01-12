@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { X, Edit, Trash2, Save, AlertCircle, ChevronDown, Image, ZoomIn, Info } from "lucide-react";
+import { X, Edit, Trash2, Save, AlertCircle, ChevronDown, Image, ZoomIn, Info, RotateCw, RotateCcw } from "lucide-react";
 import { ConfirmDialog } from "../ui";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
@@ -134,10 +134,23 @@ export default function PointDetailsPanel({
       completed: marker?.customData?.completed || false,
       polyline: normalizePolyline(marker?.customData?.polyline || []),
       drawnLength: marker?.customData?.drawnLength || null,
+      rotation: marker?.customData?.rotation || 0,
+      vehicleType: marker?.customData?.vehicleType || 'Véhicule de sécurité',
     };
   });
 
   const customData = marker?.customData || {};
+  const isVehicle = customData.type === 'vehicle';
+  
+  // Vehicle types with dimensions (length x width in meters)
+  const vehicleTypes = [
+    { id: '8m', label: 'Engin 8m × 2.5m', length: 8, width: 2.5 },
+    { id: '9.35m', label: 'Engin 9.35m × 2.5m', length: 9.35, width: 2.5 },
+    { id: '9.5m', label: 'Engin 9.5m × 2.5m', length: 9.5, width: 2.5 },
+    { id: '11m', label: 'Engin 11m × 3m', length: 11, width: 3 },
+    { id: '16m', label: 'Engin 16m × 3m', length: 16, width: 3 },
+  ];
+  
   const selectedEquipment = equipmentOptions.find(
     (e) => String(e.value) === String(formData.equipmentId)
   );
@@ -145,7 +158,7 @@ export default function PointDetailsPanel({
     (l) => String(l.id) === String(formData.lengthOptionId)
   );
   const supportsPolyline =
-    selectedEquipment && POLYLINE_CATEGORIES.includes(selectedEquipment.category);
+    !isVehicle && selectedEquipment && POLYLINE_CATEGORIES.includes(selectedEquipment.category);
   const markerId = marker?.customData?.markerId || marker?.customData?.dbPointId || null;
   const drawingForMarker = equipmentDrawing && equipmentDrawing.markerId && markerId
     ? equipmentDrawing.markerId === markerId
@@ -226,11 +239,14 @@ export default function PointDetailsPanel({
     // Validate all required fields
     const errors = {};
 
-    if (!formData.equipmentId) {
-      errors.equipmentId = "Veuillez sélectionner un équipement";
-    }
-    if (!formData.lengthOptionId) {
-      errors.lengthOptionId = "Veuillez sélectionner une variante";
+    // Only validate equipment fields for non-vehicle items
+    if (!isVehicle) {
+      if (!formData.equipmentId) {
+        errors.equipmentId = "Veuillez sélectionner un équipement";
+      }
+      if (!formData.lengthOptionId) {
+        errors.lengthOptionId = "Veuillez sélectionner une variante";
+      }
     }
 
     // Set validation errors
@@ -249,8 +265,8 @@ export default function PointDetailsPanel({
     if (onSave) {
       // Convert IDs to integers before saving
       const formDataWithInts = {
-        equipmentId: parseInt(formData.equipmentId, 10),
-        lengthOptionId: parseInt(formData.lengthOptionId, 10),
+        equipmentId: formData.equipmentId ? parseInt(formData.equipmentId, 10) : null,
+        lengthOptionId: formData.lengthOptionId ? parseInt(formData.lengthOptionId, 10) : null,
         quantity: parseInt(formData.quantity, 10) || 1,
         installationDateTime: formData.installationDateTime || null,
         removalDateTime: formData.removalDateTime || null,
@@ -259,6 +275,10 @@ export default function PointDetailsPanel({
         order: parseInt(formData.order, 10) || 0,
         polyline: formData.polyline || [],
         drawnLength: formData.drawnLength || null,
+        rotation: formData.rotation || 0,
+        vehicleType: formData.vehicleType || null,
+        vehicleLength: formData.vehicleLength || null,
+        vehicleWidth: formData.vehicleWidth || null,
       };
 
       // If point exists in DB, update its details first
@@ -276,6 +296,19 @@ export default function PointDetailsPanel({
           marker.customData.group = formData.group;
           marker.customData.order = parseInt(formData.order) || 0;
           marker.customData.completed = formData.completed;
+          
+          // Update vehicle-specific data
+          if (isVehicle) {
+            marker.customData.rotation = formData.rotation || 0;
+            marker.customData.vehicleType = formData.vehicleType || null;
+            marker.customData.vehicleLength = formData.vehicleLength || null;
+            marker.customData.vehicleWidth = formData.vehicleWidth || null;
+            
+            // Update the visual representation with new dimensions
+            if (marker?.rotate) {
+              marker.updateDimensions(formData.vehicleLength, formData.vehicleWidth);
+            }
+          }
         } catch (err) {
           console.error("Error updating point details:", err);
         }
@@ -570,6 +603,127 @@ export default function PointDetailsPanel({
           ) : (
             <>
               {/* Formulaire d'édition */}
+              
+              {/* Vehicle-specific fields */}
+              {isVehicle ? (
+                <>
+                  <div className="mb-4 p-4 bg-orange-50 border-2 border-orange-200 rounded-xl">
+                    <div className="flex items-center gap-3 mb-2">
+                      <div className="w-12 h-12 bg-orange-600 rounded-full flex items-center justify-center">
+                        <span className="text-2xl">🚗</span>
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-orange-900">Véhicule de sécurité</h3>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Rotation controls */}
+                  <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-xl">
+                    <label className="block text-xs font-bold text-blue-900 uppercase tracking-wider mb-2">
+                      Orientation du véhicule
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="muted"
+                        onClick={() => {
+                          const newRotation = (formData.rotation || 0) - 15;
+                          setFormData({ ...formData, rotation: newRotation });
+                          if (marker?.rotate) {
+                            marker.rotate(newRotation);
+                          }
+                        }}
+                        leftIcon={RotateCcw}
+                        className="flex-1"
+                      >
+                        -15°
+                      </Button>
+                      <div className="px-4 py-2 bg-white border border-blue-300 rounded-lg text-center min-w-[80px]">
+                        <span className="text-sm font-bold text-blue-900">
+                          {Math.round(formData.rotation || 0)}°
+                        </span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="muted"
+                        onClick={() => {
+                          const newRotation = (formData.rotation || 0) + 15;
+                          setFormData({ ...formData, rotation: newRotation });
+                          if (marker?.rotate) {
+                            marker.rotate(newRotation);
+                          }
+                        }}
+                        leftIcon={RotateCw}
+                        className="flex-1"
+                      >
+                        +15°
+                      </Button>
+                    </div>
+                    <div className="flex gap-2 mt-2">
+                      <Button
+                        size="sm"
+                        variant="muted"
+                        onClick={() => {
+                          setFormData({ ...formData, rotation: 0 });
+                          if (marker?.rotate) {
+                            marker.rotate(0);
+                          }
+                        }}
+                        className="flex-1 text-xs"
+                      >
+                        0° (Nord)
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="muted"
+                        onClick={() => {
+                          setFormData({ ...formData, rotation: 90 });
+                          if (marker?.rotate) {
+                            marker.rotate(90);
+                          }
+                        }}
+                        className="flex-1 text-xs"
+                      >
+                        90° (Est)
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="mb-4">
+                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                      Type d'engin de blocage *
+                    </label>
+                    <select
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      value={formData.vehicleType || '8m'}
+                      onChange={(e) => {
+                        const selectedType = vehicleTypes.find(v => v.id === e.target.value);
+                        if (selectedType) {
+                          setFormData({
+                            ...formData,
+                            vehicleType: selectedType.id,
+                            vehicleLength: selectedType.length,
+                            vehicleWidth: selectedType.width,
+                          });
+                          // Update visual representation immediately
+                          if (marker?.updateDimensions) {
+                            marker.updateDimensions(selectedType.length, selectedType.width);
+                          }
+                        }
+                      }}
+                    >
+                      {vehicleTypes.map((vType) => (
+                        <option key={vType.id} value={vType.id}>
+                          {vType.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Equipment-specific fields */}
               <div className="">
                 <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                   Équipement *
@@ -675,7 +829,10 @@ export default function PointDetailsPanel({
                   )}
                 </div>
               )}
+                </>
+              )}
 
+              {/* Common fields for both vehicles and equipment */}
               <div className="">
                 <Input
                   label="Quantité"

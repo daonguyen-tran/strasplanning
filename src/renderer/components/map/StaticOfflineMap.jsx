@@ -36,6 +36,7 @@ const StaticOfflineMap = ({
   onZoneClick,
   isEditingZone = false,
   canPlaceMarkers = false,
+  placementMode = 'equipment', // 'equipment' or 'vehicle'
   // Nouveau système d'édition de zone
   editingPoints = [],
   selectedVertexIndex = null,
@@ -47,6 +48,9 @@ const StaticOfflineMap = ({
   const mapInstanceRef = useRef(null);
   const mapContainerRef = useRef(null);
   const markerRef = useRef(null);
+  
+  // Vehicle preview rectangle that follows the cursor
+  const vehiclePreviewRef = useRef(null);
 
   // Store zone polygons and their edit handlers
   const zoneLayersRef = useRef({});
@@ -149,17 +153,47 @@ const StaticOfflineMap = ({
 
   const toLeafletLatLngs = (points = []) => points.map((p) => [p.lat, p.lng]);
 
-  // Hide equipment labels when zoomed out
+  // Adjust equipment label size based on zoom level
   const updateEquipmentTooltipVisibility = useCallback((zoomLevel) => {
-    const visible = zoomLevel >= 16;
-    const opacity = visible ? 0.95 : 0;
     equipmentLinesRef.current.forEach((line) => {
       const tooltip = line.getTooltip?.();
       const el = tooltip?.getElement?.();
       if (el) {
-        el.style.opacity = opacity;
-        el.style.display = visible ? "block" : "none";
-        el.style.pointerEvents = visible ? "auto" : "none";
+        // Masquer complètement en dessous du zoom 13
+        if (zoomLevel < 13) {
+          el.style.opacity = 0;
+          el.style.display = "none";
+          el.style.pointerEvents = "none";
+        } else {
+          el.style.display = "block";
+          el.style.pointerEvents = "auto";
+          
+          // Ajuster la taille et l'opacité en fonction du zoom
+          // Zoom 13-14: très petit et transparent
+          // Zoom 15-16: taille moyenne
+          // Zoom 17+: taille normale
+          let fontSize, opacity;
+          
+          if (zoomLevel < 14) {
+            fontSize = "8px";
+            opacity = 0.5;
+          } else if (zoomLevel < 15) {
+            fontSize = "9px";
+            opacity = 0.6;
+          } else if (zoomLevel < 16) {
+            fontSize = "10px";
+            opacity = 0.75;
+          } else if (zoomLevel < 17) {
+            fontSize = "11px";
+            opacity = 0.85;
+          } else {
+            fontSize = "12px";
+            opacity = 0.95;
+          }
+          
+          el.style.fontSize = fontSize;
+          el.style.opacity = opacity;
+        }
       }
     });
   }, []);
@@ -883,7 +917,7 @@ const StaticOfflineMap = ({
           return;
         }
 
-        console.log("Map clicked, equipmentOptions available:", equipmentOptions.length);
+        console.log("Map clicked, placementMode:", placementMode, "equipmentOptions available:", equipmentOptions.length);
 
         // Ignore clicks on map controls or existing markers
         if (tgt && tgt instanceof Element) {
@@ -898,6 +932,124 @@ const StaticOfflineMap = ({
         }
 
         const latlng = e.latlng;
+        
+        // Handle vehicle placement mode
+        if (placementMode === 'vehicle') {
+          console.log("Adding vehicle at:", latlng);
+          
+          // Create a vehicle as a rotatable polygon
+          const initialRotation = 0; // degrees
+          const initialLength = 8; // meters - default size
+          const initialWidth = 2.5; // meters - default size
+          
+          // Helper function to create vehicle polygon points based on rotation
+          const createVehiclePolygon = (centerLat, centerLng, rotation, length = initialLength, width = initialWidth) => {
+            const latOffset = length / 2 / 111000;
+            const lngOffset = width / 2 / (111000 * Math.cos(centerLat * Math.PI / 180));
+            
+            // Define corners relative to center
+            const corners = [
+              [-latOffset, -lngOffset], // Bottom-left
+              [latOffset, -lngOffset],  // Top-left
+              [latOffset, lngOffset],   // Top-right
+              [-latOffset, lngOffset]   // Bottom-right
+            ];
+            
+            // Rotate corners
+            const rad = rotation * Math.PI / 180;
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+            
+            return corners.map(([dLat, dLng]) => {
+              const rotatedLat = dLat * cos - dLng * sin;
+              const rotatedLng = dLat * sin + dLng * cos;
+              return [centerLat + rotatedLat, centerLng + rotatedLng];
+            });
+          };
+
+          const vehiclePolygon = L.polygon(createVehiclePolygon(latlng.lat, latlng.lng, initialRotation), {
+            color: '#f97316', // Orange
+            weight: 2,
+            opacity: 1,
+            fillColor: '#fdba74',
+            fillOpacity: 0.7,
+            isVehicleMarker: true,
+          }).addTo(map);
+          
+          const vehicleRect = vehiclePolygon; // Alias for compatibility
+
+          // Generate unique ID for vehicle
+          const vehicleId = `vehicle-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+          // Create a marker-like wrapper for the rectangle
+          const vehicleMarker = {
+            _isVehicle: true,
+            _rectangle: vehicleRect,
+            customData: {
+              markerId: vehicleId,
+              type: 'vehicle',
+              coords: { lat: latlng.lat, lng: latlng.lng },
+              rotation: initialRotation,
+              saved: false,
+              description: '',
+              vehicleType: '8m',
+              vehicleLength: initialLength,
+              vehicleWidth: initialWidth,
+            },
+            getLatLng: () => ({ lat: latlng.lat, lng: latlng.lng }),
+            setOpacity: () => {},
+            setIcon: () => {},
+            setLatLng: () => {},
+            on: (event, handler) => vehicleRect.on(event, handler),
+            off: (event, handler) => vehicleRect.off(event, handler),
+            // Add rotation method
+            rotate: (newRotation) => {
+              vehicleMarker.customData.rotation = newRotation;
+              const length = vehicleMarker.customData.vehicleLength || initialLength;
+              const width = vehicleMarker.customData.vehicleWidth || initialWidth;
+              const newPoints = createVehiclePolygon(latlng.lat, latlng.lng, newRotation, length, width);
+              vehicleRect.setLatLngs(newPoints);
+            },
+            // Add method to update dimensions
+            updateDimensions: (newLength, newWidth) => {
+              vehicleMarker.customData.vehicleLength = newLength;
+              vehicleMarker.customData.vehicleWidth = newWidth;
+              const rotation = vehicleMarker.customData.rotation || 0;
+              const newPoints = createVehiclePolygon(latlng.lat, latlng.lng, rotation, newLength, newWidth);
+              vehicleRect.setLatLngs(newPoints);
+              // Update tooltip
+              vehicleRect.setTooltipContent(`🚗 Engin ${newLength}m × ${newWidth}m`);
+            },
+          };
+
+          // Store the marker wrapper in the rectangle's customData
+          vehicleRect.customData = vehicleMarker.customData;
+          vehicleRect._markerWrapper = vehicleMarker;
+
+          // Add tooltip
+          vehicleRect.bindTooltip(`🚗 Engin ${initialLength}m × ${initialWidth}m`, {
+            permanent: true,
+            direction: 'center',
+            className: 'vehicle-label',
+          });
+
+          // Click to open panel
+          vehicleRect.on("click", () => {
+            if (onMarkerSelect) {
+              onMarkerSelect(vehicleMarker);
+            }
+          });
+
+          clickMarkersRef.current.push(vehicleMarker);
+
+          // Auto-select to open panel
+          if (onMarkerSelect) {
+            onMarkerSelect(vehicleMarker);
+          }
+          return;
+        }
+
+        // Standard equipment placement
         console.log("Adding marker at:", latlng);
         const m = L.marker(latlng, { draggable: true, icon: defaultIconRef.current }).addTo(map);
 
@@ -906,6 +1058,7 @@ const StaticOfflineMap = ({
 
         m.customData = {
           markerId,
+          type: 'equipment',
           equipmentId: null,
           lengthOptionId: null,
           quantity: 1,
@@ -948,7 +1101,7 @@ const StaticOfflineMap = ({
         mapInstanceRef.current._nidhogger_click_cleanup();
       }
     };
-  }, [equipmentOptions, tileServerPort, isDrawingMode, onMapClick, canPlaceMarkers, isEquipmentDrawingMode, onEquipmentDrawingClick]);
+  }, [equipmentOptions, tileServerPort, isDrawingMode, onMapClick, canPlaceMarkers, isEquipmentDrawingMode, onEquipmentDrawingClick, placementMode]);
 
   useEffect(() => {
     if (mapInstanceRef.current && selectedLocation) {
@@ -1189,6 +1342,90 @@ const StaticOfflineMap = ({
       }
     }
   }, [equipmentDrawing]);
+
+  // Vehicle preview rectangle that follows cursor when in vehicle placement mode
+  useEffect(() => {
+    if (!mapInstanceRef.current) return;
+
+    const map = mapInstanceRef.current;
+    const isVehicleMode = canPlaceMarkers && placementMode === 'vehicle';
+
+    // Remove existing vehicle preview
+    if (vehiclePreviewRef.current) {
+      map.removeLayer(vehiclePreviewRef.current);
+      vehiclePreviewRef.current = null;
+    }
+
+    if (!isVehicleMode) {
+      // Restore default cursor
+      map.getContainer().style.cursor = '';
+      return;
+    }
+
+    // Change cursor to crosshair in vehicle mode
+    map.getContainer().style.cursor = 'crosshair';
+
+    // Default vehicle dimensions (8m × 2.5m engin de blocage)
+    const vehicleWidth = 2.5; // meters
+    const vehicleLength = 8; // meters
+
+    const handleMouseMove = (e) => {
+      const { lat, lng } = e.latlng;
+      
+      // Remove previous preview rectangle
+      if (vehiclePreviewRef.current) {
+        map.removeLayer(vehiclePreviewRef.current);
+      }
+
+      // Calculate rectangle bounds based on vehicle dimensions
+      // Convert meters to degrees (approximate: 1 degree latitude ≈ 111000 meters)
+      const latOffset = vehicleLength / 2 / 111000;
+      const lngOffset = vehicleWidth / 2 / (111000 * Math.cos(lat * Math.PI / 180));
+
+      const bounds = [
+        [lat - latOffset, lng - lngOffset],
+        [lat + latOffset, lng + lngOffset]
+      ];
+
+      // Create vehicle preview rectangle
+      vehiclePreviewRef.current = L.rectangle(bounds, {
+        color: '#f97316', // Orange
+        weight: 2,
+        opacity: 0.9,
+        fillColor: '#fdba74',
+        fillOpacity: 0.6,
+        dashArray: '5, 5',
+        isVehiclePreview: true,
+      }).addTo(map);
+
+      // Add label to preview
+      vehiclePreviewRef.current.bindTooltip('🚗 Véhicule', {
+        permanent: true,
+        direction: 'center',
+        className: 'vehicle-preview-label',
+      });
+    };
+
+    const handleMouseOut = () => {
+      if (vehiclePreviewRef.current) {
+        map.removeLayer(vehiclePreviewRef.current);
+        vehiclePreviewRef.current = null;
+      }
+    };
+
+    map.on('mousemove', handleMouseMove);
+    map.on('mouseout', handleMouseOut);
+
+    return () => {
+      map.off('mousemove', handleMouseMove);
+      map.off('mouseout', handleMouseOut);
+      if (vehiclePreviewRef.current) {
+        map.removeLayer(vehiclePreviewRef.current);
+        vehiclePreviewRef.current = null;
+      }
+      map.getContainer().style.cursor = '';
+    };
+  }, [canPlaceMarkers, placementMode]);
 
   // Display event zones
   useEffect(() => {

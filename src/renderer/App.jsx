@@ -12,6 +12,7 @@ import ZoneDrawingModal from "./components/modals/ZoneDrawingModal";
 import ZoneEditModal from "./components/modals/ZoneEditModal";
 import { TransferModal } from "./components/modals/TransferModal";
 import JsonPreviewModal from "./components/modals/JsonPreviewModal";
+import PlacementModeModal from "./components/modals/PlacementModeModal";
 import { LoadingScreen } from "./components/app-shell/LoadingScreen";
 import { AuthView } from "./components/app-shell/AuthView";
 import { EventProvider, useEventContext } from "./contexts/EventContext";
@@ -33,6 +34,9 @@ function AppContent({ setIsExporting = () => { } }) {
   // Edit mode - controls if user can place points on map
   const [isEditMode, setIsEditMode] = useState(false);
 
+  // Placement mode: 'equipment' for classic equipment, 'vehicle' for security vehicles
+  const [placementMode, setPlacementMode] = useState('equipment');
+
   // Modals
   const [showChronologicalModal, setShowChronologicalModal] = useState(false);
   const [chronoListType, setChronoListType] = useState('installation');
@@ -41,6 +45,7 @@ function AppContent({ setIsExporting = () => { } }) {
   const [showZoneEditModal, setShowZoneEditModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showModal, setShowModal] = useState(false); // For JsonPreview
+  const [showPlacementModeModal, setShowPlacementModeModal] = useState(false);
 
   // Event points for order calculation
   const [eventPoints, setEventPoints] = useState([]);
@@ -545,16 +550,34 @@ function AppContent({ setIsExporting = () => { } }) {
       showNotification("Veuillez d'abord sélectionner un évènement", "warning");
       return;
     }
-    setIsEditMode((prev) => {
-      const next = !prev;
-      if (next) {
-        startEquipmentDrawing(null, []);
-        setSelectedMarker(null);
-      } else {
-        stopEquipmentDrawing();
-      }
-      return next;
-    });
+    
+    // Si on désactive le mode édition
+    if (isEditMode) {
+      setIsEditMode(false);
+      stopEquipmentDrawing();
+    } else {
+      // Si on active le mode édition, afficher la modal de choix
+      setShowPlacementModeModal(true);
+    }
+  };
+
+  // Handle placement mode selection from modal
+  const handlePlacementModeSelect = (mode) => {
+    setPlacementMode(mode);
+    setIsEditMode(true);
+    
+    // Only start equipment drawing for equipment mode, not for vehicle mode
+    if (mode === 'equipment') {
+      startEquipmentDrawing(null, []);
+    }
+    
+    setSelectedMarker(null);
+    showNotification(
+      mode === 'equipment' 
+        ? "Mode placement d'équipement activé" 
+        : "Mode placement de véhicule activé",
+      "info"
+    );
   };
 
   // Keyboard handler for zone editing (Delete key to remove vertex)
@@ -611,6 +634,8 @@ function AppContent({ setIsExporting = () => { } }) {
           onOpenChronological={handleOpenChronological}
           isEditMode={isEditMode}
           onToggleEditMode={handleToggleEditMode}
+          placementMode={placementMode}
+          onPlacementModeChange={setPlacementMode}
           isDrawingMode={zoneManagement.isDrawingMode}
           drawingPoints={zoneManagement.drawingPoints}
           onToggleDrawingMode={zoneManagement.toggleDrawingMode}
@@ -725,6 +750,7 @@ function AppContent({ setIsExporting = () => { } }) {
       onZoneClick={handleZoneClick}
       isEditingZone={zoneManagement.isEditingZone}
       canPlaceMarkers={isEditMode && !!selectedEvent}
+      placementMode={placementMode}
       // Zone geometry editing props
       editingPoints={zoneManagement.editingPoints}
       selectedVertexIndex={zoneManagement.selectedVertexIndex}
@@ -753,6 +779,12 @@ function AppContent({ setIsExporting = () => { } }) {
       )}
 
       {/* Modals */}
+      <PlacementModeModal
+        isOpen={showPlacementModeModal}
+        onClose={() => setShowPlacementModeModal(false)}
+        onSelectMode={handlePlacementModeSelect}
+      />
+
       {selectedEvent && (
         <ChronologicalListModal
           isOpen={showChronologicalModal}
