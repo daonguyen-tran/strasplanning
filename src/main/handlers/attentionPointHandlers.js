@@ -89,7 +89,7 @@ function registerAttentionPointHandlers() {
    */
   ipcMain.handle(
     "attentionPoint:create",
-    async (event, { lat, lng, description, eventId }) => {
+    async (event, { lat, lng, description, icon, eventId }) => {
       try {
         const prisma = getPrismaClient();
         if (!prisma) {
@@ -105,6 +105,7 @@ function registerAttentionPointHandlers() {
             lat,
             lng,
             description,
+            icon: icon || "AlertTriangle",
             eventId: eventId || null,
           },
           include: {
@@ -125,7 +126,7 @@ function registerAttentionPointHandlers() {
    */
   ipcMain.handle(
     "attentionPoint:update",
-    async (event, { id, lat, lng, description, eventId }) => {
+    async (event, { id, lat, lng, description, icon, eventId }) => {
       try {
         const prisma = getPrismaClient();
         if (!prisma) {
@@ -136,6 +137,7 @@ function registerAttentionPointHandlers() {
         if (lat !== undefined) updateData.lat = lat;
         if (lng !== undefined) updateData.lng = lng;
         if (description !== undefined) updateData.description = description;
+        if (icon !== undefined) updateData.icon = icon;
         if (eventId !== undefined) updateData.eventId = eventId;
 
         const point = await prisma.attentionPoint.update({
