@@ -80,6 +80,8 @@ model MapPoint {
 
   // equipments placed on this point
   equipments PointEquipment[]
+  // vehicles placed on this point
+  vehicles   VehiclePlacement[]
   // photos attached to this point
   photos     PointPhoto[]
   // Events associated with this point
@@ -126,6 +128,38 @@ model PointEquipment {
 
   @@index([pointId])
   @@index([equipmentId])
+  @@index([eventId])
+}
+
+model VehiclePlacement {
+  id      Int      @id @default(autoincrement())
+  pointId Int
+  point   MapPoint @relation(fields: [pointId], references: [id], onDelete: Cascade)
+
+  // Vehicle details
+  vehicleType   String  // e.g., "8m", "9.35m", etc.
+  vehicleLength Float   // length in meters
+  vehicleWidth  Float   // width in meters
+  rotation      Float   @default(0) // rotation angle in degrees
+
+  // Quantity (usually 1 for vehicles)
+  quantity Int @default(1)
+
+  // Geometry for the vehicle rectangle
+  geometryGeoJson String? // GeoJSON Polygon for the vehicle shape
+
+  // Installation/Removal tracking
+  installationDateTime DateTime?
+  removalDateTime      DateTime?
+
+  // Linked event (required for vehicles)
+  eventId Int
+  event   Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([pointId])
   @@index([eventId])
 }
 
@@ -196,6 +230,7 @@ model Event {
   points     EventMapPoint[]
   persons    EventPerson[]
   equipments PointEquipment[]
+  vehicles   VehiclePlacement[]
 }
 
 model EventGeometry {
