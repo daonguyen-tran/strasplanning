@@ -40,6 +40,7 @@ const StaticOfflineMap = ({
   isEditingZone = false,
   canPlaceMarkers = false,
   placementMode = "equipment", // 'equipment' or 'vehicle'
+  eventVehicles = [],
   // Nouveau système d'édition de zone
   editingPoints = [],
   selectedVertexIndex = null,
@@ -540,8 +541,12 @@ const StaticOfflineMap = ({
             "Loading points for event:",
             selectedEvent.name,
             "equipments:",
-            eventEquipments?.length || 0
+            eventEquipments?.length || 0,
+            "vehicles:",
+            eventVehicles?.length || 0
           );
+          
+          // Load equipment points
           if (eventEquipments && eventEquipments.length > 0) {
             const pointsMap = new Map();
             eventEquipments.forEach((eq) => {
@@ -561,8 +566,45 @@ const StaticOfflineMap = ({
               pointsMap.get(eq.point.id).equipments.push(eq);
             });
             points = Array.from(pointsMap.values());
-            console.log("Points loaded for event:", points.length);
           }
+          
+          // Load vehicle points
+          if (eventVehicles && eventVehicles.length > 0) {
+            const vehiclePointsMap = new Map();
+            eventVehicles.forEach(vehicle => {
+              if (!vehicle.point) {
+                console.warn("Vehicle without point:", vehicle);
+                return;
+              }
+              // Create a vehicle marker object
+              vehiclePointsMap.set(vehicle.point.id, {
+                id: vehicle.point.id,
+                lat: vehicle.point.lat,
+                lng: vehicle.point.lng,
+                vehicleData: {
+                  id: vehicle.id,
+                  type: 'vehicle',
+                  vehicleType: vehicle.vehicleType,
+                  vehicleLength: vehicle.vehicleLength,
+                  vehicleWidth: vehicle.vehicleWidth,
+                  rotation: vehicle.rotation,
+                  installationDateTime: vehicle.installationDateTime,
+                  removalDateTime: vehicle.removalDateTime,
+                }
+              });
+            });
+            // Merge vehicle points with equipment points
+            vehiclePointsMap.forEach((vehiclePoint, pointId) => {
+              const existingPoint = points.find(p => p.id === pointId);
+              if (existingPoint) {
+                existingPoint.vehicleData = vehiclePoint.vehicleData;
+              } else {
+                points.push(vehiclePoint);
+              }
+            });
+          }
+          
+          console.log("Points loaded for event:", points.length);
         }
         // Don't load points when no event is selected - points are always tied to events
 
@@ -572,18 +614,8 @@ const StaticOfflineMap = ({
           const map = mapInstanceRef.current;
 
           points.forEach((point, idx) => {
-            // Check if this point is a vehicle (description contains vehicle data)
-            let vehicleData = null;
-            try {
-              if (point.description && point.description.startsWith("{")) {
-                const parsed = JSON.parse(point.description);
-                if (parsed.type === "vehicle") {
-                  vehicleData = parsed;
-                }
-              }
-            } catch (e) {
-              // Not JSON, treat as regular point
-            }
+            // Check if this point is a vehicle
+            let vehicleData = point.vehicleData || null;
 
             if (vehicleData) {
               // Create vehicle polygon
@@ -818,7 +850,7 @@ const StaticOfflineMap = ({
     };
 
     loadMapPoints();
-  }, [equipmentOptions, selectedEvent, eventEquipments]);
+  }, [equipmentOptions, selectedEvent, eventEquipments, eventVehicles]);
 
   // Reload map points when refreshTrigger changes (after import)
   useEffect(() => {
