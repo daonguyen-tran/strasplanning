@@ -12,7 +12,8 @@ import {
   MapPin,
   Users,
   Plus,
-  X
+  X,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 
@@ -27,6 +28,7 @@ export function EventDetails({
   expandedSections,
   setExpandedSections,
   eventPoints = [],
+  attentionPoints = [],
   eventZones,
   selectedZone,
   onZoneSelect,
@@ -58,7 +60,8 @@ export function EventDetails({
   };
 
   const pointLabel = (point) => {
-    const equipmentName = point?.equipments?.[0]?.equipment?.name || point?.equipment?.name;
+    const equipmentName =
+      point?.equipments?.[0]?.equipment?.name || point?.equipment?.name;
     if (equipmentName) return equipmentName;
     if (point?.description) return point.description;
     if (point?.lat && point?.lng) {
@@ -82,7 +85,9 @@ export function EventDetails({
               Retour aux événements
             </Button>
             <div className="flex-1 space-y-1">
-              <p className="text-sm font-semibold text-gray-900">{event.name}</p>
+              <p className="text-sm font-semibold text-gray-900">
+                {event.name}
+              </p>
 
               <p className="text-xs text-gray-500">
                 {formatDate(event.startDate)} - {formatDate(event.endDate)}
@@ -141,15 +146,22 @@ export function EventDetails({
                 Zones ({eventZones.length})
               </span>
             </div>
-            {expandedSections.zones ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            {expandedSections.zones ? (
+              <ChevronDown size={14} />
+            ) : (
+              <ChevronRight size={14} />
+            )}
           </button>
 
           {expandedSections.zones && (
             <div className="px-3 pb-3 space-y-2">
               <button
                 onClick={onToggleDrawingMode}
-                className={`w-full px-3 py-2 text-sm rounded-lg border ${isDrawingMode ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-gray-50 text-gray-800"
-                  }`}
+                className={`w-full px-3 py-2 text-sm rounded-lg border ${
+                  isDrawingMode
+                    ? "border-gray-900 bg-gray-900 text-white"
+                    : "border-gray-200 bg-gray-50 text-gray-800"
+                }`}
               >
                 {isDrawingMode ? "Annuler le tracé" : "Tracer une zone"}
               </button>
@@ -157,7 +169,11 @@ export function EventDetails({
                 <div className="flex items-center gap-2 text-xs text-gray-600">
                   <ListOrdered size={12} />
                   <span>{drawingPoints.length} points</span>
-                  {hasUnsavedZoneChanges && <span className="text-red-600 font-semibold">Non enregistré</span>}
+                  {hasUnsavedZoneChanges && (
+                    <span className="text-red-600 font-semibold">
+                      Non enregistré
+                    </span>
+                  )}
                 </div>
               )}
               <div className="space-y-1 max-h-48 overflow-y-auto panel-scrollbar pr-1">
@@ -165,13 +181,21 @@ export function EventDetails({
                   <div
                     key={zone.id}
                     onClick={() => onZoneSelect(zone)}
-                    className={`p-2 rounded-lg border cursor-pointer ${selectedZone?.id === zone.id ? "border-gray-900 bg-gray-100" : "border-gray-200 hover:bg-gray-50"
-                      }`}
+                    className={`p-2 rounded-lg border cursor-pointer ${
+                      selectedZone?.id === zone.id
+                        ? "border-gray-900 bg-gray-100"
+                        : "border-gray-200 hover:bg-gray-50"
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: zone.color || "#111827" }} />
-                        <p className="text-sm font-medium text-gray-800">{zone.name || "Zone"}</p>
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{ backgroundColor: zone.color || "#111827" }}
+                        />
+                        <p className="text-sm font-medium text-gray-800">
+                          {zone.name || "Zone"}
+                        </p>
                       </div>
                       <div className="flex items-center gap-1">
                         <button
@@ -202,14 +226,21 @@ export function EventDetails({
               {selectedZone && (
                 <div className="space-y-2">
                   <button
-                    className={`w-full px-3 py-2 text-sm rounded-lg border ${isEditingZoneGeometry ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-gray-50 text-gray-800"
-                      }`}
+                    className={`w-full px-3 py-2 text-sm rounded-lg border ${
+                      isEditingZoneGeometry
+                        ? "border-gray-900 bg-gray-900 text-white"
+                        : "border-gray-200 bg-gray-50 text-gray-800"
+                    }`}
                     onClick={onToggleEditZoneGeometry}
                   >
-                    {isEditingZoneGeometry ? "Quitter l'édition de zone" : "Éditer la géométrie de la zone"}
+                    {isEditingZoneGeometry
+                      ? "Quitter l'édition de zone"
+                      : "Éditer la géométrie de la zone"}
                   </button>
                   {hasUnsavedZoneChanges && (
-                    <p className="text-xs text-red-600">Modifications non enregistrées</p>
+                    <p className="text-xs text-red-600">
+                      Modifications non enregistrées
+                    </p>
                   )}
                 </div>
               )}
@@ -241,9 +272,15 @@ export function EventDetails({
           >
             <div className="flex items-center gap-2">
               <ListOrdered size={14} className="text-gray-600" />
-              <span className="text-sm font-semibold text-gray-800">Équipements de sécurité</span>
+              <span className="text-sm font-semibold text-gray-800">
+                Équipements de sécurité
+              </span>
             </div>
-            {expandedSections.points ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            {expandedSections.points ? (
+              <ChevronDown size={14} />
+            ) : (
+              <ChevronRight size={14} />
+            )}
           </button>
           {expandedSections.points && (
             <div className="px-3 pb-3 space-y-2">
@@ -257,7 +294,9 @@ export function EventDetails({
 
               <div className="space-y-1 max-h-48 overflow-y-auto panel-scrollbar pr-1">
                 {eventPoints.length === 0 ? (
-                  <p className="text-xs text-gray-500 text-center py-2">Aucun équipement</p>
+                  <p className="text-xs text-gray-500 text-center py-2">
+                    Aucun équipement
+                  </p>
                 ) : (
                   eventPoints.map((point) => (
                     <button
@@ -265,9 +304,67 @@ export function EventDetails({
                       onClick={() => onNavigateToPoint?.(point)}
                       className="w-full px-2 py-1.5 text-xs text-left text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 flex items-center gap-2 group"
                     >
-                      <MapPin size={12} className="text-gray-400 flex-shrink-0" />
-                      <span className="flex-1 truncate">{pointLabel(point)}</span>
-                      <Navigation size={12} className="text-gray-400 opacity-0 group-hover:opacity-100" />
+                      <MapPin
+                        size={12}
+                        className="text-gray-400 flex-shrink-0"
+                      />
+                      <span className="flex-1 truncate">
+                        {pointLabel(point)}
+                      </span>
+                      <Navigation
+                        size={12}
+                        className="text-gray-400 opacity-0 group-hover:opacity-100"
+                      />
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="border rounded-lg border-gray-200">
+          <button
+            className="w-full px-3 py-2 flex items-center justify-between text-left"
+            onClick={() => toggleSection("attentionPoints")}
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={14} className="text-gray-600" />
+              <span className="text-sm font-semibold text-gray-800">
+                Points d'attention ({attentionPoints.length})
+              </span>
+            </div>
+            {expandedSections.attentionPoints ? (
+              <ChevronDown size={14} />
+            ) : (
+              <ChevronRight size={14} />
+            )}
+          </button>
+          {expandedSections.attentionPoints && (
+            <div className="px-3 pb-3 space-y-2">
+              <div className="space-y-1 max-h-48 overflow-y-auto panel-scrollbar pr-1">
+                {attentionPoints.length === 0 ? (
+                  <p className="text-xs text-gray-500 text-center py-2">
+                    Aucun point d'attention
+                  </p>
+                ) : (
+                  attentionPoints.map((point) => (
+                    <button
+                      key={point.id}
+                      onClick={() => onNavigateToPoint?.(point)}
+                      className="w-full px-2 py-1.5 text-xs text-left text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 flex items-center gap-2 group"
+                    >
+                      <AlertTriangle
+                        size={12}
+                        className="text-gray-600 flex-shrink-0"
+                      />
+                      <span className="flex-1 truncate">
+                        {point.description}
+                      </span>
+                      <Navigation
+                        size={12}
+                        className="text-gray-400 opacity-0 group-hover:opacity-100"
+                      />
                     </button>
                   ))
                 )}
@@ -287,7 +384,11 @@ export function EventDetails({
                 Équipe ({eventPersons.length})
               </span>
             </div>
-            {expandedSections.persons ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            {expandedSections.persons ? (
+              <ChevronDown size={14} />
+            ) : (
+              <ChevronRight size={14} />
+            )}
           </button>
 
           {expandedSections.persons && (
@@ -324,13 +425,13 @@ export function EventDetails({
                 onClick={() => {
                   setShowPersonSelector(!showPersonSelector);
                   if (!showPersonSelector) {
-                    setPersonSearchQuery('');
+                    setPersonSearchQuery("");
                   }
                 }}
                 className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100 flex items-center justify-center gap-2"
               >
                 <Plus size={14} />
-                {showPersonSelector ? 'Fermer' : 'Gérer les personnes'}
+                {showPersonSelector ? "Fermer" : "Gérer les personnes"}
               </button>
 
               {/* Person selector with search */}
@@ -356,12 +457,15 @@ export function EventDetails({
                     <div className="p-2 max-h-48 overflow-y-auto panel-scrollbar">
                       <div className="space-y-0.5">
                         {allPersons
-                          .filter(person => {
+                          .filter((person) => {
                             if (!personSearchQuery) return true;
                             const query = personSearchQuery.toLowerCase();
-                            const fullName = `${person.firstName} ${person.lastName}`.toLowerCase();
-                            const email = person.email?.toLowerCase() || '';
-                            return fullName.includes(query) || email.includes(query);
+                            const fullName =
+                              `${person.firstName} ${person.lastName}`.toLowerCase();
+                            const email = person.email?.toLowerCase() || "";
+                            return (
+                              fullName.includes(query) || email.includes(query)
+                            );
                           })
                           .map((person) => (
                             <label
@@ -370,7 +474,9 @@ export function EventDetails({
                             >
                               <input
                                 type="checkbox"
-                                checked={eventPersons.some(p => p.id === person.id)}
+                                checked={eventPersons.some(
+                                  (p) => p.id === person.id
+                                )}
                                 onChange={() => onTogglePerson(person.id)}
                                 className="rounded text-gray-600"
                               />

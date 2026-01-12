@@ -590,7 +590,7 @@ const StaticOfflineMap = ({
             "vehicles:",
             eventVehicles?.length || 0
           );
-          
+
           // Load equipment points
           if (eventEquipments && eventEquipments.length > 0) {
             const pointsMap = new Map();
@@ -612,11 +612,11 @@ const StaticOfflineMap = ({
             });
             points = Array.from(pointsMap.values());
           }
-          
+
           // Load vehicle points
           if (eventVehicles && eventVehicles.length > 0) {
             const vehiclePointsMap = new Map();
-            eventVehicles.forEach(vehicle => {
+            eventVehicles.forEach((vehicle) => {
               if (!vehicle.point) {
                 console.warn("Vehicle without point:", vehicle);
                 return;
@@ -628,19 +628,19 @@ const StaticOfflineMap = ({
                 lng: vehicle.point.lng,
                 vehicleData: {
                   id: vehicle.id,
-                  type: 'vehicle',
+                  type: "vehicle",
                   vehicleType: vehicle.vehicleType,
                   vehicleLength: vehicle.vehicleLength,
                   vehicleWidth: vehicle.vehicleWidth,
                   rotation: vehicle.rotation,
                   installationDateTime: vehicle.installationDateTime,
                   removalDateTime: vehicle.removalDateTime,
-                }
+                },
               });
             });
             // Merge vehicle points with equipment points
             vehiclePointsMap.forEach((vehiclePoint, pointId) => {
-              const existingPoint = points.find(p => p.id === pointId);
+              const existingPoint = points.find((p) => p.id === pointId);
               if (existingPoint) {
                 existingPoint.vehicleData = vehiclePoint.vehicleData;
               } else {
@@ -648,7 +648,7 @@ const StaticOfflineMap = ({
               }
             });
           }
-          
+
           console.log("Points loaded for event:", points.length);
         }
         // Don't load points when no event is selected - points are always tied to events
@@ -1120,10 +1120,14 @@ const StaticOfflineMap = ({
         });
         attentionPointsRef.current = [];
 
-        // Load attention points from API
-        const response = selectedEvent
-          ? await api.attentionPoint.getByEvent(selectedEvent.id)
-          : await api.attentionPoint.getAll();
+        // Only load attention points if an event is selected
+        if (!selectedEvent) {
+          console.log("No event selected, not loading attention points");
+          return;
+        }
+
+        // Load attention points from API for the selected event
+        const response = await api.attentionPoint.getByEvent(selectedEvent.id);
 
         if (response && response.success && response.data) {
           const points = response.data;
@@ -2272,6 +2276,10 @@ const StaticOfflineMap = ({
                             attentionPointsRef.current.filter(
                               (m) => m !== marker
                             );
+                          // Refresh attention points list in sidebar if available
+                          if (window.refreshAttentionPoints) {
+                            window.refreshAttentionPoints();
+                          }
                         } else {
                           alert(
                             "Erreur lors de la suppression du point d'attention"
@@ -2291,6 +2299,11 @@ const StaticOfflineMap = ({
 
                 // Open the popup to show the newly created point
                 marker.openPopup();
+
+                // Refresh attention points list in sidebar if available
+                if (window.refreshAttentionPoints) {
+                  window.refreshAttentionPoints();
+                }
               }
 
               console.log("Attention point created successfully:", result.data);
