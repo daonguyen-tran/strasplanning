@@ -41,6 +41,7 @@ const StaticOfflineMap = ({
   canPlaceMarkers = false,
   placementMode = "equipment", // 'equipment' or 'vehicle'
   eventVehicles = [],
+  showEquipmentNames = true,
   // Nouveau système d'édition de zone
   editingPoints = [],
   selectedVertexIndex = null,
@@ -175,6 +176,14 @@ const StaticOfflineMap = ({
       const tooltip = line.getTooltip?.();
       const el = tooltip?.getElement?.();
       if (el) {
+        // Si showEquipmentNames est false, masquer complètement les tooltips
+        if (!showEquipmentNames) {
+          el.style.opacity = 0;
+          el.style.display = "none";
+          el.style.pointerEvents = "none";
+          return;
+        }
+
         // Masquer complètement en dessous du zoom 13
         if (zoomLevel < 13) {
           el.style.opacity = 0;
@@ -212,7 +221,7 @@ const StaticOfflineMap = ({
         }
       }
     });
-  }, []);
+  }, [showEquipmentNames]);
 
   // Fonction d'export en PDF
   const exportMapToPDF = async () => {
@@ -1197,6 +1206,13 @@ const StaticOfflineMap = ({
     handleZoom();
     return () => map.off("zoomend", handleZoom);
   }, [updateEquipmentTooltipVisibility]);
+
+  // Update tooltip visibility when showEquipmentNames changes
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    updateEquipmentTooltipVisibility(map.getZoom());
+  }, [showEquipmentNames, updateEquipmentTooltipVisibility]);
 
   useEffect(() => {
     // Initialize map (only once) and wait for tile server port

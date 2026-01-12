@@ -4,6 +4,7 @@ import { QrCode } from "lucide-react";
 import StaticOfflineMap from "./components/map/StaticOfflineMap";
 import Search from "./components/search/Search";
 import ExportPDFExcelButton from "./components/controls/ExportPDFExcelButton";
+import ToggleEquipmentNamesButton from "./components/controls/ToggleEquipmentNamesButton";
 import PointDetailsPanel from "./components/panels/PointDetailsPanel";
 import { Notification, useNotification } from "./components/feedback/Notification";
 import EventSidebar from "./components/panels/EventSidebar";
@@ -36,6 +37,9 @@ function AppContent({ setIsExporting = () => { } }) {
 
   // Placement mode: 'equipment' for classic equipment, 'vehicle' for security vehicles
   const [placementMode, setPlacementMode] = useState('equipment');
+
+  // Toggle equipment names visibility on map
+  const [showEquipmentNames, setShowEquipmentNames] = useState(true);
 
   // Modals
   const [showChronologicalModal, setShowChronologicalModal] = useState(false);
@@ -766,6 +770,10 @@ function AppContent({ setIsExporting = () => { } }) {
           {isEditMode ? "Desactiver l'edition" : "Activer l'edition"}
         </button>
       )}
+      <ToggleEquipmentNamesButton
+        showNames={showEquipmentNames}
+        onToggle={() => setShowEquipmentNames(!showEquipmentNames)}
+      />
       <QrCodeButton onClick={() => setShowTransferModal(true)} />
       <ExportPDFExcelButton
         onExportPDF={triggerExportPDF}
@@ -832,6 +840,7 @@ function AppContent({ setIsExporting = () => { } }) {
       isEditingZone={zoneManagement.isEditingZone}
       canPlaceMarkers={isEditMode && !!selectedEvent}
       placementMode={placementMode}
+      showEquipmentNames={showEquipmentNames}
       // Zone geometry editing props
       editingPoints={zoneManagement.editingPoints}
       selectedVertexIndex={zoneManagement.selectedVertexIndex}
