@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import api from "../../services/api";
 import AttentionPointModal from "../modals/AttentionPointModal";
+import ConfirmDialog from "../ui/ConfirmDialog";
 
 // Icon mapping for attention points with colors
 const ICON_MAP = {
@@ -112,6 +113,13 @@ const StaticOfflineMap = ({
   const [attentionPointModal, setAttentionPointModal] = useState({
     isOpen: false,
     latlng: null,
+  });
+
+  // Delete confirmation state for attention points
+  const [deleteConfirmation, setDeleteConfirmation] = useState({
+    isOpen: false,
+    pointId: null,
+    marker: null,
   });
 
   // Store attention points
@@ -1411,23 +1419,12 @@ const StaticOfflineMap = ({
                 deleteBtn.onmouseleave = () => {
                   deleteBtn.style.background = "#fee2e2";
                 };
-                deleteBtn.onclick = async () => {
-                  if (
-                    window.confirm(
-                      "Êtes-vous sûr de vouloir supprimer ce point d'attention ?"
-                    )
-                  ) {
-                    const result = await api.attentionPoint.delete(point.id);
-                    if (result.success) {
-                      map.removeLayer(marker);
-                      attentionPointsRef.current =
-                        attentionPointsRef.current.filter((m) => m !== marker);
-                    } else {
-                      alert(
-                        "Erreur lors de la suppression du point d'attention"
-                      );
-                    }
-                  }
+                deleteBtn.onclick = () => {
+                  setDeleteConfirmation({
+                    isOpen: true,
+                    pointId: point.id,
+                    marker: marker,
+                  });
                 };
               }
             });
@@ -2505,31 +2502,12 @@ const StaticOfflineMap = ({
                     deleteBtn.onmouseleave = () => {
                       deleteBtn.style.background = "#fee2e2";
                     };
-                    deleteBtn.onclick = async () => {
-                      if (
-                        window.confirm(
-                          "Êtes-vous sûr de vouloir supprimer ce point d'attention ?"
-                        )
-                      ) {
-                        const deleteResult = await api.attentionPoint.delete(
-                          point.id
-                        );
-                        if (deleteResult.success) {
-                          map.removeLayer(marker);
-                          attentionPointsRef.current =
-                            attentionPointsRef.current.filter(
-                              (m) => m !== marker
-                            );
-                          // Refresh attention points list in sidebar if available
-                          if (window.refreshAttentionPoints) {
-                            window.refreshAttentionPoints();
-                          }
-                        } else {
-                          alert(
-                            "Erreur lors de la suppression du point d'attention"
-                          );
-                        }
-                      }
+                    deleteBtn.onclick = () => {
+                      setDeleteConfirmation({
+                        isOpen: true,
+                        pointId: point.id,
+                        marker: marker,
+                      });
                     };
                   }
                 });
@@ -2562,6 +2540,41 @@ const StaticOfflineMap = ({
             alert("Erreur lors de la création du point d'attention");
           }
         }}
+      />
+
+      {/* Confirm Dialog for Attention Point Deletion */}
+      <ConfirmDialog
+        isOpen={deleteConfirmation.isOpen}
+        title="Supprimer le point d'attention"
+        message="Êtes-vous sûr de vouloir supprimer ce point d'attention ?"
+        confirmLabel="Supprimer"
+        cancelLabel="Annuler"
+        variant="danger"
+        onConfirm={async () => {
+          const { pointId, marker } = deleteConfirmation;
+          if (pointId && marker) {
+            const result = await api.attentionPoint.delete(pointId);
+            if (result.success) {
+              const map = mapInstanceRef.current;
+              if (map) {
+                map.removeLayer(marker);
+              }
+              attentionPointsRef.current = attentionPointsRef.current.filter(
+                (m) => m !== marker
+              );
+              // Refresh attention points list in sidebar if available
+              if (window.refreshAttentionPoints) {
+                window.refreshAttentionPoints();
+              }
+            } else {
+              alert("Erreur lors de la suppression du point d'attention");
+            }
+          }
+          setDeleteConfirmation({ isOpen: false, pointId: null, marker: null });
+        }}
+        onClose={() =>
+          setDeleteConfirmation({ isOpen: false, pointId: null, marker: null })
+        }
       />
     </div>
   );
