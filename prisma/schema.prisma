@@ -296,6 +296,7 @@ model AttentionPoint {
   lat         Float
   lng         Float
   description String
+  icon        String   @default("AlertTriangle") // Icon name
   eventId     Int?
   event       Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
