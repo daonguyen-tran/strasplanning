@@ -78,6 +78,17 @@ contextBridge.exposeInMainWorld("electronAPI", {
     delete: (personId) => ipcRenderer.invoke("person:delete", personId),
   },
 
+  // Attention point operations
+  attentionPoint: {
+    getAll: () => ipcRenderer.invoke("attentionPoint:getAll"),
+    getByEvent: (eventId) =>
+      ipcRenderer.invoke("attentionPoint:getByEvent", eventId),
+    getById: (id) => ipcRenderer.invoke("attentionPoint:getById", id),
+    create: (data) => ipcRenderer.invoke("attentionPoint:create", data),
+    update: (data) => ipcRenderer.invoke("attentionPoint:update", data),
+    delete: (id) => ipcRenderer.invoke("attentionPoint:delete", id),
+  },
+
   // Listen for import results
   onImportResult: (callback) => {
     ipcRenderer.on("import:result", (event, result) => callback(result));
