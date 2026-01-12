@@ -54,7 +54,7 @@ function AppContent({ setIsExporting = () => { } }) {
   const { notification, showNotification } = useNotification();
 
   // Event context
-  const { selectedEvent, eventZones, eventEquipments, selectEvent, refreshEventEquipments } = useEventContext();
+  const { selectedEvent, eventZones, eventEquipments, eventVehicles, selectEvent, refreshEventEquipments, refreshEventVehicles } = useEventContext();
 
   // Zone management hook
   const zoneManagement = useZoneManagement(showNotification);
@@ -377,33 +377,80 @@ function AppContent({ setIsExporting = () => { } }) {
       let pointId = marker.customData.dbPointId;
 
       if (!pointId) {
-        // Prepare description with vehicle data if it's a vehicle
-        const description = isVehicle 
-          ? JSON.stringify({
-              type: 'vehicle',
-              rotation: formData.rotation || 0,
-              vehicleType: formData.vehicleType,
-              vehicleLength: formData.vehicleLength,
-              vehicleWidth: formData.vehicleWidth,
-            })
-          : null;
-
         const createResult = await api.mapPoint.create({
           lat: coords.lat,
           lng: coords.lng,
-          description,
+          description: null, // Vehicle data now stored in VehiclePlacement table
           group: formData.group || null,
           order: formData.order || 0,
           equipments: [],
         });
 
         if (!createResult?.success) {
-          showNotification("Erreur lors de la crÃ©ation du point.", "error");
+          showNotification("Erreur lors de la création du point.", "error");
           return;
         }
 
         pointId = createResult.data.id;
         marker.customData.dbPointId = pointId;
+      }
+
+      // Handle vehicle placement
+      if (isVehicle) {
+        if (!selectedEvent) {
+          showNotification("Veuillez sélectionner un événement avant de placer un véhicule.", "error");
+          return;
+        }
+
+        // Calculate vehicle geometry (polygon for the rectangle)
+        const vehicleGeometry = marker._rectangle ? {
+          type: "Polygon",
+          coordinates: [marker._rectangle.getLatLngs()[0].map(latlng => [latlng.lng, latlng.lat])]
+        } : null;
+
+        if (marker.customData.dbVehicleId) {
+          // Update existing vehicle
+          const updateResult = await api.vehicle.update({
+            id: parseInt(marker.customData.dbVehicleId, 10),
+            vehicleType: formData.vehicleType,
+            vehicleLength: formData.vehicleLength,
+            vehicleWidth: formData.vehicleWidth,
+            rotation: formData.rotation || 0,
+            quantity: 1,
+            installationDateTime: formData.installationDateTime || null,
+            removalDateTime: formData.removalDateTime || null,
+            eventId: selectedEvent.id,
+            geometry: vehicleGeometry,
+          });
+
+          if (!updateResult || !updateResult.success) {
+            showNotification("Erreur lors de la mise à jour du véhicule.", "error");
+            console.error("Update vehicle failed:", updateResult);
+            return;
+          }
+        } else {
+          // Create new vehicle placement
+          const addResult = await api.vehicle.add({
+            pointId: parseInt(pointId, 10),
+            vehicleType: formData.vehicleType,
+            vehicleLength: formData.vehicleLength,
+            vehicleWidth: formData.vehicleWidth,
+            rotation: formData.rotation || 0,
+            quantity: 1,
+            installationDateTime: formData.installationDateTime || null,
+            removalDateTime: formData.removalDateTime || null,
+            eventId: selectedEvent.id,
+            geometry: vehicleGeometry,
+          });
+
+          if (!addResult || !addResult.success) {
+            showNotification("Erreur lors de l'ajout du véhicule.", "error");
+            console.error("Add vehicle failed:", addResult);
+            return;
+          }
+
+          marker.customData.dbVehicleId = addResult.data.id;
+        }
       }
 
       // Only create equipment if it's not a vehicle
@@ -454,10 +501,11 @@ function AppContent({ setIsExporting = () => { } }) {
         }
       }
 
-      showNotification("Point sauvegardÃ© avec succÃ¨s.", "success");
+      showNotification("Point sauvegardé avec succès.", "success");
 
-      // Refresh the equipments in context (to update map markers)
+      // Refresh the equipments and vehicles in context (to update map markers)
       await refreshEventEquipments();
+      await refreshEventVehicles();
 
       // Refresh the points list in Event sidebar
       if (window.refreshEventPoints) {
@@ -777,6 +825,7 @@ function AppContent({ setIsExporting = () => { } }) {
       onEquipmentDrawingClick={handleEquipmentDrawingClick}
       eventZones={eventZones}
       eventEquipments={eventEquipments}
+      eventVehicles={eventVehicles}
       selectedEvent={selectedEvent}
       selectedZone={zoneManagement.selectedZone}
       onZoneClick={handleZoneClick}

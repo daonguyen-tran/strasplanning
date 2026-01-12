@@ -427,6 +427,78 @@ const api = {
     },
   },
 
+  // Event API
+  event: {
+    getAll: () => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.getAll();
+    },
+    getById: (eventId) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.getById(eventId);
+    },
+    create: (eventData) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.create(eventData);
+    },
+    update: (eventId, eventData) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.update(eventId, eventData);
+    },
+    delete: (eventId) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.delete(eventId);
+    },
+    addMapPoint: (eventId, mapPointId, description) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.addMapPoint(eventId, mapPointId, description);
+    },
+    removeMapPoint: (eventId, mapPointId) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.removeMapPoint(eventId, mapPointId);
+    },
+    getPoints: (eventId) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.getPoints(eventId);
+    },
+  },
+
+  // Vehicle operations
+  vehicle: {
+    add: (data) => {
+      if (!isElectronAvailable()) {
+        return Promise.reject(new Error("electronAPI not available"));
+      }
+      return window.electronAPI.vehicle.add(data);
+    },
+    update: (data) => {
+      if (!isElectronAvailable()) {
+        return Promise.reject(new Error("electronAPI not available"));
+      }
+      return window.electronAPI.vehicle.update(data);
+    },
+    remove: (vehicleId) => {
+      if (!isElectronAvailable()) {
+        return Promise.reject(new Error("electronAPI not available"));
+      }
+      return window.electronAPI.vehicle.remove(vehicleId);
+    },
+    getByEvent: (eventId) => {
+      if (!isElectronAvailable()) {
+        return Promise.reject(new Error("electronAPI not available"));
+      }
+      return window.electronAPI.vehicle.getByEvent(eventId);
+    },
+  },
+
   // User Preferences API
   userPreferences: {
     get: async () => {

@@ -45,6 +45,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
   removeEquipmentFromPoint: (pointEquipmentId) =>
     ipcRenderer.invoke("mapPoint:removeEquipment", pointEquipmentId),
 
+  // Vehicle operations
+  vehicle: {
+    add: (data) => ipcRenderer.invoke("vehicle:add", data),
+    update: (data) => ipcRenderer.invoke("vehicle:update", data),
+    remove: (vehicleId) => ipcRenderer.invoke("vehicle:remove", vehicleId),
+    getByEvent: (eventId) => ipcRenderer.invoke("vehicle:getByEvent", eventId),
+  },
+
   // Event operations
   event: {
     getAll: () => ipcRenderer.invoke("event:getAll"),
@@ -57,6 +65,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
     getPersons: (eventId) => ipcRenderer.invoke("event:getPersons", eventId),
     setPersons: (eventId, personIds) =>
       ipcRenderer.invoke("event:setPersons", eventId, personIds),
+    addMapPoint: (eventId, mapPointId, description) =>
+      ipcRenderer.invoke("event:addMapPoint", eventId, mapPointId, description),
+    removeMapPoint: (eventId, mapPointId) =>
+      ipcRenderer.invoke("event:removeMapPoint", eventId, mapPointId),
     addZone: (eventId, zoneData) =>
       ipcRenderer.invoke("event:addZone", eventId, zoneData),
     updateZone: (zoneId, zoneData) =>

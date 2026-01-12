@@ -17,6 +17,7 @@ export const EventProvider = ({ children }) => {
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [eventZones, setEventZones] = useState([]);
   const [eventEquipments, setEventEquipments] = useState([]);
+  const [eventVehicles, setEventVehicles] = useState([]);
   const [loading, setLoading] = useState(false);
 
   /**
@@ -37,6 +38,9 @@ export const EventProvider = ({ children }) => {
       
       // Charger les équipements de l'événement
       await loadEventEquipments(event.id);
+      
+      // Charger les véhicules de l'événement
+      await loadEventVehicles(event.id);
     } catch (error) {
       console.error('Error selecting event:', error);
       throw error;
@@ -85,6 +89,23 @@ export const EventProvider = ({ children }) => {
   }, []);
 
   /**
+   * Charge les véhicules d'un événement
+   */
+  const loadEventVehicles = useCallback(async (eventId) => {
+    try {
+      const result = await window.electronAPI.event.getById(eventId);
+      if (result.success && result.data.vehicles) {
+        setEventVehicles(result.data.vehicles);
+      } else {
+        setEventVehicles([]);
+      }
+    } catch (error) {
+      console.error('Error loading event vehicles:', error);
+      setEventVehicles([]);
+    }
+  }, []);
+
+  /**
    * Rafraîchit les zones de l'événement actuel
    */
   const refreshEventZones = useCallback(async () => {
@@ -103,12 +124,22 @@ export const EventProvider = ({ children }) => {
   }, [selectedEvent, loadEventEquipments]);
 
   /**
+   * Rafraîchit les véhicules de l'événement actuel
+   */
+  const refreshEventVehicles = useCallback(async () => {
+    if (selectedEvent) {
+      await loadEventVehicles(selectedEvent.id);
+    }
+  }, [selectedEvent, loadEventVehicles]);
+
+  /**
    * Déselectionne l'événement et nettoie les données
    */
   const clearEvent = useCallback(() => {
     setSelectedEvent(null);
     setEventZones([]);
     setEventEquipments([]);
+    setEventVehicles([]);
   }, []);
 
   /**
@@ -146,6 +177,7 @@ export const EventProvider = ({ children }) => {
     selectedEvent,
     eventZones,
     eventEquipments,
+    eventVehicles,
     loading,
     
     // Actions principales
@@ -161,6 +193,9 @@ export const EventProvider = ({ children }) => {
     
     // Actions équipements
     refreshEventEquipments,
+    
+    // Actions véhicules
+    refreshEventVehicles,
   };
 
   return (
