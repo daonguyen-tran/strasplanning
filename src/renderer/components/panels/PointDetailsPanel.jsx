@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { X, Edit, Trash2, Save, AlertCircle, ChevronDown, Image, ZoomIn, Info } from "lucide-react";
+import { X, Edit, Trash2, Save, AlertCircle, ChevronDown, Image, ZoomIn, Info, RotateCw, RotateCcw } from "lucide-react";
 import { ConfirmDialog } from "../ui";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { validateInstallationDates, validateDatesWithinEvent } from "../../utils/validators/equipmentValidators";
-import { findZoneContainingPoint, calculateNextOrder } from "../../utils/geometry";
+import { findZoneContainingPoint, calculateNextOrder, calculatePolylineLength } from "../../utils/geometry";
 import api from "../../services/api";
 
 const SectionCard = ({ title, children, actions }) => (
@@ -30,16 +30,26 @@ const Pill = ({ children }) => (
   </span>
 );
 
+const POLYLINE_CATEGORIES = ["BARRIERE_VAUBAN", "BARRIERE_HERAS", "GBA", "BLOC_BETON"];
+
 export default function PointDetailsPanel({
   marker,
   equipmentOptions,
   selectedEvent,
   eventZones = [],
   eventPoints = [],
+  equipmentDrawing,
+  drawingLength = 0,
+  onStartPolyline,
+  onCancelPolyline,
+  onFinalizePolyline,
+  onResetPolyline,
   onClose,
   onDelete,
   onSave,
 }) {
+  const normalizePolyline = (pts = []) =>
+    (pts || []).map((p) => (Array.isArray(p) ? { lat: p[0], lng: p[1] } : p));
   // Auto-open in edit mode if marker is not saved
   const [isEditing, setIsEditing] = useState(!marker?.customData?.saved);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -122,13 +132,62 @@ export default function PointDetailsPanel({
       zoneId: marker?.customData?.zoneId || (detectedZone?.id || null),
       order: order,
       completed: marker?.customData?.completed || false,
+      polyline: normalizePolyline(marker?.customData?.polyline || []),
+      drawnLength: marker?.customData?.drawnLength || null,
+      rotation: marker?.customData?.rotation || 0,
+      vehicleType: marker?.customData?.vehicleType || '8m',
+      vehicleLength: marker?.customData?.vehicleLength || 8,
+      vehicleWidth: marker?.customData?.vehicleWidth || 2.5,
     };
   });
 
   const customData = marker?.customData || {};
+  const isVehicle = customData.type === 'vehicle';
+  
+  // Vehicle types with dimensions (length x width in meters)
+  const vehicleTypes = [
+    { id: '8m', label: 'Engin 8m × 2.5m', length: 8, width: 2.5 },
+    { id: '9.35m', label: 'Engin 9.35m × 2.5m', length: 9.35, width: 2.5 },
+    { id: '9.5m', label: 'Engin 9.5m × 2.5m', length: 9.5, width: 2.5 },
+    { id: '11m', label: 'Engin 11m × 3m', length: 11, width: 3 },
+    { id: '16m', label: 'Engin 16m × 3m', length: 16, width: 3 },
+  ];
+  
   const selectedEquipment = equipmentOptions.find(
     (e) => String(e.value) === String(formData.equipmentId)
   );
+  const selectedLengthOption = selectedEquipment?.lengths?.find(
+    (l) => String(l.id) === String(formData.lengthOptionId)
+  );
+  const supportsPolyline =
+    !isVehicle && selectedEquipment && POLYLINE_CATEGORIES.includes(selectedEquipment.category);
+  const markerId = marker?.customData?.markerId || marker?.customData?.dbPointId || null;
+  const drawingForMarker = equipmentDrawing && equipmentDrawing.markerId && markerId
+    ? equipmentDrawing.markerId === markerId
+    : false;
+  const activeDrawingPoints = drawingForMarker
+    ? (equipmentDrawing?.points || [])
+    : (formData.polyline || []);
+  const activeDrawingLength = drawingForMarker
+    ? (drawingLength || formData.drawnLength || (formData.polyline?.length ? calculatePolylineLength(formData.polyline) : 0))
+    : (formData.drawnLength || (formData.polyline?.length ? calculatePolylineLength(formData.polyline) : 0));
+  const suggestedQuantity = supportsPolyline && selectedLengthOption?.lengthMeters
+    ? Math.max(1, Math.ceil((activeDrawingLength || 0) / selectedLengthOption.lengthMeters))
+    : null;
+  const allowMapInteraction = Boolean(equipmentDrawing?.isActive);
+  // Hide default pin when working on polyline-friendly equipment
+  useEffect(() => {
+    if (supportsPolyline && marker?.setOpacity) {
+      marker.setOpacity(0);
+    } else if (marker?.setOpacity) {
+      marker.setOpacity(1);
+    }
+    return () => {
+      if (marker?.setOpacity) {
+        marker.setOpacity(1);
+      }
+    };
+  }, [supportsPolyline, marker]);
 
   // Unique radio group name based on marker ID
   const radioGroupName = `panel-length-${marker?.customData?.markerId || 'default'}`;
@@ -182,11 +241,14 @@ export default function PointDetailsPanel({
     // Validate all required fields
     const errors = {};
 
-    if (!formData.equipmentId) {
-      errors.equipmentId = "Veuillez sélectionner un équipement";
-    }
-    if (!formData.lengthOptionId) {
-      errors.lengthOptionId = "Veuillez sélectionner une variante";
+    // Only validate equipment fields for non-vehicle items
+    if (!isVehicle) {
+      if (!formData.equipmentId) {
+        errors.equipmentId = "Veuillez sélectionner un équipement";
+      }
+      if (!formData.lengthOptionId) {
+        errors.lengthOptionId = "Veuillez sélectionner une variante";
+      }
     }
 
     // Set validation errors
@@ -205,14 +267,20 @@ export default function PointDetailsPanel({
     if (onSave) {
       // Convert IDs to integers before saving
       const formDataWithInts = {
-        equipmentId: parseInt(formData.equipmentId, 10),
-        lengthOptionId: parseInt(formData.lengthOptionId, 10),
+        equipmentId: formData.equipmentId ? parseInt(formData.equipmentId, 10) : null,
+        lengthOptionId: formData.lengthOptionId ? parseInt(formData.lengthOptionId, 10) : null,
         quantity: parseInt(formData.quantity, 10) || 1,
         installationDateTime: formData.installationDateTime || null,
         removalDateTime: formData.removalDateTime || null,
         group: formData.group || null,
         zoneId: formData.zoneId || null,
         order: parseInt(formData.order, 10) || 0,
+        polyline: formData.polyline || [],
+        drawnLength: formData.drawnLength || null,
+        rotation: formData.rotation || 0,
+        vehicleType: formData.vehicleType || null,
+        vehicleLength: formData.vehicleLength || null,
+        vehicleWidth: formData.vehicleWidth || null,
       };
 
       // If point exists in DB, update its details first
@@ -230,6 +298,19 @@ export default function PointDetailsPanel({
           marker.customData.group = formData.group;
           marker.customData.order = parseInt(formData.order) || 0;
           marker.customData.completed = formData.completed;
+          
+          // Update vehicle-specific data
+          if (isVehicle) {
+            marker.customData.rotation = formData.rotation || 0;
+            marker.customData.vehicleType = formData.vehicleType || null;
+            marker.customData.vehicleLength = formData.vehicleLength || null;
+            marker.customData.vehicleWidth = formData.vehicleWidth || null;
+            
+            // Update the visual representation with new dimensions
+            if (marker?.rotate) {
+              marker.updateDimensions(formData.vehicleLength, formData.vehicleWidth);
+            }
+          }
         } catch (err) {
           console.error("Error updating point details:", err);
         }
@@ -261,6 +342,8 @@ export default function PointDetailsPanel({
         group: marker?.customData?.group || "",
         order: marker?.customData?.order || 0,
         completed: marker?.customData?.completed || false,
+        polyline: normalizePolyline(marker?.customData?.polyline || []),
+        drawnLength: marker?.customData?.drawnLength || null,
       });
     }
   };
@@ -287,6 +370,30 @@ export default function PointDetailsPanel({
     });
   };
 
+  const handleApplyPolyline = () => {
+    if (!supportsPolyline) return;
+    const points = activeDrawingPoints || [];
+    if (!points || points.length < 2) return;
+
+    const length = activeDrawingLength || calculatePolylineLength(points);
+    setFormData((prev) => ({
+      ...prev,
+      polyline: points,
+      drawnLength: length || null,
+      quantity: suggestedQuantity || prev.quantity,
+    }));
+    if (marker?.setLatLng && points.length > 0) {
+      marker.setLatLng(points[0]);
+      marker.customData = {
+        ...marker.customData,
+        coords: points[0],
+      };
+    }
+    if (onFinalizePolyline) {
+      onFinalizePolyline();
+    }
+  };
+
   const handleBackdropClick = () => {
     // If marker is not saved and user closes, delete it
     if (!marker?.customData?.saved && onDelete) {
@@ -308,12 +415,32 @@ export default function PointDetailsPanel({
     };
   }, [marker, onDelete, onClose]);
 
+  useEffect(() => {
+    if (!supportsPolyline && (formData.polyline?.length || formData.drawnLength)) {
+      setFormData((prev) => ({
+        ...prev,
+        polyline: [],
+        drawnLength: null,
+      }));
+    } else if (supportsPolyline && drawingForMarker && equipmentDrawing?.points?.length) {
+      setFormData((prev) => ({
+        ...prev,
+        polyline: equipmentDrawing.points,
+        drawnLength: drawingLength || prev.drawnLength,
+      }));
+    }
+  }, [supportsPolyline, drawingForMarker, equipmentDrawing?.points, drawingLength]);
+
   return (
     <>
       {/* Backdrop overlay */}
       <div
         className="fixed inset-0 bg-black bg-opacity-30"
-        style={{ zIndex: 9998 }}
+        style={{
+          zIndex: 9998,
+          pointerEvents: allowMapInteraction ? 'none' : 'auto',
+          backgroundColor: allowMapInteraction ? 'transparent' : 'rgba(0,0,0,0.18)',
+        }}
         onClick={handleBackdropClick}
       />
 
@@ -363,7 +490,50 @@ export default function PointDetailsPanel({
         <div className="p-5 flex flex-col gap-4">
           {!isEditing ? (
             <>
-              {selectedEquipment && (
+              {isVehicle ? (
+                <SectionCard title="Véhicule de sécurité" actions={<Pill>🚗 Véhicule</Pill>}>
+                  <InfoRow 
+                    label="Type d'engin" 
+                    value={vehicleTypes.find(v => v.id === formData.vehicleType)?.label || formData.vehicleType} 
+                  />
+                  <InfoRow 
+                    label="Dimensions" 
+                    value={`${formData.vehicleLength}m × ${formData.vehicleWidth}m`} 
+                  />
+                  <InfoRow 
+                    label="Rotation" 
+                    value={`${Math.round(formData.rotation || 0)}°`} 
+                  />
+                  <InfoRow 
+                    label="Quantité" 
+                    value={formData.quantity} 
+                  />
+                  {formData.installationDateTime && (
+                    <InfoRow
+                      label="Pose"
+                      value={new Date(formData.installationDateTime).toLocaleString('fr-FR', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    />
+                  )}
+                  {formData.removalDateTime && (
+                    <InfoRow
+                      label="Dépose"
+                      value={new Date(formData.removalDateTime).toLocaleString('fr-FR', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    />
+                  )}
+                </SectionCard>
+              ) : selectedEquipment && (
                 <SectionCard title="Équipement" actions={<Pill>{formData.quantity} unité(s)</Pill>}>
                   <InfoRow label="Type" value={selectedEquipment.label} />
                   {formData.lengthOptionId && (
@@ -374,6 +544,12 @@ export default function PointDetailsPanel({
                           (l) => String(l.id) === String(formData.lengthOptionId)
                         )?.label || "N/A"
                       }
+                    />
+                  )}
+                  {customData?.polyline?.length >= 2 && (
+                    <InfoRow
+                      label="Tracé"
+                      value={`${(customData.drawnLength || calculatePolylineLength(customData.polyline)).toFixed(1)} m (${customData.polyline.length} pts)`}
                     />
                   )}
                   {formData.installationDateTime && (
@@ -472,6 +648,127 @@ export default function PointDetailsPanel({
           ) : (
             <>
               {/* Formulaire d'édition */}
+              
+              {/* Vehicle-specific fields */}
+              {isVehicle ? (
+                <>
+                  <div className="mb-4 p-4 bg-orange-50 border-2 border-orange-200 rounded-xl">
+                    <div className="flex items-center gap-3 mb-2">
+                      <div className="w-12 h-12 bg-orange-600 rounded-full flex items-center justify-center">
+                        <span className="text-2xl">🚗</span>
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-orange-900">Véhicule de sécurité</h3>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Rotation controls */}
+                  <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-xl">
+                    <label className="block text-xs font-bold text-blue-900 uppercase tracking-wider mb-2">
+                      Orientation du véhicule
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="muted"
+                        onClick={() => {
+                          const newRotation = (formData.rotation || 0) - 15;
+                          setFormData({ ...formData, rotation: newRotation });
+                          if (marker?.rotate) {
+                            marker.rotate(newRotation);
+                          }
+                        }}
+                        leftIcon={RotateCcw}
+                        className="flex-1"
+                      >
+                        -15°
+                      </Button>
+                      <div className="px-4 py-2 bg-white border border-blue-300 rounded-lg text-center min-w-[80px]">
+                        <span className="text-sm font-bold text-blue-900">
+                          {Math.round(formData.rotation || 0)}°
+                        </span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="muted"
+                        onClick={() => {
+                          const newRotation = (formData.rotation || 0) + 15;
+                          setFormData({ ...formData, rotation: newRotation });
+                          if (marker?.rotate) {
+                            marker.rotate(newRotation);
+                          }
+                        }}
+                        leftIcon={RotateCw}
+                        className="flex-1"
+                      >
+                        +15°
+                      </Button>
+                    </div>
+                    <div className="flex gap-2 mt-2">
+                      <Button
+                        size="sm"
+                        variant="muted"
+                        onClick={() => {
+                          setFormData({ ...formData, rotation: 0 });
+                          if (marker?.rotate) {
+                            marker.rotate(0);
+                          }
+                        }}
+                        className="flex-1 text-xs"
+                      >
+                        0° (Nord)
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="muted"
+                        onClick={() => {
+                          setFormData({ ...formData, rotation: 90 });
+                          if (marker?.rotate) {
+                            marker.rotate(90);
+                          }
+                        }}
+                        className="flex-1 text-xs"
+                      >
+                        90° (Est)
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="mb-4">
+                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                      Type d'engin de blocage *
+                    </label>
+                    <select
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      value={formData.vehicleType || '8m'}
+                      onChange={(e) => {
+                        const selectedType = vehicleTypes.find(v => v.id === e.target.value);
+                        if (selectedType) {
+                          setFormData({
+                            ...formData,
+                            vehicleType: selectedType.id,
+                            vehicleLength: selectedType.length,
+                            vehicleWidth: selectedType.width,
+                          });
+                          // Update visual representation immediately
+                          if (marker?.updateDimensions) {
+                            marker.updateDimensions(selectedType.length, selectedType.width);
+                          }
+                        }
+                      }}
+                    >
+                      {vehicleTypes.map((vType) => (
+                        <option key={vType.id} value={vType.id}>
+                          {vType.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Equipment-specific fields */}
               <div className="">
                 <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                   Équipement *
@@ -540,6 +837,47 @@ export default function PointDetailsPanel({
                 </div>
               )}
 
+              {supportsPolyline && (
+                <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-blue-900 uppercase tracking-wider">Tracé polyligne</span>
+                    <span className="text-xs font-semibold text-blue-900">
+                      {activeDrawingLength ? `${activeDrawingLength.toFixed(1)} m` : "--"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-blue-800">
+                    Tracez sur la carte en mode édition, puis validez avec le bouton “Valider le dessin” en bas de l’écran.
+                    Au moins 2 points sont nécessaires.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="muted"
+                      onClick={() => {
+                        onResetPolyline?.();
+                        setFormData((prev) => ({ ...prev, polyline: [], drawnLength: null }));
+                      }}
+                      className="flex-1 justify-center"
+                    >
+                      Réinitialiser
+                    </Button>
+                  </div>
+                  {selectedLengthOption && (
+                    <p className="text-xs text-blue-900">
+                      Variante choisie: {selectedLengthOption.label || `${selectedLengthOption.lengthMeters} m`}
+                    </p>
+                  )}
+                  {suggestedQuantity && (
+                    <p className="text-xs font-semibold text-blue-900">
+                      Quantité suggérée: {suggestedQuantity} élément(s)
+                    </p>
+                  )}
+                </div>
+              )}
+                </>
+              )}
+
+              {/* Common fields for both vehicles and equipment */}
               <div className="">
                 <Input
                   label="Quantité"
@@ -678,8 +1016,9 @@ export default function PointDetailsPanel({
           details={selectedEquipment ? [
             `${selectedEquipment.label}`,
             `Quantité: ${formData.quantity}`,
+            customData.drawnLength ? `Tracé: ${Number(customData.drawnLength).toFixed(1)} m` : null,
             `Position: ${coords.lat?.toFixed(4)}, ${coords.lng?.toFixed(4)}`
-          ] : null}
+          ].filter(Boolean) : null}
           variant="danger"
         />
       </div>

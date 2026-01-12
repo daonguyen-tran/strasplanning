@@ -1,5 +1,5 @@
-import "leaflet/dist/leaflet.css";
-import { useState, useEffect, useCallback } from "react";
+﻿import "leaflet/dist/leaflet.css";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { QrCode } from "lucide-react";
 import StaticOfflineMap from "./components/map/StaticOfflineMap";
 import Search from "./components/search/Search";
@@ -12,6 +12,7 @@ import ZoneDrawingModal from "./components/modals/ZoneDrawingModal";
 import ZoneEditModal from "./components/modals/ZoneEditModal";
 import { TransferModal } from "./components/modals/TransferModal";
 import JsonPreviewModal from "./components/modals/JsonPreviewModal";
+import PlacementModeModal from "./components/modals/PlacementModeModal";
 import { LoadingScreen } from "./components/app-shell/LoadingScreen";
 import { AuthView } from "./components/app-shell/AuthView";
 import { EventProvider, useEventContext } from "./contexts/EventContext";
@@ -20,6 +21,7 @@ import { useMapState } from "./hooks/useMapState";
 import { useZoneManagement } from "./hooks/useZoneManagement";
 import { withElectronAPI } from "./utils/errorHandler";
 import { MESSAGES } from "./utils/constants";
+import { calculatePolylineLength } from "./utils/geometry";
 import api from "./services/api";
 import LogoutButton from "./components/controls/LogoutButton";
 
@@ -32,6 +34,9 @@ function AppContent({ setIsExporting = () => { } }) {
   // Edit mode - controls if user can place points on map
   const [isEditMode, setIsEditMode] = useState(false);
 
+  // Placement mode: 'equipment' for classic equipment, 'vehicle' for security vehicles
+  const [placementMode, setPlacementMode] = useState('equipment');
+
   // Modals
   const [showChronologicalModal, setShowChronologicalModal] = useState(false);
   const [chronoListType, setChronoListType] = useState('installation');
@@ -40,6 +45,7 @@ function AppContent({ setIsExporting = () => { } }) {
   const [showZoneEditModal, setShowZoneEditModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showModal, setShowModal] = useState(false); // For JsonPreview
+  const [showPlacementModeModal, setShowPlacementModeModal] = useState(false);
 
   // Event points for order calculation
   const [eventPoints, setEventPoints] = useState([]);
@@ -80,6 +86,14 @@ function AppContent({ setIsExporting = () => { } }) {
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
 
+  // Equipment polyligne drawing state
+  const [equipmentDrawing, setEquipmentDrawing] = useState({
+    isActive: false,
+    isLocked: false,
+    points: [],
+    markerId: null,
+  });
+
   // Load event points when event changes
   useEffect(() => {
     const loadEventPoints = async () => {
@@ -99,9 +113,124 @@ function AppContent({ setIsExporting = () => { } }) {
     loadEventPoints();
   }, [selectedEvent]);
 
+  // Polyligne drawing helpers for equipment placement
+  const equipmentDrawingLength = useMemo(() => calculatePolylineLength(equipmentDrawing.points), [equipmentDrawing.points]);
+
+  const startEquipmentDrawing = useCallback((marker, existingPoints = []) => {
+    if (!selectedEvent) {
+      showNotification("Veuillez d'abord sélectionner un évènement", "warning");
+      return;
+    }
+
+    const markerId = marker?.customData?.markerId || marker?.customData?.dbPointId || `draw-${Date.now()}`;
+    setEquipmentDrawing({
+      isActive: true,
+      isLocked: false,
+      points: existingPoints.length > 0 ? existingPoints : [],
+      markerId,
+    });
+    showNotification("Mode polyligne active - cliquez sur la carte pour tracer", "info");
+  }, [selectedEvent, showNotification]);
+
+  const cancelEquipmentDrawing = useCallback(() => {
+    setEquipmentDrawing({
+      isActive: false,
+      points: [],
+      markerId: null,
+    });
+  }, []);
+
+  const finalizeEquipmentDrawing = useCallback(() => {
+    setEquipmentDrawing((prev) => ({
+      ...prev,
+      isActive: false,
+    }));
+  }, []);
+
+  const resetEquipmentDrawing = useCallback(() => {
+    setEquipmentDrawing((prev) => ({
+      ...prev,
+      isLocked: false,
+      points: [],
+    }));
+  }, []);
+
+  const stopEquipmentDrawing = useCallback(() => {
+    setEquipmentDrawing((prev) => ({
+      ...prev,
+      isActive: false,
+      isLocked: false,
+      points: [],
+      markerId: null,
+    }));
+  }, []);
+
+  const handleInlineValidateDrawing = useCallback(() => {
+    if (!equipmentDrawing.points || equipmentDrawing.points.length < 2) {
+      showNotification("Ajoutez au moins 2 points au tracé", "warning");
+      return;
+    }
+    const markerId = equipmentDrawing.markerId || `draw-${Date.now()}`;
+    const firstPoint = equipmentDrawing.points[0];
+    const length = calculatePolylineLength(equipmentDrawing.points);
+
+    const markerData = {
+      customData: {
+        markerId,
+        coords: firstPoint,
+        saved: false,
+        polyline: equipmentDrawing.points,
+        drawnLength: length,
+        quantity: 1,
+        equipmentId: null,
+        lengthOptionId: null,
+      },
+      setOpacity: () => { },
+      setIcon: () => { },
+      setLatLng: () => { },
+    };
+
+    setEquipmentDrawing({
+      isActive: true,
+      isLocked: true,
+      points: equipmentDrawing.points,
+      markerId: equipmentDrawing.markerId,
+    });
+    setSelectedMarker(markerData);
+    showNotification("Dessin valide. Completer les infos puis enregistrer.", "info");
+  }, [equipmentDrawing.points, equipmentDrawing.markerId, showNotification]);
+
+  const handleEquipmentDrawingClick = useCallback((latlng) => {
+    setEquipmentDrawing((prev) => {
+      if (!prev.isActive || prev.isLocked) return prev;
+      return {
+        ...prev,
+        points: [...prev.points, latlng],
+      };
+    });
+  }, []);
+
+  // Stop drawing if we lose the marker context
+  useEffect(() => {
+    if (!equipmentDrawing.isActive) return;
+    const currentId = selectedMarker?.customData?.markerId || selectedMarker?.customData?.dbPointId;
+    // Allow free drawing (markerId prefixed by draw-) without selected marker
+    if (!selectedMarker && equipmentDrawing.markerId?.startsWith("draw-")) {
+      return;
+    }
+    if (!selectedMarker || (equipmentDrawing.markerId && equipmentDrawing.markerId !== currentId)) {
+      setEquipmentDrawing({
+      isActive: true,
+      isLocked: true,
+      points: equipmentDrawing.points,
+      markerId: equipmentDrawing.markerId,
+    });
+    }
+  }, [selectedMarker, equipmentDrawing.isActive, equipmentDrawing.markerId]);
+
   // Handle successful transfer from mobile
   const handleTransferSuccess = useCallback(async (importedPoints) => {
-    showNotification(`${importedPoints?.length || 0} points importés avec succès`, "success");
+    showNotification(`${importedPoints?.length || 0} points importÃ©s avec succÃ¨s`, "success");
 
     // Refresh data
     if (selectedEvent) {
@@ -167,7 +296,14 @@ function AppContent({ setIsExporting = () => { } }) {
   // Marker handlers
   const handleMarkerDelete = async (marker) => {
     try {
-      if (marker && marker._map) {
+      // Handle vehicle deletion (vehicles use polygons)
+      if (marker._isVehicle && marker._rectangle) {
+        const map = marker._rectangle._map;
+        if (map) {
+          map.removeLayer(marker._rectangle);
+        }
+      } else if (marker && marker._map) {
+        // Standard marker deletion
         marker._map.removeLayer(marker);
       }
 
@@ -175,6 +311,7 @@ function AppContent({ setIsExporting = () => { } }) {
         const result = await api.mapPoint.delete(marker.customData.dbPointId);
         if (result?.success) {
           showNotification("Point supprimé avec succès.", "success");
+          await refreshEventEquipments();
         } else {
           showNotification("Erreur lors de la suppression.", "error");
         }
@@ -190,7 +327,7 @@ function AppContent({ setIsExporting = () => { } }) {
   const handleMarkerSave = async (marker, formData) => {
     try {
       if (!selectedEvent) {
-        showNotification("Veuillez d'abord sélectionner un événement", "warning");
+        showNotification("Veuillez d'abord sÃ©lectionner un Ã©vÃ©nement", "warning");
         return;
       }
 
@@ -199,32 +336,69 @@ function AppContent({ setIsExporting = () => { } }) {
         return;
       }
 
-      marker.customData.equipmentId = formData.equipmentId;
-      marker.customData.lengthOptionId = formData.lengthOptionId;
-      marker.customData.quantity = formData.quantity;
+      // Detect if it's a vehicle or equipment
+      const isVehicle = marker.customData?.type === 'vehicle';
+
+      if (isVehicle) {
+        // For vehicles, store vehicle-specific data
+        marker.customData.rotation = formData.rotation || 0;
+        marker.customData.vehicleType = formData.vehicleType || null;
+        marker.customData.vehicleLength = formData.vehicleLength || null;
+        marker.customData.vehicleWidth = formData.vehicleWidth || null;
+      } else {
+        // For equipment, store equipment-specific data
+        marker.customData.equipmentId = formData.equipmentId;
+        marker.customData.lengthOptionId = formData.lengthOptionId;
+        marker.customData.quantity = formData.quantity;
+        marker.customData.polyline = formData.polyline || [];
+        marker.customData.drawnLength = formData.drawnLength || null;
+      }
+
       marker.customData.group = formData.group || null;
       marker.customData.saved = true;
 
       const coords = marker.customData.coords;
       if (!coords) {
-        showNotification("Coordonnées non disponibles.", "error");
+        showNotification("CoordonnÃ©es non disponibles.", "error");
         return;
       }
+
+      const geometry =
+        formData.polyline && formData.polyline.length >= 2
+          ? {
+            type: "LineString",
+            coordinates: formData.polyline.map((p) => [p.lng, p.lat]),
+          }
+          : null;
+      const drawnLength =
+        formData.drawnLength ||
+        (geometry ? calculatePolylineLength(formData.polyline) : null);
 
       let pointId = marker.customData.dbPointId;
 
       if (!pointId) {
+        // Prepare description with vehicle data if it's a vehicle
+        const description = isVehicle 
+          ? JSON.stringify({
+              type: 'vehicle',
+              rotation: formData.rotation || 0,
+              vehicleType: formData.vehicleType,
+              vehicleLength: formData.vehicleLength,
+              vehicleWidth: formData.vehicleWidth,
+            })
+          : null;
+
         const createResult = await api.mapPoint.create({
           lat: coords.lat,
           lng: coords.lng,
-          description: null,
+          description,
           group: formData.group || null,
           order: formData.order || 0,
           equipments: [],
         });
 
         if (!createResult?.success) {
-          showNotification("Erreur lors de la création du point.", "error");
+          showNotification("Erreur lors de la crÃ©ation du point.", "error");
           return;
         }
 
@@ -232,7 +406,8 @@ function AppContent({ setIsExporting = () => { } }) {
         marker.customData.dbPointId = pointId;
       }
 
-      if (formData.equipmentId) {
+      // Only create equipment if it's not a vehicle
+      if (!isVehicle && formData.equipmentId) {
         if (marker.customData.dbPointEquipmentId) {
           const updateResult = await api.mapPoint.updateEquipment({
             id: parseInt(marker.customData.dbPointEquipmentId, 10),
@@ -241,11 +416,13 @@ function AppContent({ setIsExporting = () => { } }) {
             installationDateTime: formData.installationDateTime || null,
             removalDateTime: formData.removalDateTime || null,
             eventId: selectedEvent.id,
+            geometry,
+            drawnLength,
           });
 
           if (!updateResult || !updateResult.success) {
             showNotification(
-              "Erreur lors de la mise à jour de l'équipement.",
+              "Erreur lors de la mise Ã  jour de l'Ã©quipement.",
               "error"
             );
             console.error("Update equipment failed:", updateResult);
@@ -260,11 +437,13 @@ function AppContent({ setIsExporting = () => { } }) {
             installationDateTime: formData.installationDateTime || null,
             removalDateTime: formData.removalDateTime || null,
             eventId: selectedEvent.id,
+            geometry,
+            drawnLength,
           });
 
           if (!addResult || !addResult.success) {
             showNotification(
-              "Erreur lors de l'ajout de l'équipement.",
+              "Erreur lors de l'ajout de l'Ã©quipement.",
               "error"
             );
             console.error("Add equipment failed:", addResult);
@@ -275,7 +454,7 @@ function AppContent({ setIsExporting = () => { } }) {
         }
       }
 
-      showNotification("Point sauvegardé avec succès.", "success");
+      showNotification("Point sauvegardÃ© avec succÃ¨s.", "success");
 
       // Refresh the equipments in context (to update map markers)
       await refreshEventEquipments();
@@ -349,7 +528,7 @@ function AppContent({ setIsExporting = () => { } }) {
   // Chronological list handlers
   const handleOpenChronological = (type) => {
     if (!selectedEvent) {
-      showNotification("Veuillez d'abord sélectionner un événement", "warning");
+      showNotification("Veuillez d'abord sÃ©lectionner un Ã©vÃ©nement", "warning");
       return;
     }
     setChronoListType(type);
@@ -368,6 +547,7 @@ function AppContent({ setIsExporting = () => { } }) {
       // Create a simple marker data object with the point information
       const markerData = {
         customData: {
+          markerId: mapPoint.id ? `db-${mapPoint.id}` : null,
           dbPointId: mapPoint.id,
           coords: { lat: mapPoint.lat, lng: mapPoint.lng },
           saved: true,
@@ -399,10 +579,37 @@ function AppContent({ setIsExporting = () => { } }) {
   // Toggle edit mode - disable when no event selected
   const handleToggleEditMode = () => {
     if (!selectedEvent) {
-      showNotification("Veuillez d'abord sélectionner un événement", "warning");
+      showNotification("Veuillez d'abord sélectionner un évènement", "warning");
       return;
     }
-    setIsEditMode(prev => !prev);
+    
+    // Si on désactive le mode édition
+    if (isEditMode) {
+      setIsEditMode(false);
+      stopEquipmentDrawing();
+    } else {
+      // Si on active le mode édition, afficher la modal de choix
+      setShowPlacementModeModal(true);
+    }
+  };
+
+  // Handle placement mode selection from modal
+  const handlePlacementModeSelect = (mode) => {
+    setPlacementMode(mode);
+    setIsEditMode(true);
+    
+    // Only start equipment drawing for equipment mode, not for vehicle mode
+    if (mode === 'equipment') {
+      startEquipmentDrawing(null, []);
+    }
+    
+    setSelectedMarker(null);
+    showNotification(
+      mode === 'equipment' 
+        ? "Mode placement d'équipement activé" 
+        : "Mode placement de véhicule activé",
+      "info"
+    );
   };
 
   // Keyboard handler for zone editing (Delete key to remove vertex)
@@ -459,6 +666,8 @@ function AppContent({ setIsExporting = () => { } }) {
           onOpenChronological={handleOpenChronological}
           isEditMode={isEditMode}
           onToggleEditMode={handleToggleEditMode}
+          placementMode={placementMode}
+          onPlacementModeChange={setPlacementMode}
           isDrawingMode={zoneManagement.isDrawingMode}
           drawingPoints={zoneManagement.drawingPoints}
           onToggleDrawingMode={zoneManagement.toggleDrawingMode}
@@ -474,72 +683,126 @@ function AppContent({ setIsExporting = () => { } }) {
           selectedVertexIndex={zoneManagement.selectedVertexIndex}
           onNavigateToPoint={handleNavigateToPoint}
           panelWidth={panelWidth}
-          onPanelWidthChange={setPanelWidth}
-        />
-      </div>
+      onPanelWidthChange={setPanelWidth}
+    />
+  </div>
 
-      {/* Map Area */}
-      <div className="flex-1 relative">
-        {/* Search */}
-        <Search
-          onSelectLocation={handleSelectLocation}
-          onPreviewLocation={handlePreviewLocation}
-          onCancelPreview={handleCancelPreview}
-        />
+        {/* Map Area */}
+  <div className="flex-1 relative">
+    {/* Search */}
+    <div className="absolute top-4 left-4 z-[1000] flex items-center gap-3">
+      <Search
+        onSelectLocation={handleSelectLocation}
+        onPreviewLocation={handlePreviewLocation}
+        onCancelPreview={handleCancelPreview}
+      />
+    </div>
 
-        {/* Toolbar - top right */}
-        <div
-          className="absolute top-4 right-4 z-[1000] flex gap-2"
-          style={{
-            right: selectedMarker ? `calc(380px + 16px)` : "16px",
-            transition: "right 0.3s ease",
-          }}
+    {/* Toolbar - top right */}
+    <div
+      className="absolute top-4 right-4 z-[1000] flex gap-2"
+      style={{
+        right: selectedMarker ? `calc(380px + 16px)` : "16px",
+        transition: "right 0.3s ease",
+      }}
+    >
+      
+      {selectedEvent && (
+        <button
+          onClick={handleToggleEditMode}
+          className={`px-5 py-2 text-sm font-semibold rounded-3xl border shadow-sm transition ${isEditMode
+            ? "bg-gray-900 text-white border-gray-900"
+            : "bg-white text-gray-800 border-gray-200 hover:bg-gray-50"
+            }`}
         >
-          <QrCodeButton onClick={() => setShowTransferModal(true)} />
-          <ExportPDFExcelButton
-            onExportPDF={triggerExportPDF}
-            onExportExcel={triggerExportExcel}
-          />
-          <LogoutButton />
+          {isEditMode ? "Desactiver l'edition" : "Activer l'edition"}
+        </button>
+      )}
+      <QrCodeButton onClick={() => setShowTransferModal(true)} />
+      <ExportPDFExcelButton
+        onExportPDF={triggerExportPDF}
+        onExportExcel={triggerExportExcel}
+      />
+      <LogoutButton />
+    </div>
+
+    {equipmentDrawing.isActive && !equipmentDrawing.isLocked && (
+      <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-[1000] flex flex-col items-center gap-2">
+        <div className="pointer-events-auto bg-white border shadow-lg rounded-full px-4 py-2 flex items-center gap-3">
+          <span className="text-sm text-gray-800">
+            {equipmentDrawing.points.length} point(s)
+            {equipmentDrawingLength ? ` · ${equipmentDrawingLength.toFixed(1)} m` : ""}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleInlineValidateDrawing}
+              className="px-3 py-1.5 text-sm font-semibold rounded-full bg-blue-600 text-white hover:bg-blue-700"
+              disabled={equipmentDrawing.points.length < 2}
+            >
+              Valider le dessin
+            </button>
+            <button
+              onClick={resetEquipmentDrawing}
+              className="px-3 py-1.5 text-sm font-semibold rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200"
+            >
+              Reinitialiser
+            </button>
+            <button
+              onClick={stopEquipmentDrawing}
+              className="px-3 py-1.5 text-sm font-semibold rounded-full bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
+            >
+              Quitter
+            </button>
+          </div>
         </div>
-
-        {/* Map */}
-        <StaticOfflineMap
-          selectedLocation={selectedLocation}
-          previewLocation={previewLocation}
-          onRestoreView={restoreViewRef}
-          onExportRef={exportPDFRef}
-          refreshTrigger={mapRefreshTrigger}
-          onMarkerSelect={setSelectedMarker}
-          onEquipmentUpdate={setEquipmentOptions}
-          onMarkerDelete={handleMarkerDelete}
-          selectedMarkerId={selectedMarker?.customData?.markerId}
-          isDrawingMode={zoneManagement.isDrawingMode}
-          drawingPoints={zoneManagement.drawingPoints}
-          onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : undefined}
-          eventZones={eventZones}
-          eventEquipments={eventEquipments}
-          selectedEvent={selectedEvent}
-          selectedZone={zoneManagement.selectedZone}
-          onZoneClick={handleZoneClick}
-          isEditingZone={zoneManagement.isEditingZone}
-          canPlaceMarkers={isEditMode && !!selectedEvent}
-          // Zone geometry editing props
-          editingPoints={zoneManagement.editingPoints}
-          selectedVertexIndex={zoneManagement.selectedVertexIndex}
-          onMoveVertex={zoneManagement.moveVertex}
-          onAddVertex={zoneManagement.addVertex}
-          onSelectVertex={zoneManagement.setSelectedVertexIndex}
-        />
       </div>
+    )}
 
-      {selectedMarker && (
+    {/* Map */}
+    <StaticOfflineMap
+      selectedLocation={selectedLocation}
+      previewLocation={previewLocation}
+      onRestoreView={restoreViewRef}
+      onExportRef={exportPDFRef}
+      refreshTrigger={mapRefreshTrigger}
+      onMarkerSelect={setSelectedMarker}
+      onEquipmentUpdate={setEquipmentOptions}
+      onMarkerDelete={handleMarkerDelete}
+      selectedMarkerId={selectedMarker?.customData?.markerId}
+      isDrawingMode={zoneManagement.isDrawingMode}
+      drawingPoints={zoneManagement.drawingPoints}
+      onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : undefined}
+          isEquipmentDrawingMode={equipmentDrawing.isActive && !equipmentDrawing.isLocked}
+      equipmentDrawing={equipmentDrawing}
+      onEquipmentDrawingClick={handleEquipmentDrawingClick}
+      eventZones={eventZones}
+      eventEquipments={eventEquipments}
+      selectedEvent={selectedEvent}
+      selectedZone={zoneManagement.selectedZone}
+      onZoneClick={handleZoneClick}
+      isEditingZone={zoneManagement.isEditingZone}
+      canPlaceMarkers={isEditMode && !!selectedEvent}
+      placementMode={placementMode}
+      // Zone geometry editing props
+      editingPoints={zoneManagement.editingPoints}
+      selectedVertexIndex={zoneManagement.selectedVertexIndex}
+      onMoveVertex={zoneManagement.moveVertex}
+      onAddVertex={zoneManagement.addVertex}
+      onSelectVertex={zoneManagement.setSelectedVertexIndex}
+    />
+  </div>{selectedMarker && (
         <PointDetailsPanel
           marker={selectedMarker}
           equipmentOptions={equipmentOptions}
           selectedEvent={selectedEvent}
           eventZones={eventZones}
           eventPoints={eventPoints}
+          equipmentDrawing={equipmentDrawing}
+          drawingLength={equipmentDrawingLength}
+          onStartPolyline={startEquipmentDrawing}
+          onCancelPolyline={cancelEquipmentDrawing}
+          onFinalizePolyline={finalizeEquipmentDrawing}
+          onResetPolyline={resetEquipmentDrawing}
           onClose={() => setSelectedMarker(null)}
           onEdit={() => { }}
           onDelete={handleMarkerDelete}
@@ -548,6 +811,12 @@ function AppContent({ setIsExporting = () => { } }) {
       )}
 
       {/* Modals */}
+      <PlacementModeModal
+        isOpen={showPlacementModeModal}
+        onClose={() => setShowPlacementModeModal(false)}
+        onSelectMode={handlePlacementModeSelect}
+      />
+
       {selectedEvent && (
         <ChronologicalListModal
           isOpen={showChronologicalModal}
@@ -639,3 +908,6 @@ function App() {
 }
 
 export default App;
+
+
+

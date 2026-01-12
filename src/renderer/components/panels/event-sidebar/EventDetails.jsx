@@ -42,8 +42,6 @@ export function EventDetails({
   isEditingZoneGeometry,
   selectedVertexIndex,
   onNavigateToPoint,
-  isEditMode,
-  onToggleEditMode,
   onOpenChronological,
   onEditEvent,
   onDeleteEvent,
@@ -60,11 +58,13 @@ export function EventDetails({
   };
 
   const pointLabel = (point) => {
+    const equipmentName = point?.equipments?.[0]?.equipment?.name || point?.equipment?.name;
+    if (equipmentName) return equipmentName;
     if (point?.description) return point.description;
     if (point?.lat && point?.lng) {
       return `${Number(point.lat).toFixed(5)}, ${Number(point.lng).toFixed(5)}`;
     }
-    return "Point";
+    return "Équipement de sécurité";
   };
 
   return (
@@ -241,30 +241,23 @@ export function EventDetails({
           >
             <div className="flex items-center gap-2">
               <ListOrdered size={14} className="text-gray-600" />
-              <span className="text-sm font-semibold text-gray-800">Points</span>
+              <span className="text-sm font-semibold text-gray-800">Équipements de sécurité</span>
             </div>
             {expandedSections.points ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
           {expandedSections.points && (
             <div className="px-3 pb-3 space-y-2">
               <button
-                className={`w-full px-3 py-2 text-sm rounded-lg border ${isEditMode ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-gray-50 text-gray-800"
-                  }`}
-                onClick={() => onToggleEditMode(!isEditMode)}
-              >
-                {isEditMode ? "Désactiver l'édition" : "Activer l'édition"}
-              </button>
-              <button
                 className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100 flex items-center gap-2"
                 onClick={() => onNavigateToPoint?.()}
               >
                 <Navigation size={14} />
-                Aller au point
+                Aller à l'équipement
               </button>
 
               <div className="space-y-1 max-h-48 overflow-y-auto panel-scrollbar pr-1">
                 {eventPoints.length === 0 ? (
-                  <p className="text-xs text-gray-500 text-center py-2">Aucun point</p>
+                  <p className="text-xs text-gray-500 text-center py-2">Aucun équipement</p>
                 ) : (
                   eventPoints.map((point) => (
                     <button

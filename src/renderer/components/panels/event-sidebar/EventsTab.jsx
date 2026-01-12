@@ -21,8 +21,6 @@ export function EventsTab({
   selectedEvent,
   selectEvent,
   onOpenChronological,
-  onToggleEditMode,
-  isEditMode,
   eventPoints,
   eventZones,
   selectedZone,
@@ -212,8 +210,6 @@ export function EventsTab({
       isEditingZoneGeometry={isEditingZoneGeometry}
       selectedVertexIndex={selectedVertexIndex}
       onNavigateToPoint={onNavigateToPoint}
-      isEditMode={isEditMode}
-      onToggleEditMode={onToggleEditMode}
       onOpenChronological={onOpenChronological}
       onDeleteEvent={() => setDeleteTarget(selectedEvent)}
       onEditEvent={() => handleEditEvent(selectedEvent)}
