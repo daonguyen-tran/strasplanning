@@ -51,6 +51,9 @@ const StaticOfflineMap = ({
   
   // Vehicle preview rectangle that follows the cursor
   const vehiclePreviewRef = useRef(null);
+  
+  // Context menu state
+  const [contextMenu, setContextMenu] = useState(null);
 
   // Store zone polygons and their edit handlers
   const zoneLayersRef = useRef({});
@@ -877,6 +880,110 @@ const StaticOfflineMap = ({
       map._nidhogger_click_cleanup = null;
     }
 
+    // Handle context menu actions (place vehicle)
+    if (contextMenu?.action === 'placeVehicle' && contextMenu.latlng && mapInstanceRef.current) {
+      const map = mapInstanceRef.current;
+      const latlng = contextMenu.latlng;
+      
+      // Create a vehicle as a rotatable polygon
+      const initialRotation = 0;
+      const initialLength = 8;
+      const initialWidth = 2.5;
+      
+      const createVehiclePolygon = (centerLat, centerLng, rotation, length = initialLength, width = initialWidth) => {
+        const latOffset = length / 2 / 111000;
+        const lngOffset = width / 2 / (111000 * Math.cos(centerLat * Math.PI / 180));
+        
+        const corners = [
+          [-latOffset, -lngOffset],
+          [latOffset, -lngOffset],
+          [latOffset, lngOffset],
+          [-latOffset, lngOffset]
+        ];
+        
+        const rad = rotation * Math.PI / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        
+        return corners.map(([dLat, dLng]) => {
+          const rotatedLat = dLat * cos - dLng * sin;
+          const rotatedLng = dLat * sin + dLng * cos;
+          return [centerLat + rotatedLat, centerLng + rotatedLng];
+        });
+      };
+
+      const vehiclePolygon = L.polygon(createVehiclePolygon(latlng.lat, latlng.lng, initialRotation), {
+        color: '#f97316',
+        weight: 3,
+        opacity: 1,
+        fillColor: '#fb923c',
+        fillOpacity: 0.6,
+      }).addTo(map);
+
+      const vehicleRect = vehiclePolygon;
+      const vehicleId = `vehicle-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+      const vehicleMarker = {
+        _isVehicle: true,
+        _rectangle: vehicleRect,
+        customData: {
+          markerId: vehicleId,
+          type: 'vehicle',
+          coords: { lat: latlng.lat, lng: latlng.lng },
+          rotation: initialRotation,
+          saved: false,
+          description: '',
+          vehicleType: '8m',
+          vehicleLength: initialLength,
+          vehicleWidth: initialWidth,
+        },
+        getLatLng: () => ({ lat: latlng.lat, lng: latlng.lng }),
+        setOpacity: () => {},
+        setIcon: () => {},
+        setLatLng: () => {},
+        on: (event, handler) => vehicleRect.on(event, handler),
+        off: (event, handler) => vehicleRect.off(event, handler),
+        rotate: (newRotation) => {
+          vehicleMarker.customData.rotation = newRotation;
+          const length = vehicleMarker.customData.vehicleLength || initialLength;
+          const width = vehicleMarker.customData.vehicleWidth || initialWidth;
+          const newPoints = createVehiclePolygon(latlng.lat, latlng.lng, newRotation, length, width);
+          vehicleRect.setLatLngs(newPoints);
+        },
+        updateDimensions: (newLength, newWidth) => {
+          vehicleMarker.customData.vehicleLength = newLength;
+          vehicleMarker.customData.vehicleWidth = newWidth;
+          const rotation = vehicleMarker.customData.rotation || 0;
+          const newPoints = createVehiclePolygon(latlng.lat, latlng.lng, rotation, newLength, newWidth);
+          vehicleRect.setLatLngs(newPoints);
+          vehicleRect.setTooltipContent(`🚗 Engin ${newLength}m × ${newWidth}m`);
+        },
+      };
+
+      vehicleRect.customData = vehicleMarker.customData;
+      vehicleRect._markerWrapper = vehicleMarker;
+
+      vehicleRect.bindTooltip(`🚗 Engin ${initialLength}m × ${initialWidth}m`, {
+        permanent: true,
+        direction: 'center',
+        className: 'vehicle-label',
+      });
+
+      vehicleRect.on("click", () => {
+        if (onMarkerSelect) {
+          onMarkerSelect(vehicleMarker);
+        }
+      });
+
+      clickMarkersRef.current.push(vehicleMarker);
+
+      if (onMarkerSelect) {
+        onMarkerSelect(vehicleMarker);
+      }
+      
+      setContextMenu(null);
+    }
+
     // Register click handler (whenever equipmentOptions changes)
     if (mapInstanceRef.current) {
       const map = mapInstanceRef.current;
@@ -911,13 +1018,10 @@ const StaticOfflineMap = ({
           return;
         }
 
-        // Only place markers if canPlaceMarkers is true (edit mode)
-        if (!canPlaceMarkers) {
-          console.log("Marker placement disabled (not in edit mode)");
-          return;
+        // Close context menu on left click
+        if (contextMenu) {
+          setContextMenu(null);
         }
-
-        console.log("Map clicked, placementMode:", placementMode, "equipmentOptions available:", equipmentOptions.length);
 
         // Ignore clicks on map controls or existing markers
         if (tgt && tgt instanceof Element) {
@@ -926,170 +1030,50 @@ const StaticOfflineMap = ({
             tgt.closest(".leaflet-marker-icon") ||
             tgt.closest(".leaflet-marker-pane")
           ) {
-            console.log("Click on map element, ignoring");
+            return;
+          }
+        }
+      };
+
+      // Right-click handler for context menu
+      const onContextMenuHandler = (e) => {
+        e.originalEvent.preventDefault();
+        console.log('Right click detected!', { selectedEvent, isDrawingMode, isEquipmentDrawingMode });
+        
+        // Don't show context menu in drawing/zone mode
+        if (isDrawingMode || isEquipmentDrawingMode) {
+          console.log('Context menu blocked: drawing mode active');
+          return;
+        }
+
+        const tgt = e.originalEvent && e.originalEvent.target;
+        if (tgt && tgt instanceof Element) {
+          if (
+            tgt.closest(".leaflet-control") ||
+            tgt.closest(".leaflet-marker-icon") ||
+            tgt.closest(".leaflet-marker-pane")
+          ) {
+            console.log('Context menu blocked: clicked on control/marker');
             return;
           }
         }
 
-        const latlng = e.latlng;
-        
-        // Handle vehicle placement mode
-        if (placementMode === 'vehicle') {
-          console.log("Adding vehicle at:", latlng);
-          
-          // Create a vehicle as a rotatable polygon
-          const initialRotation = 0; // degrees
-          const initialLength = 8; // meters - default size
-          const initialWidth = 2.5; // meters - default size
-          
-          // Helper function to create vehicle polygon points based on rotation
-          const createVehiclePolygon = (centerLat, centerLng, rotation, length = initialLength, width = initialWidth) => {
-            const latOffset = length / 2 / 111000;
-            const lngOffset = width / 2 / (111000 * Math.cos(centerLat * Math.PI / 180));
-            
-            // Define corners relative to center
-            const corners = [
-              [-latOffset, -lngOffset], // Bottom-left
-              [latOffset, -lngOffset],  // Top-left
-              [latOffset, lngOffset],   // Top-right
-              [-latOffset, lngOffset]   // Bottom-right
-            ];
-            
-            // Rotate corners
-            const rad = rotation * Math.PI / 180;
-            const cos = Math.cos(rad);
-            const sin = Math.sin(rad);
-            
-            return corners.map(([dLat, dLng]) => {
-              const rotatedLat = dLat * cos - dLng * sin;
-              const rotatedLng = dLat * sin + dLng * cos;
-              return [centerLat + rotatedLat, centerLng + rotatedLng];
-            });
-          };
-
-          const vehiclePolygon = L.polygon(createVehiclePolygon(latlng.lat, latlng.lng, initialRotation), {
-            color: '#f97316', // Orange
-            weight: 2,
-            opacity: 1,
-            fillColor: '#fdba74',
-            fillOpacity: 0.7,
-            isVehicleMarker: true,
-          }).addTo(map);
-          
-          const vehicleRect = vehiclePolygon; // Alias for compatibility
-
-          // Generate unique ID for vehicle
-          const vehicleId = `vehicle-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
-          // Create a marker-like wrapper for the rectangle
-          const vehicleMarker = {
-            _isVehicle: true,
-            _rectangle: vehicleRect,
-            customData: {
-              markerId: vehicleId,
-              type: 'vehicle',
-              coords: { lat: latlng.lat, lng: latlng.lng },
-              rotation: initialRotation,
-              saved: false,
-              description: '',
-              vehicleType: '8m',
-              vehicleLength: initialLength,
-              vehicleWidth: initialWidth,
-            },
-            getLatLng: () => ({ lat: latlng.lat, lng: latlng.lng }),
-            setOpacity: () => {},
-            setIcon: () => {},
-            setLatLng: () => {},
-            on: (event, handler) => vehicleRect.on(event, handler),
-            off: (event, handler) => vehicleRect.off(event, handler),
-            // Add rotation method
-            rotate: (newRotation) => {
-              vehicleMarker.customData.rotation = newRotation;
-              const length = vehicleMarker.customData.vehicleLength || initialLength;
-              const width = vehicleMarker.customData.vehicleWidth || initialWidth;
-              const newPoints = createVehiclePolygon(latlng.lat, latlng.lng, newRotation, length, width);
-              vehicleRect.setLatLngs(newPoints);
-            },
-            // Add method to update dimensions
-            updateDimensions: (newLength, newWidth) => {
-              vehicleMarker.customData.vehicleLength = newLength;
-              vehicleMarker.customData.vehicleWidth = newWidth;
-              const rotation = vehicleMarker.customData.rotation || 0;
-              const newPoints = createVehiclePolygon(latlng.lat, latlng.lng, rotation, newLength, newWidth);
-              vehicleRect.setLatLngs(newPoints);
-              // Update tooltip
-              vehicleRect.setTooltipContent(`🚗 Engin ${newLength}m × ${newWidth}m`);
-            },
-          };
-
-          // Store the marker wrapper in the rectangle's customData
-          vehicleRect.customData = vehicleMarker.customData;
-          vehicleRect._markerWrapper = vehicleMarker;
-
-          // Add tooltip
-          vehicleRect.bindTooltip(`🚗 Engin ${initialLength}m × ${initialWidth}m`, {
-            permanent: true,
-            direction: 'center',
-            className: 'vehicle-label',
-          });
-
-          // Click to open panel
-          vehicleRect.on("click", () => {
-            if (onMarkerSelect) {
-              onMarkerSelect(vehicleMarker);
-            }
-          });
-
-          clickMarkersRef.current.push(vehicleMarker);
-
-          // Auto-select to open panel
-          if (onMarkerSelect) {
-            onMarkerSelect(vehicleMarker);
-          }
-          return;
-        }
-
-        // Standard equipment placement
-        console.log("Adding marker at:", latlng);
-        const m = L.marker(latlng, { draggable: true, icon: defaultIconRef.current }).addTo(map);
-
-        // Generate unique ID for marker
-        const markerId = `marker-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
-        m.customData = {
-          markerId,
-          type: 'equipment',
-          equipmentId: null,
-          lengthOptionId: null,
-          quantity: 1,
-          coords: { lat: latlng.lat, lng: latlng.lng },
-          saved: false,
-        };
-
-        m.on("dragend", () => {
-          m.customData.coords = m.getLatLng();
+        console.log('Showing context menu at', e.latlng);
+        const rect = mapContainerRef.current.getBoundingClientRect();
+        setContextMenu({
+          x: e.originalEvent.clientX - rect.left,
+          y: e.originalEvent.clientY - rect.top,
+          latlng: e.latlng,
         });
-
-        // Open panel instead of popup
-        m.on("click", () => {
-          if (onMarkerSelect) {
-            onMarkerSelect(m);
-          }
-        });
-
-        clickMarkersRef.current.push(m);
-
-        // Auto-select the new marker to open panel
-        if (onMarkerSelect) {
-          onMarkerSelect(m);
-        }
       };
 
       map.on("click", onMapClickHandler);
+      map.on("contextmenu", onContextMenuHandler);
 
       // cleanup for this effect
       const cleanup = () => {
         map.off("click", onMapClickHandler);
+        map.off("contextmenu", onContextMenuHandler);
       };
 
       // store cleanup to call on next effect or unmount
@@ -1326,8 +1310,7 @@ const StaticOfflineMap = ({
           fillOpacity: 0.8,
           isEquipmentDrawingLayer: true
         })
-          .addTo(map)
-          .bindTooltip(`Point ${index + 1}`, { permanent: false });
+          .addTo(map);
       });
 
       if (equipmentDrawing.points.length > 1) {
@@ -1633,9 +1616,59 @@ const StaticOfflineMap = ({
         height: "100vh",
         display: "flex",
         flexDirection: "column",
+        position: "relative",
       }}
     >
       <div ref={mapRef} style={{ flex: 1, width: "100%" }} />
+      
+      {/* Context menu */}
+      {contextMenu && (
+        <div
+          style={{
+            position: "absolute",
+            left: contextMenu.x,
+            top: contextMenu.y,
+            zIndex: 1000,
+            backgroundColor: "white",
+            border: "1px solid #e5e7eb",
+            borderRadius: "8px",
+            boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)",
+            overflow: "hidden",
+          }}
+        >
+          <button
+            onClick={() => {
+              if (onEquipmentDrawingClick) {
+                onEquipmentDrawingClick(contextMenu.latlng);
+              }
+              setContextMenu(null);
+            }}
+            className="w-full px-4 py-2 text-left text-sm hover:bg-blue-50 flex items-center gap-2 transition-colors"
+            style={{ border: "none", backgroundColor: "transparent", cursor: "pointer" }}
+          >
+            <span style={{ fontSize: "16px" }}>📏</span>
+            <span>Ajouter un point d'équipement</span>
+          </button>
+          <button
+            onClick={() => {
+              setContextMenu({ ...contextMenu, action: 'placeVehicle' });
+            }}
+            className="w-full px-4 py-2 text-left text-sm hover:bg-orange-50 flex items-center gap-2 transition-colors border-t border-gray-100"
+            style={{ border: "none", borderTop: "1px solid #f3f4f6", backgroundColor: "transparent", cursor: "pointer" }}
+          >
+            <span style={{ fontSize: "16px" }}>🚗</span>
+            <span>Placer un véhicule</span>
+          </button>
+          <button
+            onClick={() => setContextMenu(null)}
+            className="w-full px-4 py-2 text-left text-sm text-gray-500 hover:bg-gray-50 flex items-center gap-2 transition-colors border-t border-gray-100"
+            style={{ border: "none", borderTop: "1px solid #f3f4f6", backgroundColor: "transparent", cursor: "pointer" }}
+          >
+            <span style={{ fontSize: "16px" }}>✕</span>
+            <span>Annuler</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

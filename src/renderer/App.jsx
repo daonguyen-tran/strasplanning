@@ -694,7 +694,7 @@ function AppContent({ setIsExporting = () => { } }) {
       <LogoutButton />
     </div>
 
-    {equipmentDrawing.isActive && (
+    {equipmentDrawing.isActive && !equipmentDrawing.isLocked && (
       <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-[1000] flex flex-col items-center gap-2">
         <div className="pointer-events-auto bg-white border shadow-lg rounded-full px-4 py-2 flex items-center gap-3">
           <span className="text-sm text-gray-800">
