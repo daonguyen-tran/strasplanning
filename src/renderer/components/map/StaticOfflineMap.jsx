@@ -550,54 +550,165 @@ const StaticOfflineMap = ({
           const map = mapInstanceRef.current;
 
           points.forEach((point, idx) => {
-            // Create marker for each saved point
-            const marker = L.marker([point.lat, point.lng], { draggable: true, icon: defaultIconRef.current }).addTo(map);
-            const markerId = point.id ? `db-${point.id}` : `marker-${idx}`;
-
-            // Set up custom data from database
-            marker.customData = {
-              markerId,
-              dbPointId: point.id,
-              coords: { lat: point.lat, lng: point.lng },
-              saved: true,
-              description: point.description || '',
-              group: point.group || '',
-              order: point.order || 0,
-              completed: point.completed || false,
-              photos: point.photos || []
-            };
-
-            // If point has equipment, load it
-            if (point.equipments && point.equipments.length > 0) {
-              const equip = point.equipments[0]; // Take first equipment
-              marker.customData.dbPointEquipmentId = equip.id;
-              marker.customData.equipmentId = equip.equipmentId;
-              marker.customData.lengthOptionId = equip.lengthOptionId;
-              marker.customData.quantity = equip.quantity;
-              marker.customData.installationDateTime = equip.installationDateTime;
-              marker.customData.removalDateTime = equip.removalDateTime;
-              const polylinePoints = parseGeometryLatLngs(equip.geometryGeoJson || equip.geometry || equip.geoJsonData);
-              marker.customData.polyline = polylinePoints || [];
-              marker.customData.drawnLength = equip.drawnLength || null;
+            // Check if this point is a vehicle (description contains vehicle data)
+            let vehicleData = null;
+            try {
+              if (point.description && point.description.startsWith('{')) {
+                const parsed = JSON.parse(point.description);
+                if (parsed.type === 'vehicle') {
+                  vehicleData = parsed;
+                }
+              }
+            } catch (e) {
+              // Not JSON, treat as regular point
             }
 
-            marker.on("dragend", () => {
-              marker.customData.coords = marker.getLatLng();
-              // Update position in database
-              if (marker.customData.dbPointId && api.mapPoint.update) {
-                const coords = marker.getLatLng();
-                console.log("Point moved to:", coords);
-              }
-            });
+            if (vehicleData) {
+              // Create vehicle polygon
+              const initialRotation = vehicleData.rotation || 0;
+              const initialLength = vehicleData.vehicleLength || 8;
+              const initialWidth = vehicleData.vehicleWidth || 2.5;
+              
+              const createVehiclePolygon = (centerLat, centerLng, rotation, length = initialLength, width = initialWidth) => {
+                const latOffset = length / 2 / 111000;
+                const lngOffset = width / 2 / (111000 * Math.cos(centerLat * Math.PI / 180));
+                
+                const corners = [
+                  [-latOffset, -lngOffset],
+                  [latOffset, -lngOffset],
+                  [latOffset, lngOffset],
+                  [-latOffset, lngOffset]
+                ];
+                
+                const rad = rotation * Math.PI / 180;
+                const cos = Math.cos(rad);
+                const sin = Math.sin(rad);
+                
+                return corners.map(([dLat, dLng]) => {
+                  const rotatedLat = dLat * cos - dLng * sin;
+                  const rotatedLng = dLat * sin + dLng * cos;
+                  return [centerLat + rotatedLat, centerLng + rotatedLng];
+                });
+              };
 
-            // Click to open panel
-            marker.on("click", () => {
-              if (onMarkerSelect) {
-                onMarkerSelect(marker);
-              }
-            });
+              const vehiclePolygon = L.polygon(createVehiclePolygon(point.lat, point.lng, initialRotation), {
+                color: '#f97316',
+                weight: 3,
+                opacity: 1,
+                fillColor: '#fb923c',
+                fillOpacity: 0.6,
+              }).addTo(map);
 
-            clickMarkersRef.current.push(marker);
+              const vehicleRect = vehiclePolygon;
+              const vehicleId = point.id ? `db-${point.id}` : `vehicle-${idx}`;
+
+              const vehicleMarker = {
+                _isVehicle: true,
+                _rectangle: vehicleRect,
+                customData: {
+                  markerId: vehicleId,
+                  dbPointId: point.id,
+                  type: 'vehicle',
+                  coords: { lat: point.lat, lng: point.lng },
+                  rotation: initialRotation,
+                  saved: true,
+                  description: point.description || '',
+                  vehicleType: vehicleData.vehicleType || '8m',
+                  vehicleLength: initialLength,
+                  vehicleWidth: initialWidth,
+                  group: point.group || '',
+                  order: point.order || 0,
+                  completed: point.completed || false,
+                },
+                getLatLng: () => ({ lat: point.lat, lng: point.lng }),
+                setOpacity: () => {},
+                setIcon: () => {},
+                setLatLng: () => {},
+                on: (event, handler) => vehicleRect.on(event, handler),
+                off: (event, handler) => vehicleRect.off(event, handler),
+                rotate: (newRotation) => {
+                  vehicleMarker.customData.rotation = newRotation;
+                  const length = vehicleMarker.customData.vehicleLength || initialLength;
+                  const width = vehicleMarker.customData.vehicleWidth || initialWidth;
+                  const newPoints = createVehiclePolygon(point.lat, point.lng, newRotation, length, width);
+                  vehicleRect.setLatLngs(newPoints);
+                },
+                updateDimensions: (newLength, newWidth) => {
+                  vehicleMarker.customData.vehicleLength = newLength;
+                  vehicleMarker.customData.vehicleWidth = newWidth;
+                  const rotation = vehicleMarker.customData.rotation || 0;
+                  const newPoints = createVehiclePolygon(point.lat, point.lng, rotation, newLength, newWidth);
+                  vehicleRect.setLatLngs(newPoints);
+                  vehicleRect.setTooltipContent(`🚗 Engin ${newLength}m × ${newWidth}m`);
+                },
+              };
+
+              vehicleRect.customData = vehicleMarker.customData;
+              vehicleRect._markerWrapper = vehicleMarker;
+
+              vehicleRect.bindTooltip(`🚗 Engin ${initialLength}m × ${initialWidth}m`, {
+                permanent: true,
+                direction: 'center',
+                className: 'vehicle-label',
+              });
+
+              vehicleRect.on("click", () => {
+                if (onMarkerSelect) {
+                  onMarkerSelect(vehicleMarker);
+                }
+              });
+
+              clickMarkersRef.current.push(vehicleMarker);
+            } else {
+              // Create standard marker for equipment
+              const marker = L.marker([point.lat, point.lng], { draggable: true, icon: defaultIconRef.current }).addTo(map);
+              const markerId = point.id ? `db-${point.id}` : `marker-${idx}`;
+
+              // Set up custom data from database
+              marker.customData = {
+                markerId,
+                dbPointId: point.id,
+                coords: { lat: point.lat, lng: point.lng },
+                saved: true,
+                description: point.description || '',
+                group: point.group || '',
+                order: point.order || 0,
+                completed: point.completed || false,
+                photos: point.photos || []
+              };
+
+              // If point has equipment, load it
+              if (point.equipments && point.equipments.length > 0) {
+                const equip = point.equipments[0]; // Take first equipment
+                marker.customData.dbPointEquipmentId = equip.id;
+                marker.customData.equipmentId = equip.equipmentId;
+                marker.customData.lengthOptionId = equip.lengthOptionId;
+                marker.customData.quantity = equip.quantity;
+                marker.customData.installationDateTime = equip.installationDateTime;
+                marker.customData.removalDateTime = equip.removalDateTime;
+                const polylinePoints = parseGeometryLatLngs(equip.geometryGeoJson || equip.geometry || equip.geoJsonData);
+                marker.customData.polyline = polylinePoints || [];
+                marker.customData.drawnLength = equip.drawnLength || null;
+              }
+
+              marker.on("dragend", () => {
+                marker.customData.coords = marker.getLatLng();
+                // Update position in database
+                if (marker.customData.dbPointId && api.mapPoint.update) {
+                  const coords = marker.getLatLng();
+                  console.log("Point moved to:", coords);
+                }
+              });
+
+              // Click to open panel
+              marker.on("click", () => {
+                if (onMarkerSelect) {
+                  onMarkerSelect(marker);
+                }
+              });
+
+              clickMarkersRef.current.push(marker);
+            }
           });
 
           // Draw saved polylines for equipments
@@ -880,8 +991,119 @@ const StaticOfflineMap = ({
       map._nidhogger_click_cleanup = null;
     }
 
-    // Handle context menu actions (place vehicle)
-    if (contextMenu?.action === 'placeVehicle' && contextMenu.latlng && mapInstanceRef.current) {
+    // Register click handler (whenever equipmentOptions changes)
+    if (mapInstanceRef.current) {
+      const map = mapInstanceRef.current;
+
+      // Remove old click handler if exists
+      if (map._nidhogger_click_cleanup) {
+        map._nidhogger_click_cleanup();
+      }
+
+      // --- Register new click handler with current equipmentOptions ---
+      const onMapClickHandler = (e) => {
+        const tgt = e.originalEvent && e.originalEvent.target;
+
+        // Equipment polyligne drawing has priority over other interactions
+        if (isEquipmentDrawingMode && onEquipmentDrawingClick) {
+          if (tgt && tgt instanceof Element) {
+            if (
+              tgt.closest(".leaflet-control") ||
+              tgt.closest(".leaflet-marker-icon") ||
+              tgt.closest(".leaflet-marker-pane")
+            ) {
+              return;
+            }
+          }
+          onEquipmentDrawingClick(e.latlng);
+          return;
+        }
+
+        // If drawing mode is active, handle drawing instead of placing markers
+        if (isDrawingMode && onMapClick) {
+          onMapClick(e.latlng);
+          return;
+        }
+
+        // Close context menu on left click
+        if (contextMenu) {
+          setContextMenu(null);
+        }
+
+        // Ignore clicks on map controls or existing markers
+        if (tgt && tgt instanceof Element) {
+          if (
+            tgt.closest(".leaflet-control") ||
+            tgt.closest(".leaflet-marker-icon") ||
+            tgt.closest(".leaflet-marker-pane")
+          ) {
+            return;
+          }
+        }
+      };
+
+      // Right-click handler for context menu
+      const onContextMenuHandler = (e) => {
+        e.originalEvent.preventDefault();
+        console.log('Right click detected!', { selectedEvent, isDrawingMode, isEquipmentDrawingMode });
+        
+        // Don't show context menu in drawing/zone mode
+        if (isDrawingMode || isEquipmentDrawingMode) {
+          console.log('Context menu blocked: drawing mode active');
+          return;
+        }
+
+        const tgt = e.originalEvent && e.originalEvent.target;
+        if (tgt && tgt instanceof Element) {
+          // Block context menu on controls, markers, or any interactive layer (polygons, polylines, etc.)
+          if (
+            tgt.closest(".leaflet-control") ||
+            tgt.closest(".leaflet-marker-icon") ||
+            tgt.closest(".leaflet-marker-pane") ||
+            tgt.classList.contains("leaflet-interactive")
+          ) {
+            console.log('Context menu blocked: clicked on control/marker/interactive element');
+            return;
+          }
+        }
+
+        console.log('Showing context menu at', e.latlng);
+        const rect = mapContainerRef.current.getBoundingClientRect();
+        setContextMenu({
+          x: e.originalEvent.clientX - rect.left,
+          y: e.originalEvent.clientY - rect.top,
+          latlng: e.latlng,
+        });
+      };
+
+      map.on("click", onMapClickHandler);
+      map.on("contextmenu", onContextMenuHandler);
+
+      // cleanup for this effect
+      const cleanup = () => {
+        map.off("click", onMapClickHandler);
+        map.off("contextmenu", onContextMenuHandler);
+      };
+
+      // store cleanup to call on next effect or unmount
+      map._nidhogger_click_cleanup = cleanup;
+    }
+
+    return () => {
+      if (mapInstanceRef.current && mapInstanceRef.current._nidhogger_click_cleanup) {
+        mapInstanceRef.current._nidhogger_click_cleanup();
+      }
+    };
+  }, [equipmentOptions, tileServerPort, isDrawingMode, onMapClick, canPlaceMarkers, isEquipmentDrawingMode, onEquipmentDrawingClick, placementMode]);
+
+  // Handle context menu action for placing vehicle
+  useEffect(() => {
+    if (!contextMenu?.action || !contextMenu.latlng || !mapInstanceRef.current) {
+      return;
+    }
+
+    if (contextMenu.action === 'placeVehicle') {
+      console.log('Placing vehicle at', contextMenu.latlng);
       const map = mapInstanceRef.current;
       const latlng = contextMenu.latlng;
       
@@ -983,109 +1205,7 @@ const StaticOfflineMap = ({
       
       setContextMenu(null);
     }
-
-    // Register click handler (whenever equipmentOptions changes)
-    if (mapInstanceRef.current) {
-      const map = mapInstanceRef.current;
-
-      // Remove old click handler if exists
-      if (map._nidhogger_click_cleanup) {
-        map._nidhogger_click_cleanup();
-      }
-
-      // --- Register new click handler with current equipmentOptions ---
-      const onMapClickHandler = (e) => {
-        const tgt = e.originalEvent && e.originalEvent.target;
-
-        // Equipment polyligne drawing has priority over other interactions
-        if (isEquipmentDrawingMode && onEquipmentDrawingClick) {
-          if (tgt && tgt instanceof Element) {
-            if (
-              tgt.closest(".leaflet-control") ||
-              tgt.closest(".leaflet-marker-icon") ||
-              tgt.closest(".leaflet-marker-pane")
-            ) {
-              return;
-            }
-          }
-          onEquipmentDrawingClick(e.latlng);
-          return;
-        }
-
-        // If drawing mode is active, handle drawing instead of placing markers
-        if (isDrawingMode && onMapClick) {
-          onMapClick(e.latlng);
-          return;
-        }
-
-        // Close context menu on left click
-        if (contextMenu) {
-          setContextMenu(null);
-        }
-
-        // Ignore clicks on map controls or existing markers
-        if (tgt && tgt instanceof Element) {
-          if (
-            tgt.closest(".leaflet-control") ||
-            tgt.closest(".leaflet-marker-icon") ||
-            tgt.closest(".leaflet-marker-pane")
-          ) {
-            return;
-          }
-        }
-      };
-
-      // Right-click handler for context menu
-      const onContextMenuHandler = (e) => {
-        e.originalEvent.preventDefault();
-        console.log('Right click detected!', { selectedEvent, isDrawingMode, isEquipmentDrawingMode });
-        
-        // Don't show context menu in drawing/zone mode
-        if (isDrawingMode || isEquipmentDrawingMode) {
-          console.log('Context menu blocked: drawing mode active');
-          return;
-        }
-
-        const tgt = e.originalEvent && e.originalEvent.target;
-        if (tgt && tgt instanceof Element) {
-          if (
-            tgt.closest(".leaflet-control") ||
-            tgt.closest(".leaflet-marker-icon") ||
-            tgt.closest(".leaflet-marker-pane")
-          ) {
-            console.log('Context menu blocked: clicked on control/marker');
-            return;
-          }
-        }
-
-        console.log('Showing context menu at', e.latlng);
-        const rect = mapContainerRef.current.getBoundingClientRect();
-        setContextMenu({
-          x: e.originalEvent.clientX - rect.left,
-          y: e.originalEvent.clientY - rect.top,
-          latlng: e.latlng,
-        });
-      };
-
-      map.on("click", onMapClickHandler);
-      map.on("contextmenu", onContextMenuHandler);
-
-      // cleanup for this effect
-      const cleanup = () => {
-        map.off("click", onMapClickHandler);
-        map.off("contextmenu", onContextMenuHandler);
-      };
-
-      // store cleanup to call on next effect or unmount
-      map._nidhogger_click_cleanup = cleanup;
-    }
-
-    return () => {
-      if (mapInstanceRef.current && mapInstanceRef.current._nidhogger_click_cleanup) {
-        mapInstanceRef.current._nidhogger_click_cleanup();
-      }
-    };
-  }, [equipmentOptions, tileServerPort, isDrawingMode, onMapClick, canPlaceMarkers, isEquipmentDrawingMode, onEquipmentDrawingClick, placementMode]);
+  }, [contextMenu, onMarkerSelect]);
 
   useEffect(() => {
     if (mapInstanceRef.current && selectedLocation) {

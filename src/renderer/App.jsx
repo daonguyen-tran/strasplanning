@@ -296,20 +296,27 @@ function AppContent({ setIsExporting = () => { } }) {
   // Marker handlers
   const handleMarkerDelete = async (marker) => {
     try {
-      if (marker && marker._map) {
+      // Handle vehicle deletion (vehicles use polygons)
+      if (marker._isVehicle && marker._rectangle) {
+        const map = marker._rectangle._map;
+        if (map) {
+          map.removeLayer(marker._rectangle);
+        }
+      } else if (marker && marker._map) {
+        // Standard marker deletion
         marker._map.removeLayer(marker);
       }
 
       if (marker.customData?.dbPointId && api?.mapPoint) {
         const result = await api.mapPoint.delete(marker.customData.dbPointId);
         if (result?.success) {
-          showNotification("Point supprimÃ© avec succÃ¨s.", "success");
+          showNotification("Point supprimé avec succès.", "success");
           await refreshEventEquipments();
         } else {
           showNotification("Erreur lors de la suppression.", "error");
         }
       } else {
-        showNotification("Point supprimÃ© de la carte.", "info");
+        showNotification("Point supprimé de la carte.", "info");
       }
     } catch (error) {
       console.error("Error deleting marker:", error);
@@ -329,12 +336,25 @@ function AppContent({ setIsExporting = () => { } }) {
         return;
       }
 
-      marker.customData.equipmentId = formData.equipmentId;
-      marker.customData.lengthOptionId = formData.lengthOptionId;
-      marker.customData.quantity = formData.quantity;
+      // Detect if it's a vehicle or equipment
+      const isVehicle = marker.customData?.type === 'vehicle';
+
+      if (isVehicle) {
+        // For vehicles, store vehicle-specific data
+        marker.customData.rotation = formData.rotation || 0;
+        marker.customData.vehicleType = formData.vehicleType || null;
+        marker.customData.vehicleLength = formData.vehicleLength || null;
+        marker.customData.vehicleWidth = formData.vehicleWidth || null;
+      } else {
+        // For equipment, store equipment-specific data
+        marker.customData.equipmentId = formData.equipmentId;
+        marker.customData.lengthOptionId = formData.lengthOptionId;
+        marker.customData.quantity = formData.quantity;
+        marker.customData.polyline = formData.polyline || [];
+        marker.customData.drawnLength = formData.drawnLength || null;
+      }
+
       marker.customData.group = formData.group || null;
-      marker.customData.polyline = formData.polyline || [];
-      marker.customData.drawnLength = formData.drawnLength || null;
       marker.customData.saved = true;
 
       const coords = marker.customData.coords;
@@ -357,10 +377,21 @@ function AppContent({ setIsExporting = () => { } }) {
       let pointId = marker.customData.dbPointId;
 
       if (!pointId) {
+        // Prepare description with vehicle data if it's a vehicle
+        const description = isVehicle 
+          ? JSON.stringify({
+              type: 'vehicle',
+              rotation: formData.rotation || 0,
+              vehicleType: formData.vehicleType,
+              vehicleLength: formData.vehicleLength,
+              vehicleWidth: formData.vehicleWidth,
+            })
+          : null;
+
         const createResult = await api.mapPoint.create({
           lat: coords.lat,
           lng: coords.lng,
-          description: null,
+          description,
           group: formData.group || null,
           order: formData.order || 0,
           equipments: [],
@@ -375,7 +406,8 @@ function AppContent({ setIsExporting = () => { } }) {
         marker.customData.dbPointId = pointId;
       }
 
-      if (formData.equipmentId) {
+      // Only create equipment if it's not a vehicle
+      if (!isVehicle && formData.equipmentId) {
         if (marker.customData.dbPointEquipmentId) {
           const updateResult = await api.mapPoint.updateEquipment({
             id: parseInt(marker.customData.dbPointEquipmentId, 10),

@@ -135,7 +135,9 @@ export default function PointDetailsPanel({
       polyline: normalizePolyline(marker?.customData?.polyline || []),
       drawnLength: marker?.customData?.drawnLength || null,
       rotation: marker?.customData?.rotation || 0,
-      vehicleType: marker?.customData?.vehicleType || 'Véhicule de sécurité',
+      vehicleType: marker?.customData?.vehicleType || '8m',
+      vehicleLength: marker?.customData?.vehicleLength || 8,
+      vehicleWidth: marker?.customData?.vehicleWidth || 2.5,
     };
   });
 
@@ -488,7 +490,50 @@ export default function PointDetailsPanel({
         <div className="p-5 flex flex-col gap-4">
           {!isEditing ? (
             <>
-              {selectedEquipment && (
+              {isVehicle ? (
+                <SectionCard title="Véhicule de sécurité" actions={<Pill>🚗 Véhicule</Pill>}>
+                  <InfoRow 
+                    label="Type d'engin" 
+                    value={vehicleTypes.find(v => v.id === formData.vehicleType)?.label || formData.vehicleType} 
+                  />
+                  <InfoRow 
+                    label="Dimensions" 
+                    value={`${formData.vehicleLength}m × ${formData.vehicleWidth}m`} 
+                  />
+                  <InfoRow 
+                    label="Rotation" 
+                    value={`${Math.round(formData.rotation || 0)}°`} 
+                  />
+                  <InfoRow 
+                    label="Quantité" 
+                    value={formData.quantity} 
+                  />
+                  {formData.installationDateTime && (
+                    <InfoRow
+                      label="Pose"
+                      value={new Date(formData.installationDateTime).toLocaleString('fr-FR', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    />
+                  )}
+                  {formData.removalDateTime && (
+                    <InfoRow
+                      label="Dépose"
+                      value={new Date(formData.removalDateTime).toLocaleString('fr-FR', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    />
+                  )}
+                </SectionCard>
+              ) : selectedEquipment && (
                 <SectionCard title="Équipement" actions={<Pill>{formData.quantity} unité(s)</Pill>}>
                   <InfoRow label="Type" value={selectedEquipment.label} />
                   {formData.lengthOptionId && (
