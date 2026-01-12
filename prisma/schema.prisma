@@ -112,6 +112,10 @@ model PointEquipment {
   // quantity to place at this point
   quantity Int @default(1)
 
+  // Optional polyligne geometry for linear equipment placement
+  geometryGeoJson String? // GeoJSON LineString
+  drawnLength     Float?  // total length (m) of the drawn line
+
   // Installation/Removal tracking
   installationDateTime DateTime?
   removalDateTime      DateTime?
@@ -192,6 +196,7 @@ model Event {
   points     EventMapPoint[]
   persons    EventPerson[]
   equipments PointEquipment[]
+  attentionPoints AttentionPoint[]
 }
 
 model EventGeometry {
@@ -247,4 +252,19 @@ model EventPerson {
   @@id([eventId, personId])
   @@index([eventId])
   @@index([personId])
+}
+
+// ===== ATTENTION POINTS =====
+
+model AttentionPoint {
+  id          Int      @id @default(autoincrement())
+  lat         Float
+  lng         Float
+  description String
+  eventId     Int?
+  event       Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([eventId])
 }

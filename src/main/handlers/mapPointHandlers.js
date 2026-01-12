@@ -121,7 +121,7 @@ function registerMapPointHandlers() {
     /**
      * Add equipment to a map point
      */
-    ipcMain.handle('mapPoint:addEquipment', async (event, { pointId, equipmentId, lengthOptionId, quantity, installationDateTime, removalDateTime, eventId }) => {
+    ipcMain.handle('mapPoint:addEquipment', async (event, { pointId, equipmentId, lengthOptionId, quantity, installationDateTime, removalDateTime, eventId, geometry, drawnLength }) => {
         try {
             const prisma = getPrismaClient();
             if (!prisma) {
@@ -139,6 +139,8 @@ function registerMapPointHandlers() {
                     equipmentId,
                     lengthOptionId: lengthOptionId || null,
                     quantity: quantity || 1,
+                    geometryGeoJson: geometry ? (typeof geometry === 'string' ? geometry : JSON.stringify(geometry)) : null,
+                    drawnLength: drawnLength || null,
                     installationDateTime: installationDateTime ? new Date(installationDateTime) : null,
                     removalDateTime: removalDateTime ? new Date(removalDateTime) : null,
                     eventId: eventId, // Link to event
@@ -164,7 +166,7 @@ function registerMapPointHandlers() {
     /**
      * Update equipment on a map point
      */
-    ipcMain.handle('mapPoint:updateEquipment', async (event, { id, lengthOptionId, quantity, installationDateTime, removalDateTime, eventId }) => {
+    ipcMain.handle('mapPoint:updateEquipment', async (event, { id, lengthOptionId, quantity, installationDateTime, removalDateTime, eventId, geometry, drawnLength }) => {
         try {
             const prisma = getPrismaClient();
             if (!prisma) {
@@ -174,6 +176,12 @@ function registerMapPointHandlers() {
             const updateData = {};
             if (lengthOptionId !== undefined) updateData.lengthOptionId = lengthOptionId;
             if (quantity !== undefined) updateData.quantity = quantity;
+            if (geometry !== undefined) {
+                updateData.geometryGeoJson = geometry ? (typeof geometry === 'string' ? geometry : JSON.stringify(geometry)) : null;
+            }
+            if (drawnLength !== undefined) {
+                updateData.drawnLength = drawnLength || null;
+            }
             if (installationDateTime !== undefined) updateData.installationDateTime = installationDateTime ? new Date(installationDateTime) : null;
             if (removalDateTime !== undefined) updateData.removalDateTime = removalDateTime ? new Date(removalDateTime) : null;
             if (eventId !== undefined) updateData.eventId = eventId; // Update event link if provided
