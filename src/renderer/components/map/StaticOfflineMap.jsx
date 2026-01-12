@@ -4,9 +4,49 @@ import "leaflet/dist/leaflet.css";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AlertTriangle } from "lucide-react";
+import { X, User, AlertTriangle, ShieldAlert, Ban } from "lucide-react";
 import api from "../../services/api";
 import AttentionPointModal from "../modals/AttentionPointModal";
+
+// Icon mapping for attention points with colors
+const ICON_MAP = {
+  X: { icon: X, color: "#ef4444" },
+  User: { icon: User, color: "#f97316" },
+  AlertTriangle: { icon: AlertTriangle, color: "#eab308" },
+  ShieldAlert: { icon: ShieldAlert, color: "#3b82f6" },
+  Ban: { icon: Ban, color: "#dc2626" },
+};
+
+// Helper to render attention point icon with colored circle
+const renderAttentionIcon = (iconName = "AlertTriangle", size = 40) => {
+  const iconConfig = ICON_MAP[iconName] || ICON_MAP.AlertTriangle;
+  const IconComponent = iconConfig.icon;
+  const iconSize = Math.round(size * 0.5); // Icon is 50% of circle size
+
+  return renderToStaticMarkup(
+    <div
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        borderRadius: "50%",
+        backgroundColor: iconConfig.color,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+      }}
+    >
+      <IconComponent
+        style={{
+          width: `${iconSize}px`,
+          height: `${iconSize}px`,
+          color: "white",
+          strokeWidth: 2.5,
+        }}
+      />
+    </div>
+  );
+};
 
 // Fix for default marker icons in Leaflet
 delete L.Icon.Default.prototype._getIconUrl;
@@ -1053,18 +1093,13 @@ const StaticOfflineMap = ({
           console.log(`Loading ${points.length} attention points`);
 
           points.forEach((point) => {
-            // Create custom icon with warning symbol using Lucide icon
-            const iconHtml = renderToStaticMarkup(
-              <AlertTriangle
-                className="w-8 h-8 text-orange-500"
-                strokeWidth={2.5}
-              />
-            );
+            // Create custom icon with colored circle
+            const iconHtml = renderAttentionIcon(point.icon, 40);
             const attentionIcon = L.divIcon({
-              html: `<div style="display: flex; align-items: center; justify-content: center;">${iconHtml}</div>`,
+              html: iconHtml,
               className: "attention-point-icon",
-              iconSize: [32, 32],
-              iconAnchor: [16, 16],
+              iconSize: [40, 40],
+              iconAnchor: [20, 20],
             });
 
             const marker = L.marker([point.lat, point.lng], {
@@ -1076,17 +1111,12 @@ const StaticOfflineMap = ({
             const dateStr = point.createdAt
               ? new Date(point.createdAt).toLocaleString()
               : "N/A";
-            const popupIconHtml = renderToStaticMarkup(
-              <AlertTriangle
-                className="w-5 h-5"
-                style={{ color: "#ea580c" }}
-                strokeWidth={2.5}
-              />
-            );
+            const popupIconHtml = renderAttentionIcon(point.icon, 32);
             marker.bindPopup(`
               <div style="min-width: 220px">
-                <h3 style="margin: 0 0 8px 0; color: #ea580c; display: flex; align-items: center; gap: 6px;">
-                  ${popupIconHtml} Point d'attention
+                <h3 style="margin: 0 0 8px 0; display: flex; align-items: center; gap: 8px;">
+                  ${popupIconHtml}
+                  <span style="color: #374151;">Point d'attention</span>
                 </h3>
                 <p style="margin: 5px 0; font-size: 14px;"><strong>Description:</strong></p>
                 <p style="margin: 5px 0; padding: 8px; background: #fef3c7; border-radius: 4px; font-size: 13px;">${
@@ -2134,6 +2164,7 @@ const StaticOfflineMap = ({
               lat: data.lat,
               lng: data.lng,
               description: data.description,
+              icon: data.icon,
               eventId: selectedEvent?.id || null,
             });
 
@@ -2141,17 +2172,13 @@ const StaticOfflineMap = ({
               // Create marker immediately for instant feedback
               const map = mapInstanceRef.current;
               if (map) {
-                const iconHtml = renderToStaticMarkup(
-                  <AlertTriangle
-                    className="w-8 h-8 text-orange-500"
-                    strokeWidth={2.5}
-                  />
-                );
+                const point = result.data;
+                const iconHtml = renderAttentionIcon(point.icon, 40);
                 const attentionIcon = L.divIcon({
-                  html: `<div style="display: flex; align-items: center; justify-content: center;">${iconHtml}</div>`,
+                  html: iconHtml,
                   className: "attention-point-icon",
-                  iconSize: [32, 32],
-                  iconAnchor: [16, 16],
+                  iconSize: [40, 40],
+                  iconAnchor: [20, 20],
                 });
 
                 const marker = L.marker([data.lat, data.lng], {
@@ -2159,22 +2186,16 @@ const StaticOfflineMap = ({
                   draggable: false,
                 }).addTo(map);
 
-                const point = result.data;
                 const dateStr = point.createdAt
                   ? new Date(point.createdAt).toLocaleString()
                   : "N/A";
-                const popupIconHtml = renderToStaticMarkup(
-                  <AlertTriangle
-                    className="w-5 h-5"
-                    style={{ color: "#ea580c" }}
-                    strokeWidth={2.5}
-                  />
-                );
+                const popupIconHtml = renderAttentionIcon(point.icon, 32);
 
                 marker.bindPopup(`
                   <div style="min-width: 220px">
-                    <h3 style="margin: 0 0 8px 0; color: #ea580c; display: flex; align-items: center; gap: 6px;">
-                      ${popupIconHtml} Point d'attention
+                    <h3 style="margin: 0 0 8px 0; display: flex; align-items: center; gap: 8px;">
+                      ${popupIconHtml}
+                      <span style="color: #374151;">Point d'attention</span>
                     </h3>
                     <p style="margin: 5px 0; font-size: 14px;"><strong>Description:</strong></p>
                     <p style="margin: 5px 0; padding: 8px; background: #fef3c7; border-radius: 4px; font-size: 13px;">${
