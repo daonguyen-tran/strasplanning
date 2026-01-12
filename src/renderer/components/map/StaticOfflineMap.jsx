@@ -4,17 +4,25 @@ import "leaflet/dist/leaflet.css";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { renderToStaticMarkup } from "react-dom/server";
-import { X, User, AlertTriangle, ShieldAlert, Ban, Trash2 } from "lucide-react";
+import {
+  X,
+  User,
+  AlertTriangle,
+  ShieldAlert,
+  Ban,
+  Trash2,
+  Plus,
+} from "lucide-react";
 import api from "../../services/api";
 import AttentionPointModal from "../modals/AttentionPointModal";
 
 // Icon mapping for attention points with colors
 const ICON_MAP = {
-  X: { icon: X, color: "#ef4444" },
-  User: { icon: User, color: "#f97316" },
-  AlertTriangle: { icon: AlertTriangle, color: "#eab308" },
-  ShieldAlert: { icon: ShieldAlert, color: "#3b82f6" },
-  Ban: { icon: Ban, color: "#dc2626" },
+  X: { icon: Plus, color: "#f87171" },
+  User: { icon: User, color: "#f87171" },
+  AlertTriangle: { icon: AlertTriangle, color: "#f87171" },
+  ShieldAlert: { icon: ShieldAlert, color: "#f87171" },
+  Ban: { icon: Ban, color: "#f87171" },
 };
 
 // Helper to render attention point icon with colored circle
@@ -1375,11 +1383,11 @@ const StaticOfflineMap = ({
                   ${popupIconHtml}
                   <span style="color: #374151;">Point d'attention</span>
                 </h3>
+                <p style="margin: 5px 0; font-size: 12px; color: #666;"><strong>Créé le:</strong> ${dateStr}</p>
                 <p style="margin: 5px 0; font-size: 14px;"><strong>Description:</strong></p>
                 <p style="margin: 5px 0; padding: 8px; font-size: 13px;">${
                   point.description
                 }</p>
-                <p style="margin: 5px 0; font-size: 12px; color: #666;"><strong>Créé le:</strong> ${dateStr}</p>
                 <div style="margin-top: 10px; display: flex; gap: 6px; justify-content: flex-end;">
                   <button id="delete-attention-${
                     point.id

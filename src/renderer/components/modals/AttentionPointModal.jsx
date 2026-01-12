@@ -1,23 +1,32 @@
 import React, { useState, useEffect } from "react";
-import { MapPin, X, User, AlertTriangle, ShieldAlert, Ban } from "lucide-react";
+import {
+  MapPin,
+  X,
+  User,
+  AlertTriangle,
+  ShieldAlert,
+  Ban,
+  Save,
+  Plus,
+} from "lucide-react";
 
 // Available icons for attention points
 const AVAILABLE_ICONS = [
-  { name: "X", icon: X, label: "Croix", color: "#ef4444" },
-  { name: "User", icon: User, label: "Personne", color: "#f97316" },
+  { name: "X", icon: Plus, label: "Croix rouge", color: "#f87171" },
+  { name: "User", icon: User, label: "Personne", color: "#f87171" },
   {
     name: "AlertTriangle",
     icon: AlertTriangle,
     label: "Avertissement",
-    color: "#eab308",
+    color: "#f87171",
   },
   {
     name: "ShieldAlert",
     icon: ShieldAlert,
     label: "Sécurité",
-    color: "#3b82f6",
+    color: "#f87171",
   },
-  { name: "Ban", icon: Ban, label: "Interdit", color: "#dc2626" },
+  { name: "Ban", icon: Ban, label: "Interdit", color: "#f87171" },
 ];
 
 /**
@@ -141,19 +150,11 @@ const AttentionPointModal = ({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={4}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent resize-none"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-gray-800 focus:border-transparent resize-none"
               placeholder="Décrivez le point d'attention..."
               disabled={isSubmitting}
               autoFocus
             />
-          </div>
-
-          <div className="flex items-center gap-2 text-sm text-gray-600 mb-4">
-            <MapPin className="w-5 h-5 text-gray-500" />
-            <div>
-              <div>Latitude: {latlng.lat.toFixed(6)}</div>
-              <div>Longitude: {latlng.lng.toFixed(6)}</div>
-            </div>
           </div>
 
           <div className="flex justify-end gap-3">
@@ -167,9 +168,10 @@ const AttentionPointModal = ({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-orange-600 border border-transparent rounded-md hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 text-sm font-medium text-white bg-gray-800 border border-gray-800 rounded-lg hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-2"
               disabled={isSubmitting || !description.trim()}
             >
+              <Save size={14} />
               {isSubmitting ? "Enregistrement..." : "Enregistrer"}
             </button>
           </div>
