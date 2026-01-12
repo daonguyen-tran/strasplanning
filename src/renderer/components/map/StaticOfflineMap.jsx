@@ -526,7 +526,12 @@ const StaticOfflineMap = ({
 
         // Clear existing markers
         clickMarkersRef.current.forEach((marker) => {
-          if (mapInstanceRef.current.hasLayer(marker)) {
+          if (marker._isVehicle && marker._rectangle) {
+            // Remove vehicle rectangle from map
+            if (mapInstanceRef.current.hasLayer(marker._rectangle)) {
+              mapInstanceRef.current.removeLayer(marker._rectangle);
+            }
+          } else if (mapInstanceRef.current.hasLayer(marker)) {
             mapInstanceRef.current.removeLayer(marker);
           }
         });
