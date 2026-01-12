@@ -72,6 +72,16 @@ function registerEventHandlers() {
               }, // Include the map point
             },
           },
+          // Load vehicles directly linked to this event
+          vehicles: {
+            include: {
+              point: {
+                include: {
+                  photos: true
+                }
+              }, // Include the map point
+            },
+          },
           persons: {
             include: {
               person: true,

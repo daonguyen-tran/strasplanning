@@ -17,6 +17,7 @@ function registerAllHandlers() {
   const {
     registerAttentionPointHandlers,
   } = require("./attentionPointHandlers");
+  const { registerVehicleHandlers } = require("./vehicleHandlers");
 
   registerDbHandlers();
   registerSyncHandlers();
@@ -28,6 +29,7 @@ function registerAllHandlers() {
   registerEventHandlers();
   registerPersonHandlers();
   registerAttentionPointHandlers();
+  registerVehicleHandlers();
 
   console.log("✓ All IPC handlers registered");
 }
