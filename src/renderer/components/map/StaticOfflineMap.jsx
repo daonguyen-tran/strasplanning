@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { renderToStaticMarkup } from "react-dom/server";
-import { X, User, AlertTriangle, ShieldAlert, Ban } from "lucide-react";
+import { X, User, AlertTriangle, ShieldAlert, Ban, Trash2 } from "lucide-react";
 import api from "../../services/api";
 import AttentionPointModal from "../modals/AttentionPointModal";
 
@@ -211,57 +211,60 @@ const StaticOfflineMap = ({
   const toLeafletLatLngs = (points = []) => points.map((p) => [p.lat, p.lng]);
 
   // Adjust equipment label size based on zoom level
-  const updateEquipmentTooltipVisibility = useCallback((zoomLevel) => {
-    equipmentLinesRef.current.forEach((line) => {
-      const tooltip = line.getTooltip?.();
-      const el = tooltip?.getElement?.();
-      if (el) {
-        // Si showEquipmentNames est false, masquer complètement les tooltips
-        if (!showEquipmentNames) {
-          el.style.opacity = 0;
-          el.style.display = "none";
-          el.style.pointerEvents = "none";
-          return;
-        }
-
-        // Masquer complètement en dessous du zoom 13
-        if (zoomLevel < 13) {
-          el.style.opacity = 0;
-          el.style.display = "none";
-          el.style.pointerEvents = "none";
-        } else {
-          el.style.display = "block";
-          el.style.pointerEvents = "auto";
-
-          // Ajuster la taille et l'opacité en fonction du zoom
-          // Zoom 13-14: très petit et transparent
-          // Zoom 15-16: taille moyenne
-          // Zoom 17+: taille normale
-          let fontSize, opacity;
-
-          if (zoomLevel < 14) {
-            fontSize = "8px";
-            opacity = 0.5;
-          } else if (zoomLevel < 15) {
-            fontSize = "9px";
-            opacity = 0.6;
-          } else if (zoomLevel < 16) {
-            fontSize = "10px";
-            opacity = 0.75;
-          } else if (zoomLevel < 17) {
-            fontSize = "11px";
-            opacity = 0.85;
-          } else {
-            fontSize = "12px";
-            opacity = 0.95;
+  const updateEquipmentTooltipVisibility = useCallback(
+    (zoomLevel) => {
+      equipmentLinesRef.current.forEach((line) => {
+        const tooltip = line.getTooltip?.();
+        const el = tooltip?.getElement?.();
+        if (el) {
+          // Si showEquipmentNames est false, masquer complètement les tooltips
+          if (!showEquipmentNames) {
+            el.style.opacity = 0;
+            el.style.display = "none";
+            el.style.pointerEvents = "none";
+            return;
           }
 
-          el.style.fontSize = fontSize;
-          el.style.opacity = opacity;
+          // Masquer complètement en dessous du zoom 13
+          if (zoomLevel < 13) {
+            el.style.opacity = 0;
+            el.style.display = "none";
+            el.style.pointerEvents = "none";
+          } else {
+            el.style.display = "block";
+            el.style.pointerEvents = "auto";
+
+            // Ajuster la taille et l'opacité en fonction du zoom
+            // Zoom 13-14: très petit et transparent
+            // Zoom 15-16: taille moyenne
+            // Zoom 17+: taille normale
+            let fontSize, opacity;
+
+            if (zoomLevel < 14) {
+              fontSize = "8px";
+              opacity = 0.5;
+            } else if (zoomLevel < 15) {
+              fontSize = "9px";
+              opacity = 0.6;
+            } else if (zoomLevel < 16) {
+              fontSize = "10px";
+              opacity = 0.75;
+            } else if (zoomLevel < 17) {
+              fontSize = "11px";
+              opacity = 0.85;
+            } else {
+              fontSize = "12px";
+              opacity = 0.95;
+            }
+
+            el.style.fontSize = fontSize;
+            el.style.opacity = opacity;
+          }
         }
-      }
-    });
-  }, [showEquipmentNames]);
+      });
+    },
+    [showEquipmentNames]
+  );
 
   // Fonction d'export en PDF
   const exportMapToPDF = async () => {
@@ -1373,19 +1376,16 @@ const StaticOfflineMap = ({
                   <span style="color: #374151;">Point d'attention</span>
                 </h3>
                 <p style="margin: 5px 0; font-size: 14px;"><strong>Description:</strong></p>
-                <p style="margin: 5px 0; padding: 8px; background: #fef3c7; border-radius: 4px; font-size: 13px;">${
+                <p style="margin: 5px 0; padding: 8px; font-size: 13px;">${
                   point.description
                 }</p>
                 <p style="margin: 5px 0; font-size: 12px; color: #666;"><strong>Créé le:</strong> ${dateStr}</p>
-                ${
-                  point.event
-                    ? `<p style="margin: 5px 0; font-size: 12px; color: #666;"><strong>Événement:</strong> ${point.event.name}</p>`
-                    : ""
-                }
                 <div style="margin-top: 10px; display: flex; gap: 6px; justify-content: flex-end;">
                   <button id="delete-attention-${
                     point.id
-                  }" style="padding: 4px 8px; font-size: 12px; background: #ef4444; color: white; border: none; border-radius: 4px; cursor: pointer;">Supprimer</button>
+                  }" style="padding: 5px 10px; font-size: 12px; background: #fee2e2; color: #ef4444; border: 1px solid #fecaca; border-radius: 8px; cursor: pointer; font-weight: 500; transition: background-color 0.15s; display: inline-flex; align-items: center; gap: 6px;">${renderToStaticMarkup(
+              <Trash2 size={14} />
+            )}Supprimer</button>
                 </div>
               </div>
             `);
@@ -1396,6 +1396,13 @@ const StaticOfflineMap = ({
                 `delete-attention-${point.id}`
               );
               if (deleteBtn) {
+                // Add hover effect
+                deleteBtn.onmouseenter = () => {
+                  deleteBtn.style.background = "#fecaca";
+                };
+                deleteBtn.onmouseleave = () => {
+                  deleteBtn.style.background = "#fee2e2";
+                };
                 deleteBtn.onclick = async () => {
                   if (
                     window.confirm(
@@ -2459,7 +2466,7 @@ const StaticOfflineMap = ({
                       <span style="color: #374151;">Point d'attention</span>
                     </h3>
                     <p style="margin: 5px 0; font-size: 14px;"><strong>Description:</strong></p>
-                    <p style="margin: 5px 0; padding: 8px; background: #fef3c7; border-radius: 4px; font-size: 13px;">${
+                    <p style="margin: 5px 0; padding: 8px; font-size: 13px;">${
                       point.description
                     }</p>
                     <p style="margin: 5px 0; font-size: 12px; color: #666;"><strong>Créé le:</strong> ${dateStr}</p>
@@ -2471,7 +2478,9 @@ const StaticOfflineMap = ({
                     <div style="margin-top: 10px; display: flex; gap: 6px; justify-content: flex-end;">
                       <button id="delete-attention-${
                         point.id
-                      }" style="padding: 4px 8px; font-size: 12px; background: #ef4444; color: white; border: none; border-radius: 4px; cursor: pointer;">Supprimer</button>
+                      }" style="padding: 5px 10px; font-size: 12px; background: #fee2e2; color: #ef4444; border: 1px solid #fecaca; border-radius: 8px; cursor: pointer; font-weight: 500; transition: background-color 0.15s; display: inline-flex; align-items: center; gap: 6px;">${renderToStaticMarkup(
+                  <Trash2 size={14} />
+                )}Supprimer</button>
                     </div>
                   </div>
                 `);
@@ -2481,6 +2490,13 @@ const StaticOfflineMap = ({
                     `delete-attention-${point.id}`
                   );
                   if (deleteBtn) {
+                    // Add hover effect
+                    deleteBtn.onmouseenter = () => {
+                      deleteBtn.style.background = "#fecaca";
+                    };
+                    deleteBtn.onmouseleave = () => {
+                      deleteBtn.style.background = "#fee2e2";
+                    };
                     deleteBtn.onclick = async () => {
                       if (
                         window.confirm(
