@@ -10,8 +10,6 @@ import {
   ListOrdered,
   Clock,
   Save,
-  Eye,
-  EyeOff,
   Pencil,
   Users,
   MapPin,
@@ -35,7 +33,6 @@ import CreatePersonModal from "../modals/CreatePersonModal";
  * - Liste des événements
  * - Détails de l'événement sélectionné
  * - Gestion des zones
- * - Mode édition (placement de points)
  * - Listes chronologiques
  * - Gestion des personnes et équipes
  */
@@ -46,11 +43,6 @@ const DEFAULT_PANEL_WIDTH = 320;
 
 export default function EventSidebar({
   onOpenChronological,
-  isEditMode,
-  onToggleEditMode,
-  // Placement mode: 'equipment' or 'vehicle'
-  placementMode = "equipment",
-  onPlacementModeChange,
   // Zone management
   isDrawingMode,
   drawingPoints,
@@ -716,41 +708,6 @@ export default function EventSidebar({
           {/* Selected Event Details */}
           {selectedEvent && (
             <div className="border-t border-gray-200">
-              {/* Edit Mode Toggle */}
-              <div className="px-4 py-3 bg-gray-50 border-b border-gray-200">
-                <button
-                  onClick={onToggleEditMode}
-                  className={`w-full px-3 py-2 text-sm font-medium rounded-lg flex items-center justify-center gap-2 transition-all ${
-                    isEditMode
-                      ? "bg-gray-800 text-white"
-                      : "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"
-                  }`}
-                >
-                  {isEditMode ? <EyeOff size={16} /> : <Pencil size={16} />}
-                  {isEditMode ? "Terminer l'édition" : "Mode édition"}
-                </button>
-                {isEditMode && (
-                  <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-lg">
-                    <p className="text-xs text-center font-medium text-blue-900">
-                      {placementMode === "equipment" ? (
-                        <>
-                          🔷 Mode: <span className="font-bold">Équipement</span>
-                        </>
-                      ) : (
-                        <>
-                          🚗 Mode: <span className="font-bold">Véhicule</span>
-                        </>
-                      )}
-                    </p>
-                    <p className="text-xs text-gray-600 mt-1 text-center">
-                      {placementMode === "equipment"
-                        ? "Cliquez sur la carte pour placer des équipements"
-                        : "Cliquez sur la carte pour placer un véhicule de sécurité"}
-                    </p>
-                  </div>
-                )}
-              </div>
-
               {/* Zones Section */}
               <div className="border-b border-gray-200">
                 <button
@@ -1289,8 +1246,6 @@ export default function EventSidebar({
             selectedEvent={selectedEvent}
             selectEvent={selectEvent}
             onOpenChronological={onOpenChronological}
-            onToggleEditMode={onToggleEditMode}
-            isEditMode={isEditMode}
             eventZones={eventZones}
             eventPoints={eventPoints}
             selectedZone={selectedZone}

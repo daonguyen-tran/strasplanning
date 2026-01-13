@@ -81,6 +81,7 @@ const StaticOfflineMap = ({
   equipmentDrawing = { isActive: false, points: [] },
   onMapClick,
   onEquipmentDrawingClick,
+  onStartPolyline, // Fonction pour démarrer le dessin de polyligne
   eventZones = [],
   eventEquipments = [],
   selectedEvent = null,
@@ -1756,7 +1757,7 @@ const StaticOfflineMap = ({
           );
           vehicleRect.setLatLngs(newPoints);
           vehicleRect.setTooltipContent(
-            `🚗 Engin ${newLength}m × ${newWidth}m`
+            `Véhicule ${newLength}m × ${newWidth}m`
           );
         },
       };
@@ -1764,7 +1765,7 @@ const StaticOfflineMap = ({
       vehicleRect.customData = vehicleMarker.customData;
       vehicleRect._markerWrapper = vehicleMarker;
 
-      vehicleRect.bindTooltip(`🚗 Engin ${initialLength}m × ${initialWidth}m`, {
+      vehicleRect.bindTooltip(`Véhicule ${initialLength}m × ${initialWidth}m`, {
         permanent: true,
         direction: "center",
         className: "vehicle-label",
@@ -2379,6 +2380,24 @@ const StaticOfflineMap = ({
           >
             <span style={{ fontSize: "16px" }}>📏</span>
             <span>Ajouter un point d'équipement</span>
+          </button>
+          <button
+            onClick={() => {
+              if (onStartPolyline) {
+                onStartPolyline(null, []);
+              }
+              setContextMenu(null);
+            }}
+            className="w-full px-4 py-2 text-left text-sm hover:bg-green-50 flex items-center gap-2 transition-colors border-t border-gray-100"
+            style={{
+              border: "none",
+              borderTop: "1px solid #f3f4f6",
+              backgroundColor: "transparent",
+              cursor: "pointer",
+            }}
+          >
+            <span style={{ fontSize: "16px" }}>✏️</span>
+            <span>Dessiner une polyligne</span>
           </button>
           <button
             onClick={() => {
