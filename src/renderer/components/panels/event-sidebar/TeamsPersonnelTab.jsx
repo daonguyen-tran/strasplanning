@@ -128,21 +128,15 @@ export function TeamsPersonnelTab({
                               Équipe {team.number} - {team.name}
                             </h3>
                             {team.members && team.members.length > 0 && (
-                              <div className="mt-2 space-y-1">
-                                <p className="text-xs text-gray-500 font-medium">
-                                  Membres ({team.members.length}):
+                              <div className="mt-1">
+                                <p className="text-xs text-gray-500 truncate">
+                                  <span className="font-medium">
+                                    Membres ({team.members.length}):
+                                  </span>{" "}
+                                  {team.members
+                                    .map((m) => `${m.firstName} ${m.lastName}`)
+                                    .join(", ")}
                                 </p>
-                                <div className="flex flex-wrap gap-1">
-                                  {team.members.map((member) => (
-                                    <span
-                                      key={member.id}
-                                      className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-gray-200 rounded text-xs text-gray-700"
-                                    >
-                                      <User size={10} />
-                                      {member.firstName} {member.lastName}
-                                    </span>
-                                  ))}
-                                </div>
                               </div>
                             )}
                           </div>

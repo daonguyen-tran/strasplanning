@@ -82,7 +82,7 @@ export default function TeamModal({
         onClick={onClose}
       >
         <div
-          className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4 max-h-[90vh] flex flex-col"
+          className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4 flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
@@ -102,10 +102,7 @@ export default function TeamModal({
           </div>
 
           {/* Body */}
-          <form
-            onSubmit={handleSubmit}
-            className="flex-1 overflow-y-auto p-4 space-y-4"
-          >
+          <form onSubmit={handleSubmit} className="p-4 space-y-4">
             {error && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
                 {error}
@@ -144,13 +141,13 @@ export default function TeamModal({
                   })`}
               </label>
               {persons.length === 0 ? (
-                <p className="text-sm text-gray-500 p-3 bg-gray-50 rounded-lg">
+                <p className="text-sm text-gray-500 p-3 bg-gray-50 rounded-lg h-[180px] flex items-center justify-center">
                   Aucune personne disponible. Créez d'abord des personnes dans
                   l'onglet "Équipes".
                 </p>
               ) : (
                 <>
-                  <div className="border border-gray-200 rounded-lg">
+                  <div className="border border-gray-200 rounded-lg h-[180px]">
                     {persons
                       .slice(
                         personsPage * PERSONS_PER_PAGE,
@@ -159,7 +156,7 @@ export default function TeamModal({
                       .map((person) => (
                         <label
                           key={person.id}
-                          className="flex items-center gap-2 p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+                          className="flex items-center gap-2 p-2 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 h-[36px]"
                         >
                           <input
                             type="checkbox"
