@@ -10,6 +10,8 @@ import {
   ChevronLeft,
   ArrowUpAZ,
   ArrowDownAZ,
+  ArrowUp01,
+  ArrowDown01,
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 
@@ -32,10 +34,30 @@ export function TeamsPersonnelTab({
   const [personsPage, setPersonsPage] = useState(0);
   const [personsSortField, setPersonsSortField] = useState("lastName"); // 'lastName' or 'firstName'
   const [personsSortOrder, setPersonsSortOrder] = useState("asc"); // 'asc' or 'desc'
+  const [teamsSortField, setTeamsSortField] = useState("number"); // 'number' or 'name'
+  const [teamsSortOrder, setTeamsSortOrder] = useState("asc"); // 'asc' or 'desc'
 
   const toggleSection = (section) => {
     setExpandedSection(expandedSection === section ? null : section);
   };
+
+  // Sort teams
+  const sortedTeams = useMemo(() => {
+    return [...teams].sort((a, b) => {
+      if (teamsSortField === "number") {
+        const aNum = parseInt(a.number, 10) || 0;
+        const bNum = parseInt(b.number, 10) || 0;
+        return teamsSortOrder === "asc" ? aNum - bNum : bNum - aNum;
+      } else {
+        const aVal = (a.name || "").toLowerCase();
+        const bVal = (b.name || "").toLowerCase();
+        if (teamsSortOrder === "asc") {
+          return aVal.localeCompare(bVal);
+        }
+        return bVal.localeCompare(aVal);
+      }
+    });
+  }, [teams, teamsSortField, teamsSortOrder]);
 
   // Sort persons
   const sortedPersons = useMemo(() => {
@@ -50,10 +72,10 @@ export function TeamsPersonnelTab({
   }, [persons, personsSortField, personsSortOrder]);
 
   // Pagination helpers
-  const totalTeamsPages = Math.ceil(teams.length / ITEMS_PER_PAGE);
+  const totalTeamsPages = Math.ceil(sortedTeams.length / ITEMS_PER_PAGE);
   const totalPersonsPages = Math.ceil(sortedPersons.length / ITEMS_PER_PAGE);
 
-  const paginatedTeams = teams.slice(
+  const paginatedTeams = sortedTeams.slice(
     teamsPage * ITEMS_PER_PAGE,
     (teamsPage + 1) * ITEMS_PER_PAGE
   );
@@ -62,6 +84,16 @@ export function TeamsPersonnelTab({
     personsPage * ITEMS_PER_PAGE,
     (personsPage + 1) * ITEMS_PER_PAGE
   );
+
+  const toggleTeamsSort = (field) => {
+    if (teamsSortField === field) {
+      setTeamsSortOrder(teamsSortOrder === "asc" ? "desc" : "asc");
+    } else {
+      setTeamsSortField(field);
+      setTeamsSortOrder("asc");
+    }
+    setTeamsPage(0);
+  };
 
   const togglePersonsSort = (field) => {
     if (personsSortField === field) {
@@ -127,10 +159,44 @@ export function TeamsPersonnelTab({
                 variant="outline"
                 size="md"
                 leftIcon={Plus}
-                className="w-full mb-3"
+                className="w-full mb-2"
               >
                 Créer une équipe
               </Button>
+              <div className="flex justify-end gap-2 mb-3">
+                <button
+                  onClick={() => toggleTeamsSort("number")}
+                  className={`px-2 py-1.5 text-xs rounded border flex items-center gap-1 ${
+                    teamsSortField === "number"
+                      ? "bg-gray-800 text-white border-gray-800"
+                      : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                  }`}
+                  title="Trier par numéro"
+                >
+                  {teamsSortField === "number" && teamsSortOrder === "desc" ? (
+                    <ArrowDown01 size={14} />
+                  ) : (
+                    <ArrowUp01 size={14} />
+                  )}
+                  N°
+                </button>
+                <button
+                  onClick={() => toggleTeamsSort("name")}
+                  className={`px-2 py-1.5 text-xs rounded border flex items-center gap-1 ${
+                    teamsSortField === "name"
+                      ? "bg-gray-800 text-white border-gray-800"
+                      : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                  }`}
+                  title="Trier par nom"
+                >
+                  {teamsSortField === "name" && teamsSortOrder === "desc" ? (
+                    <ArrowDownAZ size={14} />
+                  ) : (
+                    <ArrowUpAZ size={14} />
+                  )}
+                  Nom
+                </button>
+              </div>
 
               {teamsLoading ? (
                 <div className="text-center py-8 text-gray-400 text-sm">
@@ -216,16 +282,16 @@ export function TeamsPersonnelTab({
 
           {expandedSection === "persons" && (
             <div className="p-3 border-t border-gray-200">
-              <div className="flex gap-2 mb-3">
-                <Button
-                  onClick={onOpenPersonModal}
-                  variant="outline"
-                  size="md"
-                  leftIcon={Plus}
-                  className="flex-1"
-                >
-                  Ajouter
-                </Button>
+              <Button
+                onClick={onOpenPersonModal}
+                variant="outline"
+                size="md"
+                leftIcon={Plus}
+                className="w-full mb-2"
+              >
+                Ajouter une personne
+              </Button>
+              <div className="flex justify-end gap-2 mb-3">
                 <button
                   onClick={() => togglePersonsSort("lastName")}
                   className={`px-2 py-1.5 text-xs rounded border flex items-center gap-1 ${

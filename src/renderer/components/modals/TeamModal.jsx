@@ -98,6 +98,11 @@ export default function TeamModal({
       return;
     }
 
+    if (!/^\d+$/.test(formData.number.trim())) {
+      setError("Le numéro doit être un nombre entier");
+      return;
+    }
+
     try {
       await onSave(formData);
       onClose();
