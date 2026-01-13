@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { Plus, X, Layers, Save, CalendarDays } from "lucide-react";
 import { EventDetails } from "./EventDetails";
 import { LoadingScreen } from "../../app-shell/LoadingScreen";
@@ -48,12 +48,44 @@ export function EventsTab({
   const [isBusy, setIsBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [showPersonSelector, setShowPersonSelector] = useState(false);
-  const [personSearchQuery, setPersonSearchQuery] = useState('');
+  const [personSearchQuery, setPersonSearchQuery] = useState("");
+  const [attentionPoints, setAttentionPoints] = useState([]);
+
+  // Load attention points when event changes
+  useEffect(() => {
+    const loadAttentionPoints = async () => {
+      if (!selectedEvent?.id) {
+        setAttentionPoints([]);
+        return;
+      }
+      try {
+        const result = await window.electronAPI.attentionPoint.getByEvent(
+          selectedEvent.id
+        );
+        if (result.success) {
+          setAttentionPoints(result.data);
+        }
+      } catch (error) {
+        console.error("Error loading attention points:", error);
+      }
+    };
+
+    loadAttentionPoints();
+
+    // Set up global refresh function
+    window.refreshAttentionPoints = loadAttentionPoints;
+    return () => {
+      delete window.refreshAttentionPoints;
+    };
+  }, [selectedEvent]);
+
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const formatDateInput = (value) => {
     if (!value) return today;
     const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? today : parsed.toISOString().slice(0, 10);
+    return Number.isNaN(parsed.getTime())
+      ? today
+      : parsed.toISOString().slice(0, 10);
   };
 
   const toggleSection = (key) => {
@@ -61,8 +93,13 @@ export function EventsTab({
   };
 
   const resetForm = () => {
-    setIsBusy(true)
-    setFormData({ name: "", startDate: today, endDate: today, description: "" });
+    setIsBusy(true);
+    setFormData({
+      name: "",
+      startDate: today,
+      endDate: today,
+      description: "",
+    });
     setEditingEvent(null);
     setShowEventForm(false);
     setIsBusy(false);
@@ -144,7 +181,9 @@ export function EventsTab({
               type="date"
               required
               value={formData.startDate}
-              onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+              onChange={(e) =>
+                setFormData({ ...formData, startDate: e.target.value })
+              }
               maxLength={10}
             />
             <Input
@@ -152,7 +191,9 @@ export function EventsTab({
               type="date"
               required
               value={formData.endDate}
-              onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+              onChange={(e) =>
+                setFormData({ ...formData, endDate: e.target.value })
+              }
               maxLength={10}
             />
           </div>
@@ -162,24 +203,18 @@ export function EventsTab({
             multiline
             rows={3}
             value={formData.description}
-            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+            onChange={(e) =>
+              setFormData({ ...formData, description: e.target.value })
+            }
             placeholder="Description optionnelle..."
             maxLength={500}
           />
 
           <div className="flex items-center gap-2 pt-1 justify-end">
-            <Button
-              type="button"
-              variant="muted"
-              onClick={resetForm}
-            >
+            <Button type="button" variant="muted" onClick={resetForm}>
               Annuler
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              leftIcon={Save}
-            >
+            <Button type="submit" variant="primary" leftIcon={Save}>
               {isEditing ? "Enregistrer" : "Créer"}
             </Button>
           </div>
@@ -200,6 +235,7 @@ export function EventsTab({
       onZoneEdit={onZoneEdit}
       onZoneDelete={onZoneDelete}
       eventPoints={eventPoints}
+      attentionPoints={attentionPoints}
       onToggleDrawingMode={onToggleDrawingMode}
       onFinishDrawing={onFinishDrawing}
       onCancelDrawing={onCancelDrawing}
@@ -226,11 +262,15 @@ export function EventsTab({
       <div className="p-3 space-y-3">
         {/* Header actions */}
         <div className="flex items-center justify-between">
-
           <Button
             onClick={() => {
               setEditingEvent(null);
-              setFormData({ name: "", startDate: today, endDate: today, description: "" });
+              setFormData({
+                name: "",
+                startDate: today,
+                endDate: today,
+                description: "",
+              });
               setShowEventForm(true);
             }}
             variant="outline"
@@ -245,7 +285,9 @@ export function EventsTab({
         {/* Event list */}
         <div className="space-y-2">
           {loading ? (
-            <p className="text-sm text-gray-500">Chargement des événements...</p>
+            <p className="text-sm text-gray-500">
+              Chargement des événements...
+            </p>
           ) : events.length === 0 ? (
             <p className="text-sm text-gray-500">Aucun événement.</p>
           ) : (
@@ -254,7 +296,9 @@ export function EventsTab({
               return (
                 <div
                   key={event.id}
-                  className={`border rounded-lg ${isSelected ? "border-gray-800" : "border-gray-200"} bg-white`}
+                  className={`border rounded-lg ${
+                    isSelected ? "border-gray-800" : "border-gray-200"
+                  } bg-white`}
                 >
                   <button
                     onClick={() => handleSelectEvent(event)}
@@ -263,9 +307,14 @@ export function EventsTab({
                     <div className="flex items-center gap-2">
                       <CalendarDays size={16} className="text-gray-400" />
                       <div>
-                        <p className="text-sm font-semibold text-gray-700">{event.name}</p>
+                        <p className="text-sm font-semibold text-gray-700">
+                          {event.name}
+                        </p>
                         <p className="text-xs text-gray-500">
-                          {new Date(event.startDate).toLocaleDateString("fr-FR")} -{" "}
+                          {new Date(event.startDate).toLocaleDateString(
+                            "fr-FR"
+                          )}{" "}
+                          -{" "}
                           {new Date(event.endDate).toLocaleDateString("fr-FR")}
                         </p>
                       </div>
@@ -282,14 +331,12 @@ export function EventsTab({
 
   return (
     <div className="relative h-full flex flex-col overflow-hidden">
-      <div className="flex-1 overflow-hidden">
-        {content}
-      </div>
+      <div className="flex-1 overflow-hidden">{content}</div>
       {renderModal()}
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
         title="Supprimer l'événement"
-        message={deleteTarget ? `Supprimer "${deleteTarget.name}" ?` : ''}
+        message={deleteTarget ? `Supprimer "${deleteTarget.name}" ?` : ""}
         confirmLabel="Supprimer"
         cancelLabel="Annuler"
         variant="danger"
@@ -304,4 +351,3 @@ export function EventsTab({
     </div>
   );
 }
-
