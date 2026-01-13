@@ -1014,12 +1014,17 @@ const StaticOfflineMap = ({
               const map = mapInstanceRef.current;
 
               pois.forEach((poi) => {
+                // Determine title based on equipment type or use generic label
+                const displayTitle = poi.equipmentType || poi.description || "Point Mobile";
+                const groupLabel = poi.group ? ` (${poi.group})` : "";
+                const fullTitle = `${displayTitle}${groupLabel}`;
+
                 // Use a slightly different marker or popup for POIs
                 const marker = L.marker(
                   [poi.coordinates.latitude, poi.coordinates.longitude],
                   {
                     draggable: false,
-                    title: "POI Mobile",
+                    title: fullTitle,
                   }
                 ).addTo(map);
 
@@ -1029,7 +1034,7 @@ const StaticOfflineMap = ({
                   : "N/A";
                 marker.bindPopup(`
                   <div style="min-width: 200px">
-                    <h3 style="margin: 0 0 5px 0; color: #2563eb">POI Mobile</h3>
+                    <h3 style="margin: 0 0 5px 0; color: #2563eb">${fullTitle}</h3>
                     <p style="margin: 5px 0"><strong>Date:</strong> ${dateStr}</p>
                     ${
                       poi.comment
@@ -1039,6 +1044,13 @@ const StaticOfflineMap = ({
                     ${
                       poi.equipmentType
                         ? `<p style="margin: 5px 0"><strong>Équipement:</strong> ${poi.equipmentType}</p>`
+                        : ""
+                    }
+                    ${
+                       poi.equipmentDetails
+                        ? `<div style="margin-top: 5px; font-size: 0.9em; color: #666">
+                            ${Object.entries(poi.equipmentDetails).map(([k,v]) => `<div>${k}: ${v}</div>`).join('')}
+                           </div>`
                         : ""
                     }
                   </div>
