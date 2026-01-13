@@ -1,7 +1,16 @@
 import { useState, useEffect } from "react";
-import { X, Save, Users as UsersIcon, User } from "lucide-react";
+import {
+  X,
+  Save,
+  Users as UsersIcon,
+  User,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
+
+const PERSONS_PER_PAGE = 5;
 
 export default function TeamModal({
   isOpen,
@@ -16,6 +25,7 @@ export default function TeamModal({
     memberIds: [],
   });
   const [error, setError] = useState("");
+  const [personsPage, setPersonsPage] = useState(0);
 
   useEffect(() => {
     if (isOpen) {
@@ -33,6 +43,7 @@ export default function TeamModal({
         });
       }
       setError("");
+      setPersonsPage(0);
     }
   }, [isOpen, team]);
 
@@ -126,35 +137,74 @@ export default function TeamModal({
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
-                Membres
+                Membres{" "}
+                {formData.memberIds.length > 0 &&
+                  `(${formData.memberIds.length} sélectionné${
+                    formData.memberIds.length > 1 ? "s" : ""
+                  })`}
               </label>
               {persons.length === 0 ? (
                 <p className="text-sm text-gray-500 p-3 bg-gray-50 rounded-lg">
                   Aucune personne disponible. Créez d'abord des personnes dans
-                  l'onglet "Personnel".
+                  l'onglet "Équipes".
                 </p>
               ) : (
-                <div className="border border-gray-200 rounded-lg max-h-64 overflow-y-auto">
-                  {persons.map((person) => (
-                    <label
-                      key={person.id}
-                      className="flex items-center gap-2 p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={formData.memberIds.includes(person.id)}
-                        onChange={() => handleToggleMember(person.id)}
-                        className="rounded border-gray-300 text-gray-800 focus:ring-gray-500"
-                      />
-                      <div className="flex-1 flex items-center gap-2">
-                        <User size={14} className="text-gray-400" />
-                        <span className="text-sm text-gray-900">
-                          {person.firstName} {person.lastName}
-                        </span>
-                      </div>
-                    </label>
-                  ))}
-                </div>
+                <>
+                  <div className="border border-gray-200 rounded-lg">
+                    {persons
+                      .slice(
+                        personsPage * PERSONS_PER_PAGE,
+                        (personsPage + 1) * PERSONS_PER_PAGE
+                      )
+                      .map((person) => (
+                        <label
+                          key={person.id}
+                          className="flex items-center gap-2 p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={formData.memberIds.includes(person.id)}
+                            onChange={() => handleToggleMember(person.id)}
+                            className="rounded border-gray-300 text-gray-800 focus:ring-gray-500"
+                          />
+                          <div className="flex-1 flex items-center gap-2">
+                            <User size={14} className="text-gray-400" />
+                            <span className="text-sm text-gray-900">
+                              {person.firstName} {person.lastName}
+                            </span>
+                          </div>
+                        </label>
+                      ))}
+                  </div>
+                  {/* Pagination controls */}
+                  {persons.length > PERSONS_PER_PAGE && (
+                    <div className="flex items-center justify-center gap-2 mt-2 pt-2 border-t border-gray-100">
+                      <button
+                        type="button"
+                        onClick={() => setPersonsPage((p) => p - 1)}
+                        disabled={personsPage === 0}
+                        className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded disabled:opacity-30 disabled:cursor-not-allowed"
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
+                      <span className="text-xs text-gray-500">
+                        {personsPage + 1} /{" "}
+                        {Math.ceil(persons.length / PERSONS_PER_PAGE)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPersonsPage((p) => p + 1)}
+                        disabled={
+                          personsPage >=
+                          Math.ceil(persons.length / PERSONS_PER_PAGE) - 1
+                        }
+                        className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded disabled:opacity-30 disabled:cursor-not-allowed"
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </form>

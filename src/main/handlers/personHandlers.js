@@ -120,7 +120,7 @@ function registerPersonHandlers() {
       if (!prisma) {
         return { success: false, error: "Database not initialized" };
       }
-      
+
       // First remove from all teams (TeamMember has onDelete: Cascade, but let's be explicit)
       await prisma.teamMember.deleteMany({
         where: { personId },
