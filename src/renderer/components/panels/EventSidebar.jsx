@@ -465,6 +465,7 @@ export default function EventSidebar({
       email: person.email || "",
       phone: person.phone || "",
     });
+    setShowCreatePersonModal(true);
   };
 
   const resetPersonForm = () => {
@@ -1004,7 +1005,7 @@ export default function EventSidebar({
                       </div>
                     )}
 
-                    {/* Selected zone actions */}}
+                    {/* Selected zone actions */}
                     {selectedZone && (
                       <div className="mt-2 pt-2 border-t border-gray-200 space-y-2">
                         <div className="flex gap-2">
@@ -1408,8 +1409,12 @@ export default function EventSidebar({
       {/* Create Person Modal */}
       <CreatePersonModal
         isOpen={showCreatePersonModal}
-        onClose={() => setShowCreatePersonModal(false)}
+        onClose={() => {
+          setShowCreatePersonModal(false);
+          setEditingPerson(null);
+        }}
         onPersonCreated={handlePersonCreated}
+        person={editingPerson}
       />
 
       {/* Team Modal */}
