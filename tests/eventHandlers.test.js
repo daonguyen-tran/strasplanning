@@ -44,6 +44,9 @@ describe('eventHandlers', () => {
       pointEquipment: {
         findMany: jest.fn(),
       },
+      vehiclePlacement: {
+        findMany: jest.fn(),
+      },
     };
 
     getPrismaClient.mockReturnValue(mockPrisma);
@@ -168,6 +171,15 @@ describe('eventHandlers', () => {
             include: {
               equipment: true,
               lengthOption: true,
+              point: {
+                include: {
+                  photos: true,
+                },
+              },
+            },
+          },
+          vehicles: {
+            include: {
               point: {
                 include: {
                   photos: true,

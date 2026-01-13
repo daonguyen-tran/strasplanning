@@ -664,8 +664,8 @@ export default function PointDetailsPanel({
                   </div>
 
                   {/* Rotation controls */}
-                  <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-xl">
-                    <label className="block text-xs font-bold text-blue-900 uppercase tracking-wider mb-2">
+                  <div className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-xl">
+                    <label className="block text-xs font-bold text-gray-900 uppercase tracking-wider mb-2">
                       Orientation du véhicule
                     </label>
                     <div className="flex items-center gap-2">
@@ -838,10 +838,10 @@ export default function PointDetailsPanel({
               )}
 
               {supportsPolyline && (
-                <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+                <div className="space-y-2 rounded-xl border border-gray-200 bg-gray-50 p-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-blue-900 uppercase tracking-wider">Tracé polyligne</span>
-                    <span className="text-xs font-semibold text-blue-900">
+                    <span className="text-xs font-bold text-gray-900 uppercase tracking-wider">Tracé polyligne</span>
+                    <span className="text-xs font-semibold text-gray-900">
                       {activeDrawingLength ? `${activeDrawingLength.toFixed(1)} m` : "--"}
                     </span>
                   </div>

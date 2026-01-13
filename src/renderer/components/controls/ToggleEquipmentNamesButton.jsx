@@ -8,14 +8,14 @@ export default function ToggleEquipmentNamesButton({ showNames, onToggle }) {
     <EyeOff className="w-5 h-5" />
   );
 
-  const label = showNames ? "Noms visibles" : "Noms cachés";
+  const label = showNames ? "Équipements visibles" : "Équipements cachés";
 
   return (
     <AnimatedButton
       onClick={onToggle}
       icon={icon}
       label={label}
-      isActive={!showNames}
+      isActive={false}
     />
   );
 }
