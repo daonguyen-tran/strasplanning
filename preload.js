@@ -62,9 +62,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
       ipcRenderer.invoke("event:update", eventId, eventData),
     delete: (eventId) => ipcRenderer.invoke("event:delete", eventId),
     getPoints: (eventId) => ipcRenderer.invoke("event:getPoints", eventId),
-    getPersons: (eventId) => ipcRenderer.invoke("event:getPersons", eventId),
-    setPersons: (eventId, personIds) =>
-      ipcRenderer.invoke("event:setPersons", eventId, personIds),
+    getTeams: (eventId) => ipcRenderer.invoke("event:getTeams", eventId),
+    setTeams: (eventId, teamIds) =>
+      ipcRenderer.invoke("event:setTeams", eventId, teamIds),
     addMapPoint: (eventId, mapPointId, description) =>
       ipcRenderer.invoke("event:addMapPoint", eventId, mapPointId, description),
     removeMapPoint: (eventId, mapPointId) =>
@@ -88,6 +88,37 @@ contextBridge.exposeInMainWorld("electronAPI", {
     update: (personId, personData) =>
       ipcRenderer.invoke("person:update", personId, personData),
     delete: (personId) => ipcRenderer.invoke("person:delete", personId),
+  },
+
+  // Team operations
+  team: {
+    getAll: () => ipcRenderer.invoke("team:getAll"),
+    getById: (teamId) => ipcRenderer.invoke("team:getById", teamId),
+    create: (teamData) => ipcRenderer.invoke("team:create", teamData),
+    update: (teamId, teamData) =>
+      ipcRenderer.invoke("team:update", teamId, teamData),
+    delete: (teamId) => ipcRenderer.invoke("team:delete", teamId),
+    addMember: (teamId, personId) =>
+      ipcRenderer.invoke("team:addMember", teamId, personId),
+    removeMember: (teamId, personId) =>
+      ipcRenderer.invoke("team:removeMember", teamId, personId),
+  },
+
+  // Equipment action operations
+  equipmentAction: {
+    getAll: () => ipcRenderer.invoke("equipmentAction:getAll"),
+    getByEvent: (eventId) =>
+      ipcRenderer.invoke("equipmentAction:getByEvent", eventId),
+    getByTeam: (teamId) =>
+      ipcRenderer.invoke("equipmentAction:getByTeam", teamId),
+    create: (actionData) =>
+      ipcRenderer.invoke("equipmentAction:create", actionData),
+    update: (actionId, actionData) =>
+      ipcRenderer.invoke("equipmentAction:update", actionId, actionData),
+    delete: (actionId) =>
+      ipcRenderer.invoke("equipmentAction:delete", actionId),
+    complete: (actionId) =>
+      ipcRenderer.invoke("equipmentAction:complete", actionId),
   },
 
   // Attention point operations

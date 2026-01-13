@@ -126,6 +126,9 @@ model PointEquipment {
   eventId Int?
   event   Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
 
+  // Actions (pose/depose) by teams
+  actions EquipmentAction[]
+
   @@index([pointId])
   @@index([equipmentId])
   @@index([eventId])
@@ -228,7 +231,7 @@ model Event {
 
   geometries EventGeometry[]
   points     EventMapPoint[]
-  persons    EventPerson[]
+  teams      EventTeam[]
   equipments PointEquipment[]
   attentionPoints AttentionPoint[]
   vehicles   VehiclePlacement[]
@@ -263,7 +266,7 @@ model EventMapPoint {
   @@index([mapPointId])
 }
 
-// ===== PERSON & EVENT MANAGEMENT =====
+// ===== PERSON & TEAM MANAGEMENT =====
 
 model Person {
   id        Int      @id @default(autoincrement())
@@ -274,19 +277,72 @@ model Person {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  events EventPerson[]
+  teams TeamMember[]
 }
 
-model EventPerson {
-  eventId  Int
-  event    Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  personId Int
-  person   Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
-  addedAt  DateTime @default(now())
+model Team {
+  id        Int      @id @default(autoincrement())
+  number    String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  @@id([eventId, personId])
-  @@index([eventId])
+  members    TeamMember[]
+  events     EventTeam[]
+  equipmentActions EquipmentAction[]
+
+  @@index([number])
+}
+
+model TeamMember {
+  id       Int    @id @default(autoincrement())
+  teamId   Int
+  team     Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  personId Int
+  person   Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, personId])
+  @@index([teamId])
   @@index([personId])
+}
+
+// ===== EVENT & TEAM MANAGEMENT =====
+
+model EventTeam {
+  id      Int      @id @default(autoincrement())
+  eventId Int
+  event   Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  teamId  Int
+  team    Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  addedAt DateTime @default(now())
+
+  @@unique([eventId, teamId])
+  @@index([eventId])
+  @@index([teamId])
+}
+
+// ===== EQUIPMENT ACTIONS (POSE/DEPOSE) =====
+
+enum ActionType {
+  POSE
+  DEPOSE
+}
+
+model EquipmentAction {
+  id                Int      @id @default(autoincrement())
+  pointEquipmentId  Int
+  pointEquipment    PointEquipment @relation(fields: [pointEquipmentId], references: [id], onDelete: Cascade)
+  teamId            Int
+  team              Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  actionType        ActionType
+  scheduledDateTime DateTime?
+  completedDateTime DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([pointEquipmentId])
+  @@index([teamId])
+  @@index([actionType])
 }
 
 // ===== ATTENTION POINTS =====

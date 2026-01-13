@@ -47,13 +47,13 @@ export function EventDetails({
   onOpenChronological,
   onEditEvent,
   onDeleteEvent,
-  eventPersons = [],
-  allPersons = [],
-  onTogglePerson,
-  showPersonSelector,
-  setShowPersonSelector,
-  personSearchQuery,
-  setPersonSearchQuery,
+  eventTeams = [],
+  allTeams = [],
+  onToggleTeam,
+  showTeamSelector,
+  setShowTeamSelector,
+  teamSearchQuery,
+  setTeamSearchQuery,
 }) {
   const toggleSection = (key) => {
     setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -376,116 +376,122 @@ export function EventDetails({
         <div className="border rounded-lg border-gray-200">
           <button
             className="w-full px-3 py-2 flex items-center justify-between text-left"
-            onClick={() => toggleSection("persons")}
+            onClick={() => toggleSection("teams")}
           >
             <div className="flex items-center gap-2">
               <Users size={14} className="text-gray-600" />
               <span className="text-sm font-semibold text-gray-800">
-                Équipe ({eventPersons.length})
+                Équipes ({eventTeams.length})
               </span>
             </div>
-            {expandedSections.persons ? (
+            {expandedSections.teams ? (
               <ChevronDown size={14} />
             ) : (
               <ChevronRight size={14} />
             )}
           </button>
 
-          {expandedSections.persons && (
+          {expandedSections.teams && (
             <div className="px-3 pb-3 space-y-2">
-              {/* Assigned persons list */}
-              {eventPersons.length === 0 ? (
+              {/* Assigned teams list */}
+              {eventTeams.length === 0 ? (
                 <p className="text-xs text-gray-500 text-center py-2">
-                  Aucune personne assignée
+                  Aucune équipe assignée
                 </p>
               ) : (
                 <div className="space-y-1 max-h-32 overflow-y-auto panel-scrollbar pr-1">
-                  {eventPersons.map((person) => (
+                  {eventTeams.map((team) => (
                     <div
-                      key={person.id}
-                      className="px-2 py-1.5 text-xs bg-white border border-gray-200 rounded-lg flex items-center justify-between"
+                      key={team.id}
+                      className="px-2 py-1.5 text-xs bg-white border border-gray-200 rounded-lg"
                     >
-                      <span className="text-gray-700 truncate flex-1">
-                        {person.firstName} {person.lastName}
-                      </span>
-                      <button
-                        onClick={() => onTogglePerson(person.id)}
-                        className="ml-2 p-0.5 text-gray-400 hover:text-red-600 hover:bg-gray-50 rounded flex-shrink-0"
-                        title="Retirer"
-                      >
-                        <X size={12} />
-                      </button>
+                      <div className="flex items-center justify-between">
+                        <span className="text-gray-700 font-medium truncate flex-1">
+                          Équipe {team.number} - {team.name}
+                        </span>
+                        <button
+                          onClick={() => onToggleTeam(team.id)}
+                          className="ml-2 p-0.5 text-gray-400 hover:text-red-600 hover:bg-gray-50 rounded flex-shrink-0"
+                          title="Retirer"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                      {team.members && team.members.length > 0 && (
+                        <div className="mt-1 text-[10px] text-gray-500">
+                          {team.members.length} membre
+                          {team.members.length > 1 ? "s" : ""}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
               )}
 
-              {/* Add person button */}
+              {/* Add team button */}
               <button
                 onClick={() => {
-                  setShowPersonSelector(!showPersonSelector);
-                  if (!showPersonSelector) {
-                    setPersonSearchQuery("");
+                  setShowTeamSelector(!showTeamSelector);
+                  if (!showTeamSelector) {
+                    setTeamSearchQuery("");
                   }
                 }}
                 className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100 flex items-center justify-center gap-2"
               >
                 <Plus size={14} />
-                {showPersonSelector ? "Fermer" : "Gérer les personnes"}
+                {showTeamSelector ? "Fermer" : "Gérer les équipes"}
               </button>
 
-              {/* Person selector with search */}
-              {showPersonSelector && (
+              {/* Team selector with search */}
+              {showTeamSelector && (
                 <div className="border border-gray-200 rounded-lg bg-gray-50 overflow-hidden">
                   {/* Search input */}
                   <div className="p-2 border-b border-gray-200">
                     <input
                       type="text"
-                      value={personSearchQuery}
-                      onChange={(e) => setPersonSearchQuery(e.target.value)}
-                      placeholder="Rechercher une personne..."
+                      value={teamSearchQuery}
+                      onChange={(e) => setTeamSearchQuery(e.target.value)}
+                      placeholder="Rechercher une équipe..."
                       className="w-full px-2 py-1.5 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 focus:border-gray-400 outline-none"
                     />
                   </div>
 
-                  {/* Person list */}
-                  {allPersons.length === 0 ? (
+                  {/* Team list */}
+                  {allTeams.length === 0 ? (
                     <div className="p-2 text-xs text-gray-400 text-center">
-                      Aucune personne disponible
+                      Aucune équipe disponible
                     </div>
                   ) : (
                     <div className="p-2 max-h-48 overflow-y-auto panel-scrollbar">
                       <div className="space-y-0.5">
-                        {allPersons
-                          .filter((person) => {
-                            if (!personSearchQuery) return true;
-                            const query = personSearchQuery.toLowerCase();
-                            const fullName =
-                              `${person.firstName} ${person.lastName}`.toLowerCase();
-                            const email = person.email?.toLowerCase() || "";
-                            return (
-                              fullName.includes(query) || email.includes(query)
-                            );
+                        {allTeams
+                          .filter((team) => {
+                            if (!teamSearchQuery) return true;
+                            const query = teamSearchQuery.toLowerCase();
+                            const teamName =
+                              `Équipe ${team.number} - ${team.name}`.toLowerCase();
+                            return teamName.includes(query);
                           })
-                          .map((person) => (
+                          .map((team) => (
                             <label
-                              key={person.id}
+                              key={team.id}
                               className="flex items-center gap-2 px-2 py-1.5 text-xs cursor-pointer hover:bg-gray-100 rounded"
                             >
                               <input
                                 type="checkbox"
-                                checked={eventPersons.some(
-                                  (p) => p.id === person.id
+                                checked={eventTeams.some(
+                                  (t) => t.id === team.id
                                 )}
-                                onChange={() => onTogglePerson(person.id)}
+                                onChange={() => onToggleTeam(team.id)}
                                 className="rounded text-gray-600"
                               />
                               <span className="text-gray-700 flex-1 truncate">
-                                {person.firstName} {person.lastName}
+                                Équipe {team.number} - {team.name}
                               </span>
-                              {person.email && (
-                                <span className="text-gray-400 text-[10px] truncate max-w-[100px]">
-                                  {person.email}
+                              {team.members && (
+                                <span className="text-gray-400 text-[10px]">
+                                  {team.members.length} membre
+                                  {team.members.length > 1 ? "s" : ""}
                                 </span>
                               )}
                             </label>

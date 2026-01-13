@@ -24,8 +24,9 @@ import { SidebarTabs } from "./event-sidebar/SidebarTabs";
 import { SidebarFooter } from "./event-sidebar/SidebarFooter";
 import { ResizeHandle } from "./event-sidebar/ResizeHandle";
 import { EventsTab } from "./event-sidebar/EventsTab";
-import { PersonnelTab } from "./event-sidebar/PersonnelTab";
+import { TeamsPersonnelTab } from "./event-sidebar/TeamsPersonnelTab";
 import CreatePersonModal from "../modals/CreatePersonModal";
+import TeamModal from "../modals/TeamModal";
 
 /**
  * EventSidebar - Panel fixe à gauche pour la gestion centralisée des événements et équipes
@@ -91,18 +92,18 @@ export default function EventSidebar({
   const [expandedSections, setExpandedSections] = useState({
     zones: true,
     points: false,
-    persons: false,
+    teams: false,
     lists: false,
   });
 
   // Expanded zones (to show points inside)
   const [expandedZoneIds, setExpandedZoneIds] = useState(new Set());
 
-  // Event points and event persons
+  // Event points and event teams
   const [eventPoints, setEventPoints] = useState([]);
-  const [eventPersons, setEventPersons] = useState([]);
-  const [allPersons, setAllPersons] = useState([]);
-  const [showPersonSelector, setShowPersonSelector] = useState(false);
+  const [eventTeams, setEventTeams] = useState([]);
+  const [allTeams, setAllTeams] = useState([]);
+  const [showTeamSelector, setShowTeamSelector] = useState(false);
 
   // Form state for events
   const [formData, setFormData] = useState({
@@ -112,13 +113,19 @@ export default function EventSidebar({
     description: "",
   });
 
-  // Personnel tab state - only persons now
+  // Teams & Personnel tab state
+  const [teams, setTeams] = useState([]);
   const [persons, setPersons] = useState([]);
+  const [teamsLoading, setTeamsLoading] = useState(true);
   const [personnelLoading, setPersonnelLoading] = useState(true);
 
-  // Person form
+  // Modals
   const [showCreatePersonModal, setShowCreatePersonModal] = useState(false);
+  const [showTeamModal, setShowTeamModal] = useState(false);
   const [editingPerson, setEditingPerson] = useState(null);
+  const [editingTeam, setEditingTeam] = useState(null);
+
+  // Person form
   const [personForm, setPersonForm] = useState({
     firstName: "",
     lastName: "",
@@ -126,8 +133,8 @@ export default function EventSidebar({
     phone: "",
   });
 
-  // Person search for event assignment
-  const [personSearchQuery, setPersonSearchQuery] = useState("");
+  // Team search for event assignment
+  const [teamSearchQuery, setTeamSearchQuery] = useState("");
 
   // Resize handlers
   const handleMouseDown = useCallback((e) => {
@@ -169,24 +176,24 @@ export default function EventSidebar({
 
   useEffect(() => {
     loadEvents();
-    loadAllPersons();
+    loadAllTeams();
   }, []);
 
   // Load data for personnel tab when switching
   useEffect(() => {
     if (activeTab === "personnel") {
-      loadPersonnelTabData();
+      loadTeamsPersonnelTabData();
     }
   }, [activeTab]);
 
-  // Load event points and persons when event changes
+  // Load event points and teams when event changes
   useEffect(() => {
     if (selectedEvent) {
       loadEventPoints();
-      loadEventPersons();
+      loadEventTeams();
     } else {
       setEventPoints([]);
-      setEventPersons([]);
+      setEventTeams([]);
     }
   }, [selectedEvent]);
 
@@ -212,6 +219,22 @@ export default function EventSidebar({
       }
     } catch (error) {
       console.error("Error loading persons:", error);
+    }
+  };
+
+  const loadAllTeams = async () => {
+    if (!window.electronAPI?.team) {
+      console.warn("Team API not available");
+      return;
+    }
+
+    try {
+      const result = await window.electronAPI.team.getAll();
+      if (result.success) {
+        setAllTeams(result.data);
+      }
+    } catch (error) {
+      console.error("Error loading teams:", error);
     }
   };
 
@@ -252,6 +275,52 @@ export default function EventSidebar({
     }
   };
 
+  const loadEventTeams = async () => {
+    if (!window.electronAPI?.event || !selectedEvent?.id) {
+      return;
+    }
+
+    try {
+      const result = await window.electronAPI.event.getTeams(selectedEvent.id);
+      if (result.success) {
+        setEventTeams(result.data);
+      }
+    } catch (error) {
+      console.error("Error loading event teams:", error);
+    }
+  };
+
+  // === TEAMS & PERSONNEL TAB DATA ===
+  const loadTeamsPersonnelTabData = async () => {
+    try {
+      setTeamsLoading(true);
+      setPersonnelLoading(true);
+      await Promise.all([loadTeams(), loadPersons()]);
+    } catch (error) {
+      console.error("Error loading teams/personnel tab data:", error);
+    } finally {
+      setTeamsLoading(false);
+      setPersonnelLoading(false);
+    }
+  };
+
+  const loadTeams = async () => {
+    if (!window.electronAPI?.team) {
+      console.warn("Team API not available");
+      return;
+    }
+
+    try {
+      const result = await window.electronAPI.team.getAll();
+      if (result.success) {
+        setTeams(result.data);
+        setAllTeams(result.data);
+      }
+    } catch (error) {
+      console.error("Error loading teams:", error);
+    }
+  };
+
   // === PERSONNEL TAB DATA ===
   const loadPersonnelTabData = async () => {
     try {
@@ -274,11 +343,73 @@ export default function EventSidebar({
       const result = await window.electronAPI.person.getAll();
       if (result.success) {
         setPersons(result.data);
-        setAllPersons(result.data); // Also update allPersons for event assignment
       }
     } catch (error) {
       console.error("Error loading persons:", error);
     }
+  };
+
+  // === TEAM HANDLERS ===
+  const handleTeamSave = async (teamData) => {
+    if (!window.electronAPI?.team) {
+      console.error("Team API not available");
+      throw new Error("API non disponible");
+    }
+
+    try {
+      let result;
+      if (editingTeam) {
+        result = await window.electronAPI.team.update(editingTeam.id, teamData);
+      } else {
+        result = await window.electronAPI.team.create(teamData);
+      }
+
+      if (result.success) {
+        await loadTeams();
+        setEditingTeam(null);
+        setShowTeamModal(false);
+      } else {
+        throw new Error(result.error || "Erreur lors de l'enregistrement");
+      }
+    } catch (error) {
+      console.error("Error saving team:", error);
+      throw error;
+    }
+  };
+
+  const handleTeamEdit = (team) => {
+    setEditingTeam(team);
+    setShowTeamModal(true);
+  };
+
+  const handleTeamDelete = async (teamId) => {
+    if (!window.confirm("Êtes-vous sûr de vouloir supprimer cette équipe ?")) {
+      return;
+    }
+
+    if (!window.electronAPI?.team) {
+      console.error("Team API not available");
+      return;
+    }
+
+    try {
+      const result = await window.electronAPI.team.delete(teamId);
+      if (result.success) {
+        await loadTeams();
+      }
+    } catch (error) {
+      console.error("Error deleting team:", error);
+    }
+  };
+
+  const handleOpenTeamModal = () => {
+    setEditingTeam(null);
+    setShowTeamModal(true);
+  };
+
+  const handleCloseTeamModal = () => {
+    setEditingTeam(null);
+    setShowTeamModal(false);
   };
 
   // === PERSON HANDLERS ===
@@ -353,28 +484,33 @@ export default function EventSidebar({
     await loadPersons();
   };
 
-  // === EVENT PERSON HANDLERS ===
-  const handleTogglePerson = async (personId) => {
+  const handleOpenPersonModal = () => {
+    setEditingPerson(null);
+    setShowCreatePersonModal(true);
+  };
+
+  // === EVENT TEAM HANDLERS ===
+  const handleToggleTeam = async (teamId) => {
     if (!window.electronAPI?.event || !selectedEvent?.id) {
       console.error("Event API not available");
       return;
     }
 
-    const currentPersonIds = eventPersons.map((p) => p.id);
-    const newPersonIds = currentPersonIds.includes(personId)
-      ? currentPersonIds.filter((id) => id !== personId)
-      : [...currentPersonIds, personId];
+    const currentTeamIds = eventTeams.map((t) => t.id);
+    const newTeamIds = currentTeamIds.includes(teamId)
+      ? currentTeamIds.filter((id) => id !== teamId)
+      : [...currentTeamIds, teamId];
 
     try {
-      const result = await window.electronAPI.event.setPersons(
+      const result = await window.electronAPI.event.setTeams(
         selectedEvent.id,
-        newPersonIds
+        newTeamIds
       );
       if (result.success) {
-        setEventPersons(result.data);
+        setEventTeams(result.data);
       }
     } catch (error) {
-      console.error("Error updating event persons:", error);
+      console.error("Error updating event teams:", error);
     }
   };
 
@@ -1075,122 +1211,123 @@ export default function EventSidebar({
                 )}
               </div>
 
-              {/* Persons Section */}
+              {/* Teams Section */}
               <div className="border-b border-gray-200">
                 <button
-                  onClick={() => toggleSection("persons")}
+                  onClick={() => toggleSection("teams")}
                   className="w-full px-4 py-2.5 flex items-center justify-between text-sm font-medium text-gray-700 hover:bg-gray-50"
                 >
                   <span className="flex items-center gap-2">
                     <Users size={16} />
-                    Personnes ({eventPersons.length})
+                    Équipes ({eventTeams.length})
                   </span>
-                  {expandedSections.persons ? (
+                  {expandedSections.teams ? (
                     <ChevronDown size={16} />
                   ) : (
                     <ChevronRight size={16} />
                   )}
                 </button>
 
-                {expandedSections.persons && (
+                {expandedSections.teams && (
                   <div className="px-4 pb-3">
-                    {/* Assigned persons */}
-                    {eventPersons.length === 0 ? (
+                    {/* Assigned teams */}
+                    {eventTeams.length === 0 ? (
                       <p className="text-xs text-gray-400 text-center py-2">
-                        Aucune personne assignée
+                        Aucune équipe assignée
                       </p>
                     ) : (
                       <div className="space-y-1 mb-2">
-                        {eventPersons.map((person) => (
+                        {eventTeams.map((team) => (
                           <div
-                            key={person.id}
-                            className="px-2 py-1.5 text-xs bg-gray-50 rounded flex items-center justify-between"
+                            key={team.id}
+                            className="px-2 py-1.5 text-xs bg-gray-50 rounded"
                           >
-                            <span className="text-gray-700 truncate">
-                              {person.firstName} {person.lastName}
-                            </span>
-                            <button
-                              onClick={() => handleTogglePerson(person.id)}
-                              className="ml-2 p-0.5 text-gray-400 hover:text-red-600 hover:bg-gray-100 rounded flex-shrink-0"
-                              title="Retirer"
-                            >
-                              <X size={12} />
-                            </button>
+                            <div className="flex items-center justify-between">
+                              <span className="text-gray-700 font-medium">
+                                Équipe {team.number} - {team.name}
+                              </span>
+                              <button
+                                onClick={() => handleToggleTeam(team.id)}
+                                className="ml-2 p-0.5 text-gray-400 hover:text-red-600 hover:bg-gray-100 rounded flex-shrink-0"
+                                title="Retirer"
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                            {team.members && team.members.length > 0 && (
+                              <div className="mt-1 text-[10px] text-gray-500">
+                                {team.members.length} membre
+                                {team.members.length > 1 ? "s" : ""}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
                     )}
 
-                    {/* Add/remove persons button */}
+                    {/* Add/remove teams button */}
                     <button
                       onClick={() => {
-                        setShowPersonSelector(!showPersonSelector);
-                        if (!showPersonSelector) {
-                          setPersonSearchQuery("");
+                        setShowTeamSelector(!showTeamSelector);
+                        if (!showTeamSelector) {
+                          setTeamSearchQuery("");
                         }
                       }}
                       className="w-full px-2 py-1.5 text-xs text-gray-600 border border-dashed border-gray-300 rounded hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-1"
                     >
                       <Plus size={12} />
-                      {showPersonSelector ? "Fermer" : "Gérer les personnes"}
+                      {showTeamSelector ? "Fermer" : "Gérer les équipes"}
                     </button>
 
-                    {/* Person selector with search */}
-                    {showPersonSelector && (
+                    {/* Team selector with search */}
+                    {showTeamSelector && (
                       <div className="mt-2 border border-gray-200 rounded bg-gray-50">
                         {/* Search input */}
                         <div className="p-2 border-b border-gray-200">
                           <input
                             type="text"
-                            value={personSearchQuery}
-                            onChange={(e) =>
-                              setPersonSearchQuery(e.target.value)
-                            }
+                            value={teamSearchQuery}
+                            onChange={(e) => setTeamSearchQuery(e.target.value)}
                             placeholder="Rechercher..."
                             className="w-full px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 focus:border-gray-400"
                           />
                         </div>
 
-                        {/* Person list */}
-                        {allPersons.length === 0 ? (
+                        {/* Team list */}
+                        {allTeams.length === 0 ? (
                           <div className="p-2 text-xs text-gray-400 text-center">
-                            Aucune personne disponible
+                            Aucune équipe disponible
                           </div>
                         ) : (
                           <div className="p-2 max-h-40 overflow-y-auto panel-scrollbar">
-                            {allPersons
-                              .filter((person) => {
-                                if (!personSearchQuery) return true;
-                                const query = personSearchQuery.toLowerCase();
-                                const fullName =
-                                  `${person.firstName} ${person.lastName}`.toLowerCase();
-                                const email = person.email?.toLowerCase() || "";
-                                return (
-                                  fullName.includes(query) ||
-                                  email.includes(query)
-                                );
+                            {allTeams
+                              .filter((team) => {
+                                if (!teamSearchQuery) return true;
+                                const query = teamSearchQuery.toLowerCase();
+                                const teamName =
+                                  `Équipe ${team.number} - ${team.name}`.toLowerCase();
+                                return teamName.includes(query);
                               })
-                              .map((person) => (
+                              .map((team) => (
                                 <label
-                                  key={person.id}
+                                  key={team.id}
                                   className="flex items-center gap-2 px-1 py-1 text-xs cursor-pointer hover:bg-gray-100 rounded"
                                 >
                                   <input
                                     type="checkbox"
-                                    checked={eventPersons.some(
-                                      (p) => p.id === person.id
+                                    checked={eventTeams.some(
+                                      (t) => t.id === team.id
                                     )}
-                                    onChange={() =>
-                                      handleTogglePerson(person.id)
-                                    }
+                                    onChange={() => handleToggleTeam(team.id)}
                                     className="rounded text-gray-600"
                                   />
                                   <span className="text-gray-700 flex-1 truncate">
-                                    {person.firstName} {person.lastName}
+                                    Équipe {team.number} - {team.name}
                                   </span>
-                                  {person.email && (
-                                    <span className="text-gray-400 text-[10px] truncate max-w-[100px]">
-                                      {person.email}
+                                  {team.members && (
+                                    <span className="text-gray-400 text-[10px]">
+                                      {team.members.length} membre
+                                      {team.members.length > 1 ? "s" : ""}
                                     </span>
                                   )}
                                 </label>
@@ -1310,23 +1447,23 @@ export default function EventSidebar({
             loadEvents={loadEvents}
             refreshEventZones={refreshEventZones}
             loadEventPoints={loadEventPoints}
-            loadEventPersons={loadEventPersons}
-            eventPersons={eventPersons}
-            allPersons={allPersons}
-            onTogglePerson={handleTogglePerson}
+            loadEventTeams={loadEventTeams}
+            eventTeams={eventTeams}
+            allTeams={allTeams}
+            onToggleTeam={handleToggleTeam}
           />
         ) : (
-          <PersonnelTab
+          <TeamsPersonnelTab
+            teams={teams}
             persons={persons}
-            personnelLoading={personnelLoading}
-            editingPerson={editingPerson}
-            personForm={personForm}
-            setPersonForm={setPersonForm}
-            onPersonSubmit={handlePersonSubmit}
-            onPersonDelete={handlePersonDelete}
+            teamsLoading={teamsLoading}
+            personsLoading={personnelLoading}
+            onOpenTeamModal={handleOpenTeamModal}
+            onOpenPersonModal={handleOpenPersonModal}
+            onTeamEdit={handleTeamEdit}
+            onTeamDelete={handleTeamDelete}
             onPersonEdit={handlePersonEdit}
-            onResetPersonForm={resetPersonForm}
-            onOpenCreatePersonModal={() => setShowCreatePersonModal(true)}
+            onPersonDelete={handlePersonDelete}
           />
         )}
 
@@ -1349,6 +1486,15 @@ export default function EventSidebar({
         isOpen={showCreatePersonModal}
         onClose={() => setShowCreatePersonModal(false)}
         onPersonCreated={handlePersonCreated}
+      />
+
+      {/* Team Modal */}
+      <TeamModal
+        isOpen={showTeamModal}
+        onClose={handleCloseTeamModal}
+        team={editingTeam}
+        persons={persons}
+        onSave={handleTeamSave}
       />
     </>
   );
