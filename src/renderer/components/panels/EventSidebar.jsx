@@ -508,6 +508,8 @@ export default function EventSidebar({
       );
       if (result.success) {
         setEventTeams(result.data);
+        // Recharger l'événement complet pour mettre à jour selectedEvent.teams
+        await selectEvent({ id: selectedEvent.id });
       }
     } catch (error) {
       console.error("Error updating event teams:", error);

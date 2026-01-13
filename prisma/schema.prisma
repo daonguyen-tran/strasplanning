@@ -159,6 +159,9 @@ model VehiclePlacement {
   eventId Int
   event   Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
+  // Actions (POSE/DEPOSE)
+  actions EquipmentAction[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -329,18 +332,21 @@ enum ActionType {
 }
 
 model EquipmentAction {
-  id                Int      @id @default(autoincrement())
-  pointEquipmentId  Int
-  pointEquipment    PointEquipment @relation(fields: [pointEquipmentId], references: [id], onDelete: Cascade)
-  teamId            Int
-  team              Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  actionType        ActionType
-  scheduledDateTime DateTime?
-  completedDateTime DateTime?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id                   Int      @id @default(autoincrement())
+  pointEquipmentId     Int?
+  pointEquipment       PointEquipment? @relation(fields: [pointEquipmentId], references: [id], onDelete: Cascade)
+  vehiclePlacementId   Int?
+  vehiclePlacement     VehiclePlacement? @relation(fields: [vehiclePlacementId], references: [id], onDelete: Cascade)
+  teamId               Int
+  team                 Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  actionType           ActionType
+  scheduledDateTime    DateTime?
+  completedDateTime    DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   @@index([pointEquipmentId])
+  @@index([vehiclePlacementId])
   @@index([teamId])
   @@index([actionType])
 }

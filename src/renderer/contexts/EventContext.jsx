@@ -1,8 +1,14 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useEffect,
+} from "react";
 
 /**
  * EventContext - Gestion centralisée de l'événement actif et ses données associées
- * 
+ *
  * Responsabilités:
  * - Stocker l'événement actuellement sélectionné
  * - Gérer les zones de l'événement
@@ -31,19 +37,39 @@ export const EventProvider = ({ children }) => {
 
     setLoading(true);
     try {
-      setSelectedEvent(event);
-      
-      // Charger les zones de l'événement
-      await loadEventZones(event.id);
-      
-      // Charger les équipements de l'événement
-      await loadEventEquipments(event.id);
-      
-      // Charger les véhicules de l'événement
-      await loadEventVehicles(event.id);
+      // Recharger l'événement complet avec toutes les relations (teams, geometries, etc.)
+      const result = await window.electronAPI.event.getById(event.id);
+      if (result.success && result.data) {
+        setSelectedEvent(result.data);
+
+        // Les zones sont déjà chargées dans result.data.geometries
+        // Les équipements sont déjà chargés dans result.data.equipments
+        // Les véhicules sont déjà chargés dans result.data.vehicles
+        // Les équipes sont déjà chargées dans result.data.teams
+
+        if (result.data.geometries) {
+          const zones = result.data.geometries.map((zone) => ({
+            ...zone,
+            geoJson: zone.geoJsonData ? JSON.parse(zone.geoJsonData) : null,
+          }));
+          setEventZones(zones);
+        }
+
+        if (result.data.equipments) {
+          setEventEquipments(result.data.equipments);
+        }
+
+        if (result.data.vehicles) {
+          setEventVehicles(result.data.vehicles);
+        }
+      } else {
+        console.error("Failed to load event:", result.error);
+        setSelectedEvent(event);
+      }
     } catch (error) {
-      console.error('Error selecting event:', error);
-      throw error;
+      console.error("Error selecting event:", error);
+      // Fallback: utiliser l'événement passé en paramètre
+      setSelectedEvent(event);
     } finally {
       setLoading(false);
     }
@@ -57,16 +83,16 @@ export const EventProvider = ({ children }) => {
       const result = await window.electronAPI.event.getById(eventId);
       if (result.success && result.data.geometries) {
         // Charger toutes les géométries, pas seulement les zones
-        const zones = result.data.geometries.map(zone => ({
+        const zones = result.data.geometries.map((zone) => ({
           ...zone,
-          geoJson: zone.geoJsonData ? JSON.parse(zone.geoJsonData) : null
+          geoJson: zone.geoJsonData ? JSON.parse(zone.geoJsonData) : null,
         }));
         setEventZones(zones);
       } else {
         setEventZones([]);
       }
     } catch (error) {
-      console.error('Error loading event zones:', error);
+      console.error("Error loading event zones:", error);
       setEventZones([]);
     }
   }, []);
@@ -83,7 +109,7 @@ export const EventProvider = ({ children }) => {
         setEventEquipments([]);
       }
     } catch (error) {
-      console.error('Error loading event equipments:', error);
+      console.error("Error loading event equipments:", error);
       setEventEquipments([]);
     }
   }, []);
@@ -100,7 +126,7 @@ export const EventProvider = ({ children }) => {
         setEventVehicles([]);
       }
     } catch (error) {
-      console.error('Error loading event vehicles:', error);
+      console.error("Error loading event vehicles:", error);
       setEventVehicles([]);
     }
   }, []);
@@ -153,15 +179,15 @@ export const EventProvider = ({ children }) => {
    * Ajoute une zone à l'événement actuel
    */
   const addZone = useCallback((zone) => {
-    setEventZones(prev => [...prev, zone]);
+    setEventZones((prev) => [...prev, zone]);
   }, []);
 
   /**
    * Met à jour une zone existante
    */
   const updateZone = useCallback((zoneId, updates) => {
-    setEventZones(prev => 
-      prev.map(zone => zone.id === zoneId ? { ...zone, ...updates } : zone)
+    setEventZones((prev) =>
+      prev.map((zone) => (zone.id === zoneId ? { ...zone, ...updates } : zone))
     );
   }, []);
 
@@ -169,7 +195,7 @@ export const EventProvider = ({ children }) => {
    * Supprime une zone
    */
   const removeZone = useCallback((zoneId) => {
-    setEventZones(prev => prev.filter(zone => zone.id !== zoneId));
+    setEventZones((prev) => prev.filter((zone) => zone.id !== zoneId));
   }, []);
 
   const value = {
@@ -179,29 +205,27 @@ export const EventProvider = ({ children }) => {
     eventEquipments,
     eventVehicles,
     loading,
-    
+
     // Actions principales
     selectEvent,
     clearEvent,
     hasSelectedEvent,
-    
+
     // Actions zones
     refreshEventZones,
     addZone,
     updateZone,
     removeZone,
-    
+
     // Actions équipements
     refreshEventEquipments,
-    
+
     // Actions véhicules
     refreshEventVehicles,
   };
 
   return (
-    <EventContext.Provider value={value}>
-      {children}
-    </EventContext.Provider>
+    <EventContext.Provider value={value}>{children}</EventContext.Provider>
   );
 };
 
@@ -212,7 +236,7 @@ export const EventProvider = ({ children }) => {
 export const useEventContext = () => {
   const context = useContext(EventContext);
   if (!context) {
-    throw new Error('useEventContext must be used within EventProvider');
+    throw new Error("useEventContext must be used within EventProvider");
   }
   return context;
 };

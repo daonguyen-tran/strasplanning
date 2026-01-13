@@ -111,6 +111,19 @@ function registerEventHandlers() {
                   photos: true,
                 },
               }, // Include the map point
+              actions: {
+                include: {
+                  team: {
+                    include: {
+                      members: {
+                        include: {
+                          person: true,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
             },
           },
           teams: {
@@ -147,6 +160,19 @@ function registerEventHandlers() {
                 members: action.team.members.map((m) => m.person),
               },
             })),
+          })) || [],
+        vehicles:
+          eventData?.vehicles.map((v) => ({
+            ...v,
+            actions: v.actions
+              ? v.actions.map((action) => ({
+                  ...action,
+                  team: {
+                    ...action.team,
+                    members: action.team.members.map((m) => m.person),
+                  },
+                }))
+              : [],
           })) || [],
       };
 
@@ -386,6 +412,22 @@ function registerEventHandlers() {
           equipment: true,
           lengthOption: true,
           point: true,
+          actions: {
+            where: {
+              actionType: "POSE",
+            },
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
         orderBy: [{ installationDateTime: "asc" }, { id: "asc" }],
       });
@@ -401,6 +443,15 @@ function registerEventHandlers() {
         equipment: {
           ...eq,
           installationDateTime: eq.installationDateTime || "non-planifié",
+          actions: eq.actions
+            ? eq.actions.map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team.members.map((m) => m.person),
+                },
+              }))
+            : [],
         },
       }));
 
@@ -428,6 +479,22 @@ function registerEventHandlers() {
           equipment: true,
           lengthOption: true,
           point: true,
+          actions: {
+            where: {
+              actionType: "DEPOSE",
+            },
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
         orderBy: [{ removalDateTime: "asc" }, { id: "asc" }],
       });
@@ -443,6 +510,15 @@ function registerEventHandlers() {
         equipment: {
           ...eq,
           removalDateTime: eq.removalDateTime || "non-planifié",
+          actions: eq.actions
+            ? eq.actions.map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team.members.map((m) => m.person),
+                },
+              }))
+            : [],
         },
       }));
 

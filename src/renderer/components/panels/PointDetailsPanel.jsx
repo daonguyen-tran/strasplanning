@@ -1,16 +1,37 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { X, Edit, Trash2, Save, AlertCircle, ChevronDown, Image, ZoomIn, Info, RotateCw, RotateCcw } from "lucide-react";
-import { ConfirmDialog } from "../ui";
+import {
+  X,
+  Edit,
+  Trash2,
+  Save,
+  AlertCircle,
+  ChevronDown,
+  Image,
+  ZoomIn,
+  Info,
+  RotateCw,
+  RotateCcw,
+} from "lucide-react";
+import { ConfirmDialog, useConfirmActionDialog } from "../ui";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
-import { validateInstallationDates, validateDatesWithinEvent } from "../../utils/validators/equipmentValidators";
-import { findZoneContainingPoint, calculateNextOrder, calculatePolylineLength } from "../../utils/geometry";
+import {
+  validateInstallationDates,
+  validateDatesWithinEvent,
+} from "../../utils/validators/equipmentValidators";
+import {
+  findZoneContainingPoint,
+  calculateNextOrder,
+  calculatePolylineLength,
+} from "../../utils/geometry";
 import api from "../../services/api";
 
 const SectionCard = ({ title, children, actions }) => (
   <div className="border border-gray-200 rounded-xl bg-white">
     <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-      <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">{title}</h3>
+      <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
+        {title}
+      </h3>
       {actions}
     </div>
     <div className="p-4 space-y-3">{children}</div>
@@ -19,7 +40,9 @@ const SectionCard = ({ title, children, actions }) => (
 
 const InfoRow = ({ label, value }) => (
   <div className="flex items-start justify-between gap-3">
-    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">{label}</span>
+    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+      {label}
+    </span>
     <span className="text-sm text-gray-800 text-right">{value || "—"}</span>
   </div>
 );
@@ -30,7 +53,12 @@ const Pill = ({ children }) => (
   </span>
 );
 
-const POLYLINE_CATEGORIES = ["BARRIERE_VAUBAN", "BARRIERE_HERAS", "GBA", "BLOC_BETON"];
+const POLYLINE_CATEGORIES = [
+  "BARRIERE_VAUBAN",
+  "BARRIERE_HERAS",
+  "GBA",
+  "BLOC_BETON",
+];
 
 export default function PointDetailsPanel({
   marker,
@@ -59,6 +87,9 @@ export default function PointDetailsPanel({
   // Validation errors state
   const [validationErrors, setValidationErrors] = useState({});
 
+  // Confirm dialog hook for date warnings
+  const { confirm: confirmAction, DialogComponent: ActionDialogComponent } = useConfirmActionDialog();
+
   // Find zone containing point coordinates
   const coords = marker?.customData?.coords || { lat: 0, lng: 0 };
   const detectedZone = useMemo(() => {
@@ -70,7 +101,7 @@ export default function PointDetailsPanel({
     // Convert dates to ISO string format for datetime-local input
     const formatDateForInput = (date) => {
       if (!date) return "";
-      const d = typeof date === 'string' ? new Date(date) : date;
+      const d = typeof date === "string" ? new Date(date) : date;
       if (isNaN(d.getTime())) return "";
       return d.toISOString().slice(0, 16);
     };
@@ -96,28 +127,43 @@ export default function PointDetailsPanel({
     }
 
     // Use marker dates if valid, otherwise use calculated defaults
-    const installationDate = markerInstallation && markerInstallation.length > 0
-      ? formatDateForInput(markerInstallation)
-      : defaultInstallation;
+    const installationDate =
+      markerInstallation && markerInstallation.length > 0
+        ? formatDateForInput(markerInstallation)
+        : defaultInstallation;
 
-    const removalDate = markerRemoval && markerRemoval.length > 0
-      ? formatDateForInput(markerRemoval)
-      : defaultRemoval;
+    const removalDate =
+      markerRemoval && markerRemoval.length > 0
+        ? formatDateForInput(markerRemoval)
+        : defaultRemoval;
 
     // Calculate default order based on existing points
     const defaultOrder = calculateNextOrder(eventPoints, null);
     const markerOrder = marker?.customData?.order;
-    const order = (typeof markerOrder === 'number' && markerOrder > 0) ? markerOrder : defaultOrder;
+    const order =
+      typeof markerOrder === "number" && markerOrder > 0
+        ? markerOrder
+        : defaultOrder;
 
     // Detect zone for new points
     const markerGroup = marker?.customData?.group;
     let defaultGroup = markerGroup || "";
+    let defaultZoneId = marker?.customData?.zoneId || null;
 
     // For new unsaved points, try to detect zone from coordinates
     if (!marker?.customData?.saved && !markerGroup) {
       const detected = findZoneContainingPoint(coords, eventZones);
       if (detected) {
         defaultGroup = detected.name || detected.id?.toString() || "";
+        defaultZoneId = detected.id;
+      }
+    } else if (markerGroup && !defaultZoneId) {
+      // If we have a group but no zoneId, try to find the zone by name
+      const matchingZone = eventZones.find(
+        (z) => (z.name || String(z.id)) === markerGroup
+      );
+      if (matchingZone) {
+        defaultZoneId = matchingZone.id;
       }
     }
 
@@ -129,30 +175,36 @@ export default function PointDetailsPanel({
       removalDateTime: removalDate,
       description: marker?.customData?.description || "",
       group: defaultGroup,
-      zoneId: marker?.customData?.zoneId || (detectedZone?.id || null),
+      zoneId: defaultZoneId,
       order: order,
       completed: marker?.customData?.completed || false,
       polyline: normalizePolyline(marker?.customData?.polyline || []),
       drawnLength: marker?.customData?.drawnLength || null,
       rotation: marker?.customData?.rotation || 0,
-      vehicleType: marker?.customData?.vehicleType || '8m',
+      vehicleType: marker?.customData?.vehicleType || "8m",
       vehicleLength: marker?.customData?.vehicleLength || 8,
       vehicleWidth: marker?.customData?.vehicleWidth || 2.5,
+      installTeamId: marker?.customData?.installTeamId
+        ? String(marker.customData.installTeamId)
+        : "",
+      removeTeamId: marker?.customData?.removeTeamId
+        ? String(marker.customData.removeTeamId)
+        : "",
     };
   });
 
   const customData = marker?.customData || {};
-  const isVehicle = customData.type === 'vehicle';
-  
+  const isVehicle = customData.type === "vehicle";
+
   // Vehicle types with dimensions (length x width in meters)
   const vehicleTypes = [
-    { id: '8m', label: 'Engin 8m × 2.5m', length: 8, width: 2.5 },
-    { id: '9.35m', label: 'Engin 9.35m × 2.5m', length: 9.35, width: 2.5 },
-    { id: '9.5m', label: 'Engin 9.5m × 2.5m', length: 9.5, width: 2.5 },
-    { id: '11m', label: 'Engin 11m × 3m', length: 11, width: 3 },
-    { id: '16m', label: 'Engin 16m × 3m', length: 16, width: 3 },
+    { id: "8m", label: "Engin 8m × 2.5m", length: 8, width: 2.5 },
+    { id: "9.35m", label: "Engin 9.35m × 2.5m", length: 9.35, width: 2.5 },
+    { id: "9.5m", label: "Engin 9.5m × 2.5m", length: 9.5, width: 2.5 },
+    { id: "11m", label: "Engin 11m × 3m", length: 11, width: 3 },
+    { id: "16m", label: "Engin 16m × 3m", length: 16, width: 3 },
   ];
-  
+
   const selectedEquipment = equipmentOptions.find(
     (e) => String(e.value) === String(formData.equipmentId)
   );
@@ -160,20 +212,37 @@ export default function PointDetailsPanel({
     (l) => String(l.id) === String(formData.lengthOptionId)
   );
   const supportsPolyline =
-    !isVehicle && selectedEquipment && POLYLINE_CATEGORIES.includes(selectedEquipment.category);
-  const markerId = marker?.customData?.markerId || marker?.customData?.dbPointId || null;
-  const drawingForMarker = equipmentDrawing && equipmentDrawing.markerId && markerId
-    ? equipmentDrawing.markerId === markerId
-    : false;
+    !isVehicle &&
+    selectedEquipment &&
+    POLYLINE_CATEGORIES.includes(selectedEquipment.category);
+  const markerId =
+    marker?.customData?.markerId || marker?.customData?.dbPointId || null;
+  const drawingForMarker =
+    equipmentDrawing && equipmentDrawing.markerId && markerId
+      ? equipmentDrawing.markerId === markerId
+      : false;
   const activeDrawingPoints = drawingForMarker
-    ? (equipmentDrawing?.points || [])
-    : (formData.polyline || []);
+    ? equipmentDrawing?.points || []
+    : formData.polyline || [];
   const activeDrawingLength = drawingForMarker
-    ? (drawingLength || formData.drawnLength || (formData.polyline?.length ? calculatePolylineLength(formData.polyline) : 0))
-    : (formData.drawnLength || (formData.polyline?.length ? calculatePolylineLength(formData.polyline) : 0));
-  const suggestedQuantity = supportsPolyline && selectedLengthOption?.lengthMeters
-    ? Math.max(1, Math.ceil((activeDrawingLength || 0) / selectedLengthOption.lengthMeters))
-    : null;
+    ? drawingLength ||
+      formData.drawnLength ||
+      (formData.polyline?.length
+        ? calculatePolylineLength(formData.polyline)
+        : 0)
+    : formData.drawnLength ||
+      (formData.polyline?.length
+        ? calculatePolylineLength(formData.polyline)
+        : 0);
+  const suggestedQuantity =
+    supportsPolyline && selectedLengthOption?.lengthMeters
+      ? Math.max(
+          1,
+          Math.ceil(
+            (activeDrawingLength || 0) / selectedLengthOption.lengthMeters
+          )
+        )
+      : null;
   const allowMapInteraction = Boolean(equipmentDrawing?.isActive);
   // Hide default pin when working on polyline-friendly equipment
   useEffect(() => {
@@ -190,7 +259,49 @@ export default function PointDetailsPanel({
   }, [supportsPolyline, marker]);
 
   // Unique radio group name based on marker ID
-  const radioGroupName = `panel-length-${marker?.customData?.markerId || 'default'}`;
+  const radioGroupName = `panel-length-${
+    marker?.customData?.markerId || "default"
+  }`;
+
+  // Update formData when marker.customData changes (after save)
+  useEffect(() => {
+    if (
+      marker?.customData?.group &&
+      marker.customData.group !== formData.group
+    ) {
+      setFormData((prev) => ({
+        ...prev,
+        group: marker.customData.group,
+        installTeamId: marker.customData.installTeamId
+          ? String(marker.customData.installTeamId)
+          : prev.installTeamId,
+        removeTeamId: marker.customData.removeTeamId
+          ? String(marker.customData.removeTeamId)
+          : prev.removeTeamId,
+      }));
+    }
+  }, [
+    marker?.customData?.group,
+    marker?.customData?.installTeamId,
+    marker?.customData?.removeTeamId,
+    formData.group,
+  ]);
+
+  // Debug: Log teams when selectedEvent changes
+  useEffect(() => {
+    console.log(
+      "[PointDetailsPanel] selectedEvent.teams:",
+      selectedEvent?.teams
+    );
+    console.log(
+      "[PointDetailsPanel] formData.installTeamId:",
+      formData.installTeamId
+    );
+    console.log(
+      "[PointDetailsPanel] formData.removeTeamId:",
+      formData.removeTeamId
+    );
+  }, [selectedEvent, formData.installTeamId, formData.removeTeamId]);
 
   // Validation des dates à chaque changement
   useEffect(() => {
@@ -261,64 +372,97 @@ export default function PointDetailsPanel({
 
     // Vérifier les warnings de date
     if (dateWarning) {
-      const proceed = window.confirm(`Attention: ${dateWarning}\n\nVoulez-vous quand même enregistrer ?`);
-      if (!proceed) return;
+      const confirmed = await confirmAction({
+        title: "Attention aux dates",
+        message: dateWarning,
+        variant: "warning",
+        confirmLabel: "Enregistrer quand même",
+        cancelLabel: "Annuler"
+      });
+      if (!confirmed) return;
     }
-    if (onSave) {
-      // Convert IDs to integers before saving
-      const formDataWithInts = {
-        equipmentId: formData.equipmentId ? parseInt(formData.equipmentId, 10) : null,
-        lengthOptionId: formData.lengthOptionId ? parseInt(formData.lengthOptionId, 10) : null,
-        quantity: parseInt(formData.quantity, 10) || 1,
-        installationDateTime: formData.installationDateTime || null,
-        removalDateTime: formData.removalDateTime || null,
-        group: formData.group || null,
-        zoneId: formData.zoneId || null,
-        order: parseInt(formData.order, 10) || 0,
-        polyline: formData.polyline || [],
-        drawnLength: formData.drawnLength || null,
-        rotation: formData.rotation || 0,
-        vehicleType: formData.vehicleType || null,
-        vehicleLength: formData.vehicleLength || null,
-        vehicleWidth: formData.vehicleWidth || null,
-      };
+    // No warning, proceed directly
+    await performSave();
+  };
 
-      // If point exists in DB, update its details first
-      if (marker.customData?.dbPointId && api && api.mapPoint && api.mapPoint.update) {
-        try {
-          await api.mapPoint.update({
-            id: marker.customData.dbPointId,
-            description: formData.description,
-            group: formData.group,
-            order: parseInt(formData.order) || 0,
-            completed: formData.completed
-          });
-          // Update local marker data to reflect changes immediately
-          marker.customData.description = formData.description;
-          marker.customData.group = formData.group;
-          marker.customData.order = parseInt(formData.order) || 0;
-          marker.customData.completed = formData.completed;
-          
-          // Update vehicle-specific data
-          if (isVehicle) {
-            marker.customData.rotation = formData.rotation || 0;
-            marker.customData.vehicleType = formData.vehicleType || null;
-            marker.customData.vehicleLength = formData.vehicleLength || null;
-            marker.customData.vehicleWidth = formData.vehicleWidth || null;
-            
-            // Update the visual representation with new dimensions
-            if (marker?.rotate) {
-              marker.updateDimensions(formData.vehicleLength, formData.vehicleWidth);
+  const performSave = async () => {
+    try {
+      if (onSave) {
+        // Convert IDs to integers before saving
+        const formDataWithInts = {
+          equipmentId: formData.equipmentId
+            ? parseInt(formData.equipmentId, 10)
+            : null,
+          lengthOptionId: formData.lengthOptionId
+            ? parseInt(formData.lengthOptionId, 10)
+            : null,
+          quantity: parseInt(formData.quantity, 10) || 1,
+          installationDateTime: formData.installationDateTime || null,
+          removalDateTime: formData.removalDateTime || null,
+          group: formData.group || null,
+          zoneId: formData.zoneId || null,
+          order: parseInt(formData.order, 10) || 0,
+          polyline: formData.polyline || [],
+          drawnLength: formData.drawnLength || null,
+          rotation: formData.rotation || 0,
+          vehicleType: formData.vehicleType || null,
+          vehicleLength: formData.vehicleLength || null,
+          vehicleWidth: formData.vehicleWidth || null,
+          installTeamId: formData.installTeamId
+            ? parseInt(formData.installTeamId, 10)
+            : null,
+          removeTeamId: formData.removeTeamId
+            ? parseInt(formData.removeTeamId, 10)
+            : null,
+        };
+
+        // If point exists in DB, update its details first
+        if (
+          marker.customData?.dbPointId &&
+          api &&
+          api.mapPoint &&
+          api.mapPoint.update
+        ) {
+          try {
+            await api.mapPoint.update({
+              id: marker.customData.dbPointId,
+              description: formData.description,
+              group: formData.group,
+              order: parseInt(formData.order) || 0,
+              completed: formData.completed,
+            });
+            // Update local marker data to reflect changes immediately
+            marker.customData.description = formData.description;
+            marker.customData.group = formData.group;
+            marker.customData.order = parseInt(formData.order) || 0;
+            marker.customData.completed = formData.completed;
+
+            // Update vehicle-specific data
+            if (isVehicle) {
+              marker.customData.rotation = formData.rotation || 0;
+              marker.customData.vehicleType = formData.vehicleType || null;
+              marker.customData.vehicleLength = formData.vehicleLength || null;
+              marker.customData.vehicleWidth = formData.vehicleWidth || null;
+
+              // Update the visual representation with new dimensions
+              if (marker?.rotate) {
+                marker.updateDimensions(
+                  formData.vehicleLength,
+                  formData.vehicleWidth
+                );
+              }
             }
+          } catch (err) {
+            console.error("Error updating point details:", err);
           }
-        } catch (err) {
-          console.error("Error updating point details:", err);
         }
-      }
 
-      await onSave(marker, formDataWithInts);
-      setIsEditing(false);
-      onClose();
+        await onSave(marker, formDataWithInts);
+        setIsEditing(false);
+        onClose();
+      }
+    } catch (error) {
+      console.error("Error in performSave:", error);
     }
   };
 
@@ -416,20 +560,32 @@ export default function PointDetailsPanel({
   }, [marker, onDelete, onClose]);
 
   useEffect(() => {
-    if (!supportsPolyline && (formData.polyline?.length || formData.drawnLength)) {
+    if (
+      !supportsPolyline &&
+      (formData.polyline?.length || formData.drawnLength)
+    ) {
       setFormData((prev) => ({
         ...prev,
         polyline: [],
         drawnLength: null,
       }));
-    } else if (supportsPolyline && drawingForMarker && equipmentDrawing?.points?.length) {
+    } else if (
+      supportsPolyline &&
+      drawingForMarker &&
+      equipmentDrawing?.points?.length
+    ) {
       setFormData((prev) => ({
         ...prev,
         polyline: equipmentDrawing.points,
         drawnLength: drawingLength || prev.drawnLength,
       }));
     }
-  }, [supportsPolyline, drawingForMarker, equipmentDrawing?.points, drawingLength]);
+  }, [
+    supportsPolyline,
+    drawingForMarker,
+    equipmentDrawing?.points,
+    drawingLength,
+  ]);
 
   return (
     <>
@@ -438,8 +594,10 @@ export default function PointDetailsPanel({
         className="fixed inset-0 bg-black bg-opacity-30"
         style={{
           zIndex: 9998,
-          pointerEvents: allowMapInteraction ? 'none' : 'auto',
-          backgroundColor: allowMapInteraction ? 'transparent' : 'rgba(0,0,0,0.18)',
+          pointerEvents: allowMapInteraction ? "none" : "auto",
+          backgroundColor: allowMapInteraction
+            ? "transparent"
+            : "rgba(0,0,0,0.18)",
         }}
         onClick={handleBackdropClick}
       />
@@ -491,99 +649,127 @@ export default function PointDetailsPanel({
           {!isEditing ? (
             <>
               {isVehicle ? (
-                <SectionCard title="Véhicule de sécurité" actions={<Pill>🚗 Véhicule</Pill>}>
-                  <InfoRow 
-                    label="Type d'engin" 
-                    value={vehicleTypes.find(v => v.id === formData.vehicleType)?.label || formData.vehicleType} 
+                <SectionCard
+                  title="Véhicule de sécurité"
+                  actions={<Pill>🚗 Véhicule</Pill>}
+                >
+                  <InfoRow
+                    label="Type d'engin"
+                    value={
+                      vehicleTypes.find((v) => v.id === formData.vehicleType)
+                        ?.label || formData.vehicleType
+                    }
                   />
-                  <InfoRow 
-                    label="Dimensions" 
-                    value={`${formData.vehicleLength}m × ${formData.vehicleWidth}m`} 
+                  <InfoRow
+                    label="Dimensions"
+                    value={`${formData.vehicleLength}m × ${formData.vehicleWidth}m`}
                   />
-                  <InfoRow 
-                    label="Rotation" 
-                    value={`${Math.round(formData.rotation || 0)}°`} 
+                  <InfoRow
+                    label="Rotation"
+                    value={`${Math.round(formData.rotation || 0)}°`}
                   />
-                  <InfoRow 
-                    label="Quantité" 
-                    value={formData.quantity} 
-                  />
+                  <InfoRow label="Quantité" value={formData.quantity} />
                   {formData.installationDateTime && (
                     <InfoRow
                       label="Pose"
-                      value={new Date(formData.installationDateTime).toLocaleString('fr-FR', {
-                        year: 'numeric',
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit'
+                      value={new Date(
+                        formData.installationDateTime
+                      ).toLocaleString("fr-FR", {
+                        year: "numeric",
+                        month: "2-digit",
+                        day: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
                       })}
                     />
                   )}
                   {formData.removalDateTime && (
                     <InfoRow
                       label="Dépose"
-                      value={new Date(formData.removalDateTime).toLocaleString('fr-FR', {
-                        year: 'numeric',
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit'
-                      })}
+                      value={new Date(formData.removalDateTime).toLocaleString(
+                        "fr-FR",
+                        {
+                          year: "numeric",
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        }
+                      )}
                     />
                   )}
                 </SectionCard>
-              ) : selectedEquipment && (
-                <SectionCard title="Équipement" actions={<Pill>{formData.quantity} unité(s)</Pill>}>
-                  <InfoRow label="Type" value={selectedEquipment.label} />
-                  {formData.lengthOptionId && (
-                    <InfoRow
-                      label="Variante"
-                      value={
-                        selectedEquipment.lengths?.find(
-                          (l) => String(l.id) === String(formData.lengthOptionId)
-                        )?.label || "N/A"
-                      }
-                    />
-                  )}
-                  {customData?.polyline?.length >= 2 && (
-                    <InfoRow
-                      label="Tracé"
-                      value={`${(customData.drawnLength || calculatePolylineLength(customData.polyline)).toFixed(1)} m (${customData.polyline.length} pts)`}
-                    />
-                  )}
-                  {formData.installationDateTime && (
-                    <InfoRow
-                      label="Pose"
-                      value={new Date(formData.installationDateTime).toLocaleString('fr-FR', {
-                        year: 'numeric',
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit'
-                      })}
-                    />
-                  )}
-                  {formData.removalDateTime && (
-                    <InfoRow
-                      label="Dépose"
-                      value={new Date(formData.removalDateTime).toLocaleString('fr-FR', {
-                        year: 'numeric',
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit'
-                      })}
-                    />
-                  )}
-                </SectionCard>
+              ) : (
+                selectedEquipment && (
+                  <SectionCard
+                    title="Équipement"
+                    actions={<Pill>{formData.quantity} unité(s)</Pill>}
+                  >
+                    <InfoRow label="Type" value={selectedEquipment.label} />
+                    {formData.lengthOptionId && (
+                      <InfoRow
+                        label="Variante"
+                        value={
+                          selectedEquipment.lengths?.find(
+                            (l) =>
+                              String(l.id) === String(formData.lengthOptionId)
+                          )?.label || "N/A"
+                        }
+                      />
+                    )}
+                    {customData?.polyline?.length >= 2 && (
+                      <InfoRow
+                        label="Tracé"
+                        value={`${(
+                          customData.drawnLength ||
+                          calculatePolylineLength(customData.polyline)
+                        ).toFixed(1)} m (${customData.polyline.length} pts)`}
+                      />
+                    )}
+                    {formData.installationDateTime && (
+                      <InfoRow
+                        label="Pose"
+                        value={new Date(
+                          formData.installationDateTime
+                        ).toLocaleString("fr-FR", {
+                          year: "numeric",
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      />
+                    )}
+                    {formData.removalDateTime && (
+                      <InfoRow
+                        label="Dépose"
+                        value={new Date(
+                          formData.removalDateTime
+                        ).toLocaleString("fr-FR", {
+                          year: "numeric",
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      />
+                    )}
+                  </SectionCard>
+                )
               )}
 
               <SectionCard title="Détails import">
                 <div className="space-y-2">
                   <InfoRow label="Groupe / Zone" value={customData.group} />
                   {customData.completed ? (
-                    <InfoRow label="État" value={<span className="text-green-600 font-semibold">Terminé</span>} />
+                    <InfoRow
+                      label="État"
+                      value={
+                        <span className="text-green-600 font-semibold">
+                          Terminé
+                        </span>
+                      }
+                    />
                   ) : null}
                   {customData.order !== undefined ? (
                     <InfoRow label="Ordre" value={customData.order} />
@@ -594,12 +780,14 @@ export default function PointDetailsPanel({
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
                       <Image size={16} className="text-gray-500" />
-                      <span className="text-sm text-gray-700 font-medium">Photos ({customData.photos.length})</span>
+                      <span className="text-sm text-gray-700 font-medium">
+                        Photos ({customData.photos.length})
+                      </span>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                       {customData.photos.map((photo, idx) => {
                         let src = photo.base64 || photo.uri;
-                        if (photo.base64 && !photo.base64.startsWith('data:')) {
+                        if (photo.base64 && !photo.base64.startsWith("data:")) {
                           src = `data:image/jpeg;base64,${photo.base64}`;
                         }
                         return (
@@ -614,7 +802,10 @@ export default function PointDetailsPanel({
                               className="w-full h-24 object-cover rounded-lg border border-gray-200 hover:border-blue-400 transition-all"
                             />
                             <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 rounded-lg transition-all flex items-center justify-center">
-                              <ZoomIn size={20} className="text-white opacity-0 group-hover:opacity-100 transition-all" />
+                              <ZoomIn
+                                size={20}
+                                className="text-white opacity-0 group-hover:opacity-100 transition-all"
+                              />
                             </div>
                           </div>
                         );
@@ -648,7 +839,7 @@ export default function PointDetailsPanel({
           ) : (
             <>
               {/* Formulaire d'édition */}
-              
+
               {/* Vehicle-specific fields */}
               {isVehicle ? (
                 <>
@@ -658,7 +849,9 @@ export default function PointDetailsPanel({
                         <span className="text-2xl">🚗</span>
                       </div>
                       <div>
-                        <h3 className="text-sm font-bold text-orange-900">Véhicule de sécurité</h3>
+                        <h3 className="text-sm font-bold text-orange-900">
+                          Véhicule de sécurité
+                        </h3>
                       </div>
                     </div>
                   </div>
@@ -741,9 +934,11 @@ export default function PointDetailsPanel({
                     </label>
                     <select
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      value={formData.vehicleType || '8m'}
+                      value={formData.vehicleType || "8m"}
                       onChange={(e) => {
-                        const selectedType = vehicleTypes.find(v => v.id === e.target.value);
+                        const selectedType = vehicleTypes.find(
+                          (v) => v.id === e.target.value
+                        );
                         if (selectedType) {
                           setFormData({
                             ...formData,
@@ -753,7 +948,10 @@ export default function PointDetailsPanel({
                           });
                           // Update visual representation immediately
                           if (marker?.updateDimensions) {
-                            marker.updateDimensions(selectedType.length, selectedType.width);
+                            marker.updateDimensions(
+                              selectedType.length,
+                              selectedType.width
+                            );
                           }
                         }
                       }}
@@ -769,111 +967,142 @@ export default function PointDetailsPanel({
               ) : (
                 <>
                   {/* Equipment-specific fields */}
-              <div className="">
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                  Équipement *
-                </label>
-                <select
-                  value={formData.equipmentId}
-                  onChange={(e) => {
-                    handleEquipmentChange(e);
-                    setValidationErrors(prev => ({ ...prev, equipmentId: null }));
-                  }}
-                  className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none ${validationErrors.equipmentId ? 'border-red-300 focus:border-red-400 focus:ring-red-100' : 'border-gray-300'
-                    }`}
-                >
-                  <option value="">Sélectionner un équipement</option>
-                  {equipmentOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                {validationErrors.equipmentId && (
-                  <p className="mt-1 text-xs text-red-600">{validationErrors.equipmentId}</p>
-                )}
-              </div>
-
-              {formData.equipmentId && selectedEquipment && (
-                <div className="">
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                    Longueur / Variante *
-                  </label>
-                  {selectedEquipment.lengths &&
-                    selectedEquipment.lengths.length > 0 ? (
-                    <div className={`space-y-2 p-3 rounded-xl ${validationErrors.lengthOptionId ? 'bg-red-50 border border-red-200' : ''}`}>
-                      {selectedEquipment.lengths.map((len) => (
-                        <label
-                          key={len.id}
-                          className="flex items-center cursor-pointer"
-                        >
-                          <input
-                            type="radio"
-                            name={radioGroupName}
-                            value={len.id}
-                            checked={
-                              String(formData.lengthOptionId) === String(len.id)
-                            }
-                            onChange={(e) => {
-                              handleLengthChange(e);
-                              setValidationErrors(prev => ({ ...prev, lengthOptionId: null }));
-                            }}
-                            className="mr-2"
-                          />
-                          <span className="text-sm text-gray-700">
-                            {len.label}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-sm text-gray-500">
-                      Aucune variante disponible
-                    </div>
-                  )}
-                  {validationErrors.lengthOptionId && (
-                    <p className="mt-1 text-xs text-red-600">{validationErrors.lengthOptionId}</p>
-                  )}
-                </div>
-              )}
-
-              {supportsPolyline && (
-                <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-blue-900 uppercase tracking-wider">Tracé polyligne</span>
-                    <span className="text-xs font-semibold text-blue-900">
-                      {activeDrawingLength ? `${activeDrawingLength.toFixed(1)} m` : "--"}
-                    </span>
-                  </div>
-                  <p className="text-xs text-blue-800">
-                    Tracez sur la carte en mode édition, puis validez avec le bouton “Valider le dessin” en bas de l’écran.
-                    Au moins 2 points sont nécessaires.
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant="muted"
-                      onClick={() => {
-                        onResetPolyline?.();
-                        setFormData((prev) => ({ ...prev, polyline: [], drawnLength: null }));
+                  <div className="">
+                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                      Équipement *
+                    </label>
+                    <select
+                      value={formData.equipmentId}
+                      onChange={(e) => {
+                        handleEquipmentChange(e);
+                        setValidationErrors((prev) => ({
+                          ...prev,
+                          equipmentId: null,
+                        }));
                       }}
-                      className="flex-1 justify-center"
+                      className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none ${
+                        validationErrors.equipmentId
+                          ? "border-red-300 focus:border-red-400 focus:ring-red-100"
+                          : "border-gray-300"
+                      }`}
                     >
-                      Réinitialiser
-                    </Button>
+                      <option value="">Sélectionner un équipement</option>
+                      {equipmentOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    {validationErrors.equipmentId && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {validationErrors.equipmentId}
+                      </p>
+                    )}
                   </div>
-                  {selectedLengthOption && (
-                    <p className="text-xs text-blue-900">
-                      Variante choisie: {selectedLengthOption.label || `${selectedLengthOption.lengthMeters} m`}
-                    </p>
+
+                  {formData.equipmentId && selectedEquipment && (
+                    <div className="">
+                      <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                        Longueur / Variante *
+                      </label>
+                      {selectedEquipment.lengths &&
+                      selectedEquipment.lengths.length > 0 ? (
+                        <div
+                          className={`space-y-2 p-3 rounded-xl ${
+                            validationErrors.lengthOptionId
+                              ? "bg-red-50 border border-red-200"
+                              : ""
+                          }`}
+                        >
+                          {selectedEquipment.lengths.map((len) => (
+                            <label
+                              key={len.id}
+                              className="flex items-center cursor-pointer"
+                            >
+                              <input
+                                type="radio"
+                                name={radioGroupName}
+                                value={len.id}
+                                checked={
+                                  String(formData.lengthOptionId) ===
+                                  String(len.id)
+                                }
+                                onChange={(e) => {
+                                  handleLengthChange(e);
+                                  setValidationErrors((prev) => ({
+                                    ...prev,
+                                    lengthOptionId: null,
+                                  }));
+                                }}
+                                className="mr-2"
+                              />
+                              <span className="text-sm text-gray-700">
+                                {len.label}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-sm text-gray-500">
+                          Aucune variante disponible
+                        </div>
+                      )}
+                      {validationErrors.lengthOptionId && (
+                        <p className="mt-1 text-xs text-red-600">
+                          {validationErrors.lengthOptionId}
+                        </p>
+                      )}
+                    </div>
                   )}
-                  {suggestedQuantity && (
-                    <p className="text-xs font-semibold text-blue-900">
-                      Quantité suggérée: {suggestedQuantity} élément(s)
-                    </p>
+
+                  {supportsPolyline && (
+                    <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-blue-900 uppercase tracking-wider">
+                          Tracé polyligne
+                        </span>
+                        <span className="text-xs font-semibold text-blue-900">
+                          {activeDrawingLength
+                            ? `${activeDrawingLength.toFixed(1)} m`
+                            : "--"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-blue-800">
+                        Tracez sur la carte en mode édition, puis validez avec
+                        le bouton “Valider le dessin” en bas de l’écran. Au
+                        moins 2 points sont nécessaires.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="muted"
+                          onClick={() => {
+                            onResetPolyline?.();
+                            setFormData((prev) => ({
+                              ...prev,
+                              polyline: [],
+                              drawnLength: null,
+                            }));
+                          }}
+                          className="flex-1 justify-center"
+                        >
+                          Réinitialiser
+                        </Button>
+                      </div>
+                      {selectedLengthOption && (
+                        <p className="text-xs text-blue-900">
+                          Variante choisie:{" "}
+                          {selectedLengthOption.label ||
+                            `${selectedLengthOption.lengthMeters} m`}
+                        </p>
+                      )}
+                      {suggestedQuantity && (
+                        <p className="text-xs font-semibold text-blue-900">
+                          Quantité suggérée: {suggestedQuantity} élément(s)
+                        </p>
+                      )}
+                    </div>
                   )}
-                </div>
-              )}
                 </>
               )}
 
@@ -901,7 +1130,17 @@ export default function PointDetailsPanel({
                   <div className="relative flex items-center">
                     <select
                       value={formData.group}
-                      onChange={(e) => setFormData({ ...formData, group: e.target.value })}
+                      onChange={(e) => {
+                        const selectedZoneName = e.target.value;
+                        const selectedZone = eventZones.find(
+                          (z) => (z.name || String(z.id)) === selectedZoneName
+                        );
+                        setFormData({
+                          ...formData,
+                          group: selectedZoneName,
+                          zoneId: selectedZone?.id || null,
+                        });
+                      }}
                       className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none"
                     >
                       <option value="">Aucune zone</option>
@@ -911,14 +1150,23 @@ export default function PointDetailsPanel({
                         </option>
                       ))}
                     </select>
-                    <ChevronDown size={16} className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none" />
+                    <ChevronDown
+                      size={16}
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"
+                    />
                   </div>
-                  {detectedZone && formData.group !== (detectedZone.name || detectedZone.id?.toString()) && (
-                    <p className="mt-1 text-xs text-gray-500 flex items-center gap-1">
-                      <Info size={16} className="text-gray-500 flex-shrink-0" />
-                      Ce point est situé dans la zone "{detectedZone.name || `Zone ${detectedZone.id}`}"
-                    </p>
-                  )}
+                  {detectedZone &&
+                    formData.group !==
+                      (detectedZone.name || detectedZone.id?.toString()) && (
+                      <p className="mt-1 text-xs text-gray-500 flex items-center gap-1">
+                        <Info
+                          size={16}
+                          className="text-gray-500 flex-shrink-0"
+                        />
+                        Ce point est situé dans la zone "
+                        {detectedZone.name || `Zone ${detectedZone.id}`}"
+                      </p>
+                    )}
                 </div>
 
                 <div className="mb-4">
@@ -926,7 +1174,9 @@ export default function PointDetailsPanel({
                     label="Ordre"
                     type="number"
                     value={formData.order}
-                    onChange={(e) => setFormData({ ...formData, order: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, order: e.target.value })
+                    }
                     maxLength={6}
                   />
                 </div>
@@ -937,7 +1187,9 @@ export default function PointDetailsPanel({
                     multiline
                     rows={3}
                     value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, description: e.target.value })
+                    }
                     maxLength={500}
                   />
                 </div>
@@ -947,38 +1199,122 @@ export default function PointDetailsPanel({
                     type="checkbox"
                     id="completed-check"
                     checked={formData.completed}
-                    onChange={(e) => setFormData({ ...formData, completed: e.target.checked })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, completed: e.target.checked })
+                    }
                     className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500 border-gray-300"
                   />
-                  <label htmlFor="completed-check" className="ml-2 text-sm text-gray-700 font-medium">
+                  <label
+                    htmlFor="completed-check"
+                    className="ml-2 text-sm text-gray-700 font-medium"
+                  >
                     Marquer comme terminé
                   </label>
                 </div>
               </div>
 
               {/* Temporal planning */}
-              <div className="mb-6">
-                <Input
-                  label="Date et heure de pose"
-                  type="datetime-local"
-                  value={formData.installationDateTime}
-                  onChange={(e) => setFormData({ ...formData, installationDateTime: e.target.value })}
-                />
-              </div>
+              <div className="mb-6 border-t border-gray-200 pt-4">
+                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
+                  Planning et affectation
+                </h3>
 
-              <div className="mb-6">
-                <Input
-                  label="Date et heure de dépose"
-                  type="datetime-local"
-                  value={formData.removalDateTime}
-                  onChange={(e) => setFormData({ ...formData, removalDateTime: e.target.value })}
-                />
+                <div className="mb-4">
+                  <Input
+                    label="Date et heure de pose"
+                    type="datetime-local"
+                    value={formData.installationDateTime}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        installationDateTime: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Équipe de pose
+                  </label>
+                  <div className="relative flex items-center">
+                    <select
+                      value={formData.installTeamId}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          installTeamId: e.target.value,
+                        })
+                      }
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none"
+                    >
+                      <option value="">Aucune équipe</option>
+                      {(selectedEvent?.teams || []).map((team) => (
+                        <option key={team.id} value={team.id}>
+                          Équipe {team.number} - {team.name} (
+                          {team.members?.length || 0} membres)
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={16}
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="mb-4">
+                  <Input
+                    label="Date et heure de dépose"
+                    type="datetime-local"
+                    value={formData.removalDateTime}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        removalDateTime: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+
+                <div className="mb-4">
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Équipe de dépose
+                  </label>
+                  <div className="relative flex items-center">
+                    <select
+                      value={formData.removeTeamId}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          removeTeamId: e.target.value,
+                        })
+                      }
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none"
+                    >
+                      <option value="">Aucune équipe</option>
+                      {(selectedEvent?.teams || []).map((team) => (
+                        <option key={team.id} value={team.id}>
+                          Équipe {team.number} - {team.name} (
+                          {team.members?.length || 0} membres)
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={16}
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Warning de validation des dates */}
               {dateWarning && (
                 <div className="flex items-start gap-2 p-3 bg-yellow-50 border border-yellow-200 rounded-xl mb-4">
-                  <AlertCircle size={18} className="text-yellow-600 flex-shrink-0 mt-0.5" />
+                  <AlertCircle
+                    size={18}
+                    className="text-yellow-600 flex-shrink-0 mt-0.5"
+                  />
                   <p className="text-sm text-yellow-800">{dateWarning}</p>
                 </div>
               )}
@@ -1013,12 +1349,20 @@ export default function PointDetailsPanel({
           onConfirm={confirmDelete}
           title="Supprimer cet équipement ?"
           message="Cette action est irréversible. L'équipement sera supprimé de la carte."
-          details={selectedEquipment ? [
-            `${selectedEquipment.label}`,
-            `Quantité: ${formData.quantity}`,
-            customData.drawnLength ? `Tracé: ${Number(customData.drawnLength).toFixed(1)} m` : null,
-            `Position: ${coords.lat?.toFixed(4)}, ${coords.lng?.toFixed(4)}`
-          ].filter(Boolean) : null}
+          details={
+            selectedEquipment
+              ? [
+                  `${selectedEquipment.label}`,
+                  `Quantité: ${formData.quantity}`,
+                  customData.drawnLength
+                    ? `Tracé: ${Number(customData.drawnLength).toFixed(1)} m`
+                    : null,
+                  `Position: ${coords.lat?.toFixed(4)}, ${coords.lng?.toFixed(
+                    4
+                  )}`,
+                ].filter(Boolean)
+              : null
+          }
           variant="danger"
         />
       </div>
@@ -1044,6 +1388,9 @@ export default function PointDetailsPanel({
           />
         </div>
       )}
+
+      {/* Confirm dialog for date warnings */}
+      <ActionDialogComponent />
     </>
   );
 }
@@ -1075,8 +1422,9 @@ export function createFormForMarker(
       <div id="length-group" style="margin-bottom:6px;"></div>
 
       <label style="font-weight:600">Quantité</label><br/>
-      <input id="qty-input" type="number" min="1" value="${data.quantity || 1
-    }" style="width:100%; margin-bottom:8px;">
+      <input id="qty-input" type="number" min="1" value="${
+        data.quantity || 1
+      }" style="width:100%; margin-bottom:8px;">
 
       <div style="display:flex; gap:6px; justify-content:flex-end;">
         <button id="save-btn" style="padding:4px 8px;">Enregistrer</button>

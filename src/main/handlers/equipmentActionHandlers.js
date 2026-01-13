@@ -21,6 +21,11 @@ function registerEquipmentActionHandlers() {
               point: true,
             },
           },
+          vehiclePlacement: {
+            include: {
+              point: true,
+            },
+          },
           team: {
             include: {
               members: {
@@ -60,15 +65,29 @@ function registerEquipmentActionHandlers() {
       }
       const actions = await prisma.equipmentAction.findMany({
         where: {
-          pointEquipment: {
-            eventId: eventId,
-          },
+          OR: [
+            {
+              pointEquipment: {
+                eventId: eventId,
+              },
+            },
+            {
+              vehiclePlacement: {
+                eventId: eventId,
+              },
+            },
+          ],
         },
         include: {
           pointEquipment: {
             include: {
               equipment: true,
               lengthOption: true,
+              point: true,
+            },
+          },
+          vehiclePlacement: {
+            include: {
               point: true,
             },
           },
@@ -157,13 +176,34 @@ function registerEquipmentActionHandlers() {
       if (!prisma) {
         return { success: false, error: "Database not initialized" };
       }
-      const { pointEquipmentId, teamId, actionType, scheduledDateTime } =
-        actionData;
+      const {
+        pointEquipmentId,
+        vehiclePlacementId,
+        teamId,
+        actionType,
+        scheduledDateTime,
+      } = actionData;
 
-      if (!pointEquipmentId || !teamId || !actionType) {
+      // Validate that either pointEquipmentId or vehiclePlacementId is provided
+      if (!pointEquipmentId && !vehiclePlacementId) {
         return {
           success: false,
-          error: "pointEquipmentId, teamId et actionType sont obligatoires",
+          error: "pointEquipmentId ou vehiclePlacementId est obligatoire",
+        };
+      }
+
+      if (pointEquipmentId && vehiclePlacementId) {
+        return {
+          success: false,
+          error:
+            "Impossible de spécifier pointEquipmentId et vehiclePlacementId en même temps",
+        };
+      }
+
+      if (!teamId || !actionType) {
+        return {
+          success: false,
+          error: "teamId et actionType sont obligatoires",
         };
       }
 
@@ -174,20 +214,34 @@ function registerEquipmentActionHandlers() {
         };
       }
 
+      const createData = {
+        teamId,
+        actionType,
+        scheduledDateTime: scheduledDateTime
+          ? new Date(scheduledDateTime)
+          : null,
+      };
+
+      if (pointEquipmentId) {
+        createData.pointEquipmentId = pointEquipmentId;
+      }
+
+      if (vehiclePlacementId) {
+        createData.vehiclePlacementId = vehiclePlacementId;
+      }
+
       const action = await prisma.equipmentAction.create({
-        data: {
-          pointEquipmentId,
-          teamId,
-          actionType,
-          scheduledDateTime: scheduledDateTime
-            ? new Date(scheduledDateTime)
-            : null,
-        },
+        data: createData,
         include: {
           pointEquipment: {
             include: {
               equipment: true,
               lengthOption: true,
+              point: true,
+            },
+          },
+          vehiclePlacement: {
+            include: {
               point: true,
             },
           },
