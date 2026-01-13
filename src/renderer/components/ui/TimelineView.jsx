@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, MapPin, Package } from 'lucide-react';
+import { Clock, MapPin, Package, Car, Fence } from 'lucide-react';
 
 /**
  * TimelineView - Affiche les événements sous forme de frise chronologique horizontale
@@ -52,42 +52,47 @@ export default function TimelineView({ groupedItems, sortedDates, formatDateTime
 
                 {/* Equipment cards (below timeline) */}
                 <div className="space-y-3 mt-0 w-full px-2">
-                  {items.map((item, idx) => (
-                    <div
-                      key={idx}
-                      onClick={() => onSelectPoint(item.mapPoint)}
-                      className="group bg-white border border-gray-300 rounded-lg p-3 hover:border-gray-900 hover:shadow-md cursor-pointer transition-all duration-150"
-                    >
-                      <div className="flex items-start gap-2">
-                        <div className="bg-gray-100 group-hover:bg-gray-900 text-gray-700 group-hover:text-white p-2 rounded transition-colors">
-                          <Package size={18} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <h4 className="font-semibold text-gray-900 text-sm group-hover:text-gray-900 leading-tight">
-                            {item.equipment.equipment.name}
-                          </h4>
-                          <div className="mt-1.5 space-y-1">
-                            {item.equipment.lengthOption && (
+                  {items.map((item, idx) => {
+                    const isVehicle = item.type === 'vehicle';
+                    const IconComponent = isVehicle ? Car : Fence;
+
+                    return (
+                      <div
+                        key={idx}
+                        onClick={() => onSelectPoint(item.mapPoint)}
+                        className="group bg-white border border-gray-300 rounded-lg p-3 hover:border-gray-900 hover:shadow-md cursor-pointer transition-all duration-150"
+                      >
+                        <div className="flex items-start gap-2">
+                          <div className={`${isVehicle ? 'bg-orange-100 group-hover:bg-orange-600' : 'bg-gray-100 group-hover:bg-gray-900'} ${isVehicle ? 'text-orange-600 group-hover:text-white' : 'text-gray-700 group-hover:text-white'} p-2 rounded transition-colors`}>
+                            <IconComponent size={18} />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <h4 className="font-semibold text-gray-900 text-sm group-hover:text-gray-900 leading-tight">
+                              {item.equipment.equipment.name}
+                            </h4>
+                            <div className="mt-1.5 space-y-1">
+                              {item.equipment.lengthOption && (
+                                <div className="text-xs text-gray-600">
+                                  <span className="font-medium">Variante:</span> {item.equipment.lengthOption.label}
+                                </div>
+                              )}
                               <div className="text-xs text-gray-600">
-                                <span className="font-medium">Variante:</span> {item.equipment.lengthOption.label}
+                                <span className="font-medium">Qté:</span>{' '}
+                                <span className="bg-gray-200 px-1.5 py-0.5 rounded font-semibold">
+                                  {item.equipment.quantity}
+                                </span>
                               </div>
-                            )}
-                            <div className="text-xs text-gray-600">
-                              <span className="font-medium">Qté:</span>{' '}
-                              <span className="bg-gray-200 px-1.5 py-0.5 rounded font-semibold">
-                                {item.equipment.quantity}
-                              </span>
+                              {item.mapPoint.description && (
+                                <p className="text-xs text-gray-600 italic truncate">
+                                  {item.mapPoint.description}
+                                </p>
+                              )}
                             </div>
-                            {item.mapPoint.description && (
-                              <p className="text-xs text-gray-600 italic truncate">
-                                {item.mapPoint.description}
-                              </p>
-                            )}
                           </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             );
