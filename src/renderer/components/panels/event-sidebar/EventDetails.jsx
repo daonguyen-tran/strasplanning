@@ -14,6 +14,8 @@ import {
   Plus,
   X,
   AlertTriangle,
+  Car,
+  Fence,
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 
@@ -34,7 +36,6 @@ export function EventDetails({
   onZoneSelect,
   onZoneEdit,
   onZoneDelete,
-  onToggleDrawingMode,
   onFinishDrawing,
   onCancelDrawing,
   isDrawingMode,
@@ -60,6 +61,11 @@ export function EventDetails({
   };
 
   const pointLabel = (point) => {
+    // Check if it's a vehicle
+    if (point?.type === 'vehicle' || point?.vehicle) {
+      return point?.description || `Engin ${point?.vehicle?.vehicleType || ''}`;
+    }
+
     const equipmentName =
       point?.equipments?.[0]?.equipment?.name || point?.equipment?.name;
     if (equipmentName) return equipmentName;
@@ -68,6 +74,13 @@ export function EventDetails({
       return `${Number(point.lat).toFixed(5)}, ${Number(point.lng).toFixed(5)}`;
     }
     return "Équipement de sécurité";
+  };
+
+  const getPointIcon = (point) => {
+    if (point?.type === 'vehicle' || point?.vehicle) {
+      return Car;
+    }
+    return Fence;
   };
 
   return (
@@ -155,16 +168,6 @@ export function EventDetails({
 
           {expandedSections.zones && (
             <div className="px-3 pb-3 space-y-2">
-              <button
-                onClick={onToggleDrawingMode}
-                className={`w-full px-3 py-2 text-sm rounded-lg border ${
-                  isDrawingMode
-                    ? "border-gray-900 bg-gray-900 text-white"
-                    : "border-gray-200 bg-gray-50 text-gray-800"
-                }`}
-              >
-                {isDrawingMode ? "Annuler le tracé" : "Tracer une zone"}
-              </button>
               {isDrawingMode && (
                 <div className="flex items-center gap-2 text-xs text-gray-600">
                   <ListOrdered size={12} />
@@ -234,8 +237,8 @@ export function EventDetails({
                     onClick={onToggleEditZoneGeometry}
                   >
                     {isEditingZoneGeometry
-                      ? "Quitter l'édition de zone"
-                      : "Éditer la géométrie de la zone"}
+                      ? "Quitter l'édition"
+                      : "Edit"}
                   </button>
                   {hasUnsavedZoneChanges && (
                     <p className="text-xs text-red-600">
@@ -273,7 +276,7 @@ export function EventDetails({
             <div className="flex items-center gap-2">
               <ListOrdered size={14} className="text-gray-600" />
               <span className="text-sm font-semibold text-gray-800">
-                Équipements de sécurité
+                Équipements & Engins ({eventPoints.length})
               </span>
             </div>
             {expandedSections.points ? (
@@ -295,28 +298,33 @@ export function EventDetails({
               <div className="space-y-1 max-h-48 overflow-y-auto panel-scrollbar pr-1">
                 {eventPoints.length === 0 ? (
                   <p className="text-xs text-gray-500 text-center py-2">
-                    Aucun équipement
+                    Aucun équipement ni engin
                   </p>
                 ) : (
-                  eventPoints.map((point) => (
-                    <button
-                      key={point.id}
-                      onClick={() => onNavigateToPoint?.(point)}
-                      className="w-full px-2 py-1.5 text-xs text-left text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 flex items-center gap-2 group"
-                    >
-                      <MapPin
-                        size={12}
-                        className="text-gray-400 flex-shrink-0"
-                      />
-                      <span className="flex-1 truncate">
-                        {pointLabel(point)}
-                      </span>
-                      <Navigation
-                        size={12}
-                        className="text-gray-400 opacity-0 group-hover:opacity-100"
-                      />
-                    </button>
-                  ))
+                  eventPoints.map((point) => {
+                    const IconComponent = getPointIcon(point);
+                    const isVehicle = point?.type === 'vehicle' || point?.vehicle;
+
+                    return (
+                      <button
+                        key={point.id}
+                        onClick={() => onNavigateToPoint?.(point)}
+                        className="w-full px-2 py-1.5 text-xs text-left text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg flex items-center gap-2 group"
+                      >
+                        <IconComponent
+                          size={12}
+                          className="text-gray-400 flex-shrink-0"
+                        />
+                        <span className="flex-1 truncate">
+                          {pointLabel(point)}
+                        </span>
+                        <Navigation
+                          size={12}
+                          className="text-gray-400 opacity-0 group-hover:opacity-100"
+                        />
+                      </button>
+                    );
+                  })
                 )}
               </div>
             </div>

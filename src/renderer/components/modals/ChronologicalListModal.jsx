@@ -9,6 +9,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { EmptyState } from "../ui";
+import TimelineView from "../ui/TimelineView";
 
 /**
  * ChronologicalListModal - Display installation/removal lists chronologically
@@ -341,90 +342,13 @@ export default function ChronologicalListModal({
               compact
             />
           ) : (
-            <div className="space-y-6">
-              {sortedDates.map((dateKey) => (
-                <div
-                  key={dateKey}
-                  className="border rounded-lg overflow-hidden"
-                >
-                  {/* Date header */}
-                  <div className="bg-gray-50 px-4 py-3 border-b">
-                    <div className="flex items-center gap-2 font-semibold text-gray-800">
-                      <Clock size={18} />
-                      <span>{formatDateTime(dateKey)}</span>
-                    </div>
-                  </div>
-
-                  {/* Items for this date */}
-                  <div className="divide-y">
-                    {groupedItems[dateKey].map((item, idx) => (
-                      <div
-                        key={idx}
-                        onClick={() => handleSelectPoint(item.mapPoint)}
-                        className="p-4 hover:bg-blue-50 cursor-pointer transition-colors border-l-4 border-l-transparent hover:border-l-blue-500"
-                      >
-                        <div className="flex items-start gap-3">
-                          <div className="bg-gray-100 text-gray-700 p-2 rounded">
-                            <Package size={20} />
-                          </div>
-                          <div className="flex-1">
-                            <h4 className="font-semibold text-gray-900">
-                              {item.equipment.equipment.name}
-                            </h4>
-                            <div className="mt-1 space-y-1 text-sm text-gray-600">
-                              {item.equipment.lengthOption && (
-                                <p>
-                                  Variante: {item.equipment.lengthOption.label}
-                                </p>
-                              )}
-                              <p>Quantité: {item.equipment.quantity}</p>
-                              {item.equipment.actions &&
-                              item.equipment.actions.length > 0 &&
-                              item.equipment.actions[0].team ? (
-                                <p className="text-gray-700">
-                                  Équipe:{" "}
-                                  {item.equipment.actions[0].team.number} -{" "}
-                                  {item.equipment.actions[0].team.name}
-                                  {item.equipment.actions[0].team.members &&
-                                    item.equipment.actions[0].team.members
-                                      .length > 0 && (
-                                      <span className="text-gray-500">
-                                        {" "}
-                                        (
-                                        {
-                                          item.equipment.actions[0].team.members
-                                            .length
-                                        }{" "}
-                                        membres)
-                                      </span>
-                                    )}
-                                </p>
-                              ) : (
-                                <p className="text-gray-400 italic text-xs">
-                                  Aucune équipe affectée
-                                </p>
-                              )}
-                              <div className="flex items-center gap-2 text-gray-500">
-                                <MapPin size={14} />
-                                <span>
-                                  {item.mapPoint.lat.toFixed(6)},{" "}
-                                  {item.mapPoint.lng.toFixed(6)}
-                                </span>
-                              </div>
-                              {item.mapPoint.description && (
-                                <p className="text-gray-700 italic">
-                                  {item.mapPoint.description}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <TimelineView
+              groupedItems={groupedItems}
+              sortedDates={sortedDates}
+              formatDateTime={formatDateTime}
+              onSelectPoint={handleSelectPoint}
+              listType={type}
+            />
           )}
         </div>
 

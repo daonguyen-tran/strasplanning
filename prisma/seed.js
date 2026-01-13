@@ -299,7 +299,9 @@ async function seedHeavyEvent() {
 }
 
 async function seedPois(baseLat, baseLng) {
-  const poiCount = 400; // "des centaines"
+  const poiCount = 0; // DISABLED STRESS TEST (was 400)
+  if (poiCount === 0) return;
+
   const logoPath = "/logo.png"; // store path instead of huge base64 to avoid oversized payload
 
   const pois = [];

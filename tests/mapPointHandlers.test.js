@@ -244,6 +244,8 @@ describe('mapPointHandlers', () => {
           equipmentId: 1,
           lengthOptionId: 1,
           quantity: 5,
+          geometryGeoJson: null,
+          drawnLength: null,
           installationDateTime: null,
           removalDateTime: null,
           eventId: 1,

@@ -65,6 +65,7 @@ export default function PointDetailsPanel({
   equipmentOptions,
   selectedEvent,
   eventZones = [],
+  eventTeams = [],
   eventPoints = [],
   equipmentDrawing,
   drawingLength = 0,
@@ -149,22 +150,12 @@ export default function PointDetailsPanel({
     // Detect zone for new points
     const markerGroup = marker?.customData?.group;
     let defaultGroup = markerGroup || "";
-    let defaultZoneId = marker?.customData?.zoneId || null;
 
     // For new unsaved points, try to detect zone from coordinates
     if (!marker?.customData?.saved && !markerGroup) {
       const detected = findZoneContainingPoint(coords, eventZones);
       if (detected) {
         defaultGroup = detected.name || detected.id?.toString() || "";
-        defaultZoneId = detected.id;
-      }
-    } else if (markerGroup && !defaultZoneId) {
-      // If we have a group but no zoneId, try to find the zone by name
-      const matchingZone = eventZones.find(
-        (z) => (z.name || String(z.id)) === markerGroup
-      );
-      if (matchingZone) {
-        defaultZoneId = matchingZone.id;
       }
     }
 
@@ -176,7 +167,7 @@ export default function PointDetailsPanel({
       removalDateTime: removalDate,
       description: marker?.customData?.description || "",
       group: defaultGroup,
-      zoneId: defaultZoneId,
+      zoneId: marker?.customData?.zoneId || detectedZone?.id || null,
       order: order,
       completed: marker?.customData?.completed || false,
       polyline: normalizePolyline(marker?.customData?.polyline || []),
@@ -196,6 +187,38 @@ export default function PointDetailsPanel({
 
   const customData = marker?.customData || {};
   const isVehicle = customData.type === "vehicle";
+
+  const availableTeams = useMemo(() => {
+    if (eventTeams && eventTeams.length > 0) {
+      return eventTeams;
+    }
+    return selectedEvent?.teams || [];
+  }, [eventTeams, selectedEvent]);
+
+  const teamLookup = useMemo(() => {
+    const map = new Map();
+    (availableTeams || []).forEach((team) => {
+      map.set(String(team.id), team);
+    });
+    return map;
+  }, [availableTeams]);
+
+  const formatTeamLabel = (teamId) => {
+    if (!teamId) return null;
+    const lookupId = String(teamId);
+    const team = teamLookup.get(lookupId);
+    if (!team) {
+      return `Équipe ${lookupId}`;
+    }
+    const memberCount = team.members?.length || 0;
+    const membersSuffix =
+      memberCount > 0
+        ? ` (${memberCount} membre${memberCount > 1 ? "s" : ""})`
+        : "";
+    return `Équipe ${team.number || team.id} - ${
+      team.name || "Sans nom"
+    }${membersSuffix}`;
+  };
 
   // Vehicle types with dimensions (length x width in meters)
   const vehicleTypes = [
@@ -263,46 +286,6 @@ export default function PointDetailsPanel({
   const radioGroupName = `panel-length-${
     marker?.customData?.markerId || "default"
   }`;
-
-  // Update formData when marker.customData changes (after save)
-  useEffect(() => {
-    if (
-      marker?.customData?.group &&
-      marker.customData.group !== formData.group
-    ) {
-      setFormData((prev) => ({
-        ...prev,
-        group: marker.customData.group,
-        installTeamId: marker.customData.installTeamId
-          ? String(marker.customData.installTeamId)
-          : prev.installTeamId,
-        removeTeamId: marker.customData.removeTeamId
-          ? String(marker.customData.removeTeamId)
-          : prev.removeTeamId,
-      }));
-    }
-  }, [
-    marker?.customData?.group,
-    marker?.customData?.installTeamId,
-    marker?.customData?.removeTeamId,
-    formData.group,
-  ]);
-
-  // Debug: Log teams when selectedEvent changes
-  useEffect(() => {
-    console.log(
-      "[PointDetailsPanel] selectedEvent.teams:",
-      selectedEvent?.teams
-    );
-    console.log(
-      "[PointDetailsPanel] formData.installTeamId:",
-      formData.installTeamId
-    );
-    console.log(
-      "[PointDetailsPanel] formData.removeTeamId:",
-      formData.removeTeamId
-    );
-  }, [selectedEvent, formData.installTeamId, formData.removeTeamId]);
 
   // Validation des dates à chaque changement
   useEffect(() => {
@@ -382,88 +365,79 @@ export default function PointDetailsPanel({
       });
       if (!confirmed) return;
     }
-    // No warning, proceed directly
-    await performSave();
-  };
+    if (onSave) {
+      // Convert IDs to integers before saving
+      const formDataWithInts = {
+        equipmentId: formData.equipmentId
+          ? parseInt(formData.equipmentId, 10)
+          : null,
+        lengthOptionId: formData.lengthOptionId
+          ? parseInt(formData.lengthOptionId, 10)
+          : null,
+        quantity: parseInt(formData.quantity, 10) || 1,
+        installationDateTime: formData.installationDateTime || null,
+        removalDateTime: formData.removalDateTime || null,
+        group: formData.group || null,
+        zoneId: formData.zoneId || null,
+        order: parseInt(formData.order, 10) || 0,
+        polyline: formData.polyline || [],
+        drawnLength: formData.drawnLength || null,
+        rotation: formData.rotation || 0,
+        vehicleType: formData.vehicleType || null,
+        vehicleLength: formData.vehicleLength || null,
+        vehicleWidth: formData.vehicleWidth || null,
+        installTeamId: formData.installTeamId
+          ? parseInt(formData.installTeamId, 10)
+          : null,
+        removeTeamId: formData.removeTeamId
+          ? parseInt(formData.removeTeamId, 10)
+          : null,
+      };
 
-  const performSave = async () => {
-    try {
-      if (onSave) {
-        // Convert IDs to integers before saving
-        const formDataWithInts = {
-          equipmentId: formData.equipmentId
-            ? parseInt(formData.equipmentId, 10)
-            : null,
-          lengthOptionId: formData.lengthOptionId
-            ? parseInt(formData.lengthOptionId, 10)
-            : null,
-          quantity: parseInt(formData.quantity, 10) || 1,
-          installationDateTime: formData.installationDateTime || null,
-          removalDateTime: formData.removalDateTime || null,
-          group: formData.group || null,
-          zoneId: formData.zoneId || null,
-          order: parseInt(formData.order, 10) || 0,
-          polyline: formData.polyline || [],
-          drawnLength: formData.drawnLength || null,
-          rotation: formData.rotation || 0,
-          vehicleType: formData.vehicleType || null,
-          vehicleLength: formData.vehicleLength || null,
-          vehicleWidth: formData.vehicleWidth || null,
-          installTeamId: formData.installTeamId
-            ? parseInt(formData.installTeamId, 10)
-            : null,
-          removeTeamId: formData.removeTeamId
-            ? parseInt(formData.removeTeamId, 10)
-            : null,
-        };
+      // If point exists in DB, update its details first
+      if (
+        marker.customData?.dbPointId &&
+        api &&
+        api.mapPoint &&
+        api.mapPoint.update
+      ) {
+        try {
+          await api.mapPoint.update({
+            id: marker.customData.dbPointId,
+            description: formData.description,
+            group: formData.group,
+            order: parseInt(formData.order) || 0,
+            completed: formData.completed,
+          });
+          // Update local marker data to reflect changes immediately
+          marker.customData.description = formData.description;
+          marker.customData.group = formData.group;
+          marker.customData.order = parseInt(formData.order) || 0;
+          marker.customData.completed = formData.completed;
 
-        // If point exists in DB, update its details first
-        if (
-          marker.customData?.dbPointId &&
-          api &&
-          api.mapPoint &&
-          api.mapPoint.update
-        ) {
-          try {
-            await api.mapPoint.update({
-              id: marker.customData.dbPointId,
-              description: formData.description,
-              group: formData.group,
-              order: parseInt(formData.order) || 0,
-              completed: formData.completed,
-            });
-            // Update local marker data to reflect changes immediately
-            marker.customData.description = formData.description;
-            marker.customData.group = formData.group;
-            marker.customData.order = parseInt(formData.order) || 0;
-            marker.customData.completed = formData.completed;
+          // Update vehicle-specific data
+          if (isVehicle) {
+            marker.customData.rotation = formData.rotation || 0;
+            marker.customData.vehicleType = formData.vehicleType || null;
+            marker.customData.vehicleLength = formData.vehicleLength || null;
+            marker.customData.vehicleWidth = formData.vehicleWidth || null;
 
-            // Update vehicle-specific data
-            if (isVehicle) {
-              marker.customData.rotation = formData.rotation || 0;
-              marker.customData.vehicleType = formData.vehicleType || null;
-              marker.customData.vehicleLength = formData.vehicleLength || null;
-              marker.customData.vehicleWidth = formData.vehicleWidth || null;
-
-              // Update the visual representation with new dimensions
-              if (marker?.rotate) {
-                marker.updateDimensions(
-                  formData.vehicleLength,
-                  formData.vehicleWidth
-                );
-              }
+            // Update the visual representation with new dimensions
+            if (marker?.rotate) {
+              marker.updateDimensions(
+                formData.vehicleLength,
+                formData.vehicleWidth
+              );
             }
-          } catch (err) {
-            console.error("Error updating point details:", err);
           }
+        } catch (err) {
+          console.error("Error updating point details:", err);
         }
-
-        await onSave(marker, formDataWithInts);
-        setIsEditing(false);
-        onClose();
       }
-    } catch (error) {
-      console.error("Error in performSave:", error);
+
+      await onSave(marker, formDataWithInts);
+      setIsEditing(false);
+      onClose();
     }
   };
 
@@ -489,6 +463,12 @@ export default function PointDetailsPanel({
         completed: marker?.customData?.completed || false,
         polyline: normalizePolyline(marker?.customData?.polyline || []),
         drawnLength: marker?.customData?.drawnLength || null,
+        installTeamId: marker?.customData?.installTeamId
+          ? String(marker.customData.installTeamId)
+          : "",
+        removeTeamId: marker?.customData?.removeTeamId
+          ? String(marker.customData.removeTeamId)
+          : "",
       });
     }
   };
@@ -699,34 +679,16 @@ export default function PointDetailsPanel({
                       )}
                     />
                   )}
-                  {formData.installTeamId && selectedEvent?.teams && (
+                  {formData.installTeamId && (
                     <InfoRow
                       label="Équipe de pose"
-                      value={(() => {
-                        const team = selectedEvent.teams.find(
-                          (t) => String(t.id) === String(formData.installTeamId)
-                        );
-                        return team
-                          ? `Équipe ${team.number} - ${team.name} (${
-                              team.members?.length || 0
-                            } membres)`
-                          : "N/A";
-                      })()}
+                      value={formatTeamLabel(formData.installTeamId)}
                     />
                   )}
-                  {formData.removeTeamId && selectedEvent?.teams && (
+                  {formData.removeTeamId && (
                     <InfoRow
                       label="Équipe de dépose"
-                      value={(() => {
-                        const team = selectedEvent.teams.find(
-                          (t) => String(t.id) === String(formData.removeTeamId)
-                        );
-                        return team
-                          ? `Équipe ${team.number} - ${team.name} (${
-                              team.members?.length || 0
-                            } membres)`
-                          : "N/A";
-                      })()}
+                      value={formatTeamLabel(formData.removeTeamId)}
                     />
                   )}
                 </SectionCard>
@@ -785,36 +747,16 @@ export default function PointDetailsPanel({
                         })}
                       />
                     )}
-                    {formData.installTeamId && selectedEvent?.teams && (
+                    {formData.installTeamId && (
                       <InfoRow
                         label="Équipe de pose"
-                        value={(() => {
-                          const team = selectedEvent.teams.find(
-                            (t) =>
-                              String(t.id) === String(formData.installTeamId)
-                          );
-                          return team
-                            ? `Équipe ${team.number} - ${team.name} (${
-                                team.members?.length || 0
-                              } membres)`
-                            : "N/A";
-                        })()}
+                        value={formatTeamLabel(formData.installTeamId)}
                       />
                     )}
-                    {formData.removeTeamId && selectedEvent?.teams && (
+                    {formData.removeTeamId && (
                       <InfoRow
                         label="Équipe de dépose"
-                        value={(() => {
-                          const team = selectedEvent.teams.find(
-                            (t) =>
-                              String(t.id) === String(formData.removeTeamId)
-                          );
-                          return team
-                            ? `Équipe ${team.number} - ${team.name} (${
-                                team.members?.length || 0
-                              } membres)`
-                            : "N/A";
-                        })()}
+                        value={formatTeamLabel(formData.removeTeamId)}
                       />
                     )}
                   </SectionCard>
@@ -920,8 +862,8 @@ export default function PointDetailsPanel({
                   </div>
 
                   {/* Rotation controls */}
-                  <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-xl">
-                    <label className="block text-xs font-bold text-blue-900 uppercase tracking-wider mb-2">
+                  <div className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-xl">
+                    <label className="block text-xs font-bold text-gray-900 uppercase tracking-wider mb-2">
                       Orientation du véhicule
                     </label>
                     <div className="flex items-center gap-2">
@@ -1119,12 +1061,12 @@ export default function PointDetailsPanel({
                   )}
 
                   {supportsPolyline && (
-                    <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
+                    <div className="space-y-2 rounded-xl border border-gray-200 bg-gray-50 p-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-blue-900 uppercase tracking-wider">
+                        <span className="text-xs font-bold text-gray-900 uppercase tracking-wider">
                           Tracé polyligne
                         </span>
-                        <span className="text-xs font-semibold text-blue-900">
+                        <span className="text-xs font-semibold text-gray-900">
                           {activeDrawingLength
                             ? `${activeDrawingLength.toFixed(1)} m`
                             : "--"}
@@ -1193,17 +1135,9 @@ export default function PointDetailsPanel({
                   <div className="relative flex items-center">
                     <select
                       value={formData.group}
-                      onChange={(e) => {
-                        const selectedZoneName = e.target.value;
-                        const selectedZone = eventZones.find(
-                          (z) => (z.name || String(z.id)) === selectedZoneName
-                        );
-                        setFormData({
-                          ...formData,
-                          group: selectedZoneName,
-                          zoneId: selectedZone?.id || null,
-                        });
-                      }}
+                      onChange={(e) =>
+                        setFormData({ ...formData, group: e.target.value })
+                      }
                       className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none"
                     >
                       <option value="">Aucune zone</option>
@@ -1277,26 +1211,19 @@ export default function PointDetailsPanel({
               </div>
 
               {/* Temporal planning */}
-              <div className="mb-6 border-t border-gray-200 pt-4">
-                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
-                  Planning et affectation
-                </h3>
-
-                <div className="mb-4">
-                  <Input
-                    label="Date et heure de pose"
-                    type="datetime-local"
-                    value={formData.installationDateTime}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        installationDateTime: e.target.value,
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="mb-4">
+              <div className="mb-6">
+                <Input
+                  label="Date et heure de pose"
+                  type="datetime-local"
+                  value={formData.installationDateTime}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      installationDateTime: e.target.value,
+                    })
+                  }
+                />
+                <div className="mt-2">
                   <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                     Équipe de pose
                   </label>
@@ -1310,37 +1237,48 @@ export default function PointDetailsPanel({
                         })
                       }
                       className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none"
+                      disabled={availableTeams.length === 0}
                     >
                       <option value="">Aucune équipe</option>
-                      {(selectedEvent?.teams || []).map((team) => (
+                      {availableTeams.map((team) => (
                         <option key={team.id} value={team.id}>
-                          Équipe {team.number} - {team.name} (
-                          {team.members?.length || 0} membres)
+                          Équipe {team.number || team.id} -{" "}
+                          {team.name || "Sans nom"}
+                          {team.members?.length
+                            ? ` (${team.members.length} membre${
+                                team.members.length > 1 ? "s" : ""
+                              })`
+                            : ""}
                         </option>
                       ))}
                     </select>
                     <ChevronDown
                       size={16}
-                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
                     />
                   </div>
+                  {availableTeams.length === 0 && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      Assignez des équipes à l'événement via "Gérer les équipes"
+                      pour activer cette liste.
+                    </p>
+                  )}
                 </div>
+              </div>
 
-                <div className="mb-4">
-                  <Input
-                    label="Date et heure de dépose"
-                    type="datetime-local"
-                    value={formData.removalDateTime}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        removalDateTime: e.target.value,
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="mb-4">
+              <div className="mb-6">
+                <Input
+                  label="Date et heure de dépose"
+                  type="datetime-local"
+                  value={formData.removalDateTime}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      removalDateTime: e.target.value,
+                    })
+                  }
+                />
+                <div className="mt-2">
                   <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                     Équipe de dépose
                   </label>
@@ -1354,20 +1292,32 @@ export default function PointDetailsPanel({
                         })
                       }
                       className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none"
+                      disabled={availableTeams.length === 0}
                     >
                       <option value="">Aucune équipe</option>
-                      {(selectedEvent?.teams || []).map((team) => (
+                      {availableTeams.map((team) => (
                         <option key={team.id} value={team.id}>
-                          Équipe {team.number} - {team.name} (
-                          {team.members?.length || 0} membres)
+                          Équipe {team.number || team.id} -{" "}
+                          {team.name || "Sans nom"}
+                          {team.members?.length
+                            ? ` (${team.members.length} membre${
+                                team.members.length > 1 ? "s" : ""
+                              })`
+                            : ""}
                         </option>
                       ))}
                     </select>
                     <ChevronDown
                       size={16}
-                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
                     />
                   </div>
+                  {availableTeams.length === 0 && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      Ajoutez au moins une équipe sur l'événement pour planifier
+                      la dépose.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1428,6 +1378,9 @@ export default function PointDetailsPanel({
           }
           variant="danger"
         />
+
+        {/* Action dialog for date warnings */}
+        <ActionDialogComponent />
       </div>
 
       {/* Modal de visualisation photo */}
@@ -1451,9 +1404,6 @@ export default function PointDetailsPanel({
           />
         </div>
       )}
-
-      {/* Confirm dialog for date warnings */}
-      <ActionDialogComponent />
     </>
   );
 }

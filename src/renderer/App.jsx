@@ -1,4 +1,4 @@
-﻿import "leaflet/dist/leaflet.css";
+import "leaflet/dist/leaflet.css";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { QrCode } from "lucide-react";
 import StaticOfflineMap from "./components/map/StaticOfflineMap";
@@ -12,6 +12,7 @@ import {
 } from "./components/feedback/Notification";
 import EventSidebar from "./components/panels/EventSidebar";
 import ChronologicalListModal from "./components/modals/ChronologicalListModal";
+import DrawingTypeSelectionModal from "./components/modals/DrawingTypeSelectionModal";
 import ZoneDrawingModal from "./components/modals/ZoneDrawingModal";
 import ZoneEditModal from "./components/modals/ZoneEditModal";
 import { TransferModal } from "./components/modals/TransferModal";
@@ -41,12 +42,14 @@ function AppContent({ setIsExporting = () => {} }) {
   // Placement mode: 'equipment' for classic equipment, 'vehicle' for security vehicles
   const [placementMode, setPlacementMode] = useState("equipment");
 
-  // Toggle equipment names visibility on map
+  // Toggle equipment and vehicles visibility on map
   const [showEquipmentNames, setShowEquipmentNames] = useState(true);
 
   // Modals
   const [showChronologicalModal, setShowChronologicalModal] = useState(false);
   const [chronoListType, setChronoListType] = useState("installation");
+  const [showDrawingTypeModal, setShowDrawingTypeModal] = useState(false);
+  const [selectedDrawingType, setSelectedDrawingType] = useState("ZONE");
   const [showZoneModal, setShowZoneModal] = useState(false);
   const [tempZoneCoords, setTempZoneCoords] = useState(null);
   const [showZoneEditModal, setShowZoneEditModal] = useState(false);
@@ -66,6 +69,7 @@ function AppContent({ setIsExporting = () => {} }) {
     eventZones,
     eventEquipments,
     eventVehicles,
+    eventTeams,
     selectEvent,
     refreshEventEquipments,
     refreshEventVehicles,
@@ -99,6 +103,9 @@ function AppContent({ setIsExporting = () => {} }) {
   // Panel state for point details
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
+
+  // Visual highlight state (for highlighting without opening panel)
+  const [highlightedMarkerId, setHighlightedMarkerId] = useState(null);
 
   // Equipment polyligne drawing state
   const [equipmentDrawing, setEquipmentDrawing] = useState({
@@ -733,10 +740,27 @@ function AppContent({ setIsExporting = () => {} }) {
   };
 
   // Zone handlers
+  const handleStartDrawing = (type = null) => {
+    if (type) {
+      // Démarrer directement le dessin avec le type spécifié
+      setSelectedDrawingType(type);
+      zoneManagement.toggleDrawingMode(type);
+    } else {
+      // Afficher le modal de sélection du type de dessin (pour compatibilité)
+      setShowDrawingTypeModal(true);
+    }
+  };
+
+  const handleDrawingTypeSelect = (type) => {
+    setSelectedDrawingType(type);
+    // Démarrer le mode dessin avec le type sélectionné
+    zoneManagement.toggleDrawingMode(type);
+  };
+
   const handleFinishDrawing = () => {
-    const coords = zoneManagement.finishDrawing();
-    if (coords) {
-      setTempZoneCoords(coords);
+    const result = zoneManagement.finishDrawing();
+    if (result) {
+      setTempZoneCoords(result);
       setShowZoneModal(true);
     }
   };
@@ -746,6 +770,7 @@ function AppContent({ setIsExporting = () => {} }) {
       await zoneManagement.createZone(zoneData);
       setShowZoneModal(false);
       setTempZoneCoords(null);
+      setSelectedDrawingType("ZONE");
     } catch (error) {
       console.error("Error saving zone:", error);
       showNotification("Erreur lors de la sauvegarde de la zone", "error");
@@ -801,46 +826,44 @@ function AppContent({ setIsExporting = () => {} }) {
     setShowChronologicalModal(true);
   };
 
-  // Select a point from the chronological list
-  const handleSelectPointFromChronological = useCallback((mapPoint) => {
-    if (mapPoint && mapPoint.lat && mapPoint.lng) {
-      // Close the modal first
-      setShowChronologicalModal(false);
-
-      // Navigate to the point on the map
-      handleNavigateToPoint(mapPoint);
-
-      // Create a simple marker data object with the point information
-      const markerData = {
-        customData: {
-          markerId: mapPoint.id ? `db-${mapPoint.id}` : null,
-          dbPointId: mapPoint.id,
-          coords: { lat: mapPoint.lat, lng: mapPoint.lng },
-          saved: true,
-          description: mapPoint.description || "",
-          group: mapPoint.group || "",
-          order: mapPoint.order || 0,
-          completed: mapPoint.completed || false,
-          photos: mapPoint.photos || [],
-        },
-      };
-
-      // Set the selected marker (this will open the details panel)
-      setSelectedMarker(markerData);
-    }
-  }, []);
-
   // Navigate to a point on the map with zoom animation
-  const handleNavigateToPoint = (point) => {
-    if (point && point.lat && point.lng) {
-      handleSelectLocation({
-        lat: point.lat,
-        lng: point.lng,
-        name: point.description || `Point ${point.id}`,
-        permanent: false,
-      });
-    }
-  };
+  const handleNavigateToPoint = useCallback(
+    (point, shouldHighlight = true) => {
+      if (point && point.lat && point.lng) {
+        // Highlight the marker if requested
+        if (shouldHighlight) {
+          const markerId = point.id ? `db-${point.id}` : null;
+          setHighlightedMarkerId(markerId);
+        }
+
+        handleSelectLocation({
+          lat: point.lat,
+          lng: point.lng,
+          name: point.description || `Point ${point.id}`,
+          permanent: false,
+          skipMarker: true, // Don't create a temporary marker when navigating to existing points
+        });
+      }
+    },
+    [handleSelectLocation]
+  );
+
+  // Select a point from the chronological list
+  const handleSelectPointFromChronological = useCallback(
+    (mapPoint) => {
+      if (mapPoint && mapPoint.lat && mapPoint.lng) {
+        // Close the modal first
+        setShowChronologicalModal(false);
+
+        // Navigate to the point with highlighting (shouldHighlight = true by default)
+        handleNavigateToPoint(mapPoint, true);
+
+        // Don't set selectedMarker - this prevents opening the panel
+        // User can click on the point to open the panel if needed
+      }
+    },
+    [handleNavigateToPoint]
+  );
 
   // Toggle edit mode - disable when no event selected
   const handleToggleEditMode = () => {
@@ -870,6 +893,7 @@ function AppContent({ setIsExporting = () => {} }) {
     }
 
     setSelectedMarker(null);
+    setHighlightedMarkerId(null);
     showNotification(
       mode === "equipment"
         ? "Mode placement d'équipement activé"
@@ -938,7 +962,6 @@ function AppContent({ setIsExporting = () => {} }) {
           onPlacementModeChange={setPlacementMode}
           isDrawingMode={zoneManagement.isDrawingMode}
           drawingPoints={zoneManagement.drawingPoints}
-          onToggleDrawingMode={zoneManagement.toggleDrawingMode}
           onFinishDrawing={handleFinishDrawing}
           onCancelDrawing={zoneManagement.cancelDrawing}
           selectedZone={zoneManagement.selectedZone}
@@ -1039,12 +1062,18 @@ function AppContent({ setIsExporting = () => {} }) {
           onRestoreView={restoreViewRef}
           onExportRef={exportPDFRef}
           refreshTrigger={mapRefreshTrigger}
-          onMarkerSelect={setSelectedMarker}
+          onMarkerSelect={(marker) => {
+            setSelectedMarker(marker);
+            setHighlightedMarkerId(null); // Clear highlight when selecting via click
+          }}
           onEquipmentUpdate={setEquipmentOptions}
           onMarkerDelete={handleMarkerDelete}
-          selectedMarkerId={selectedMarker?.customData?.markerId}
+          selectedMarkerId={
+            selectedMarker?.customData?.markerId || highlightedMarkerId
+          }
           isDrawingMode={zoneManagement.isDrawingMode}
           drawingPoints={zoneManagement.drawingPoints}
+          drawingType={zoneManagement.drawingType}
           onMapClick={
             zoneManagement.isDrawingMode
               ? zoneManagement.addDrawingPoint
@@ -1055,6 +1084,8 @@ function AppContent({ setIsExporting = () => {} }) {
           }
           equipmentDrawing={equipmentDrawing}
           onEquipmentDrawingClick={handleEquipmentDrawingClick}
+          onStartPolyline={startEquipmentDrawing}
+          onStartDrawingZone={(type) => handleStartDrawing(type)}
           eventZones={eventZones}
           eventEquipments={eventEquipments}
           eventVehicles={eventVehicles}
@@ -1079,6 +1110,7 @@ function AppContent({ setIsExporting = () => {} }) {
           equipmentOptions={equipmentOptions}
           selectedEvent={selectedEvent}
           eventZones={eventZones}
+          eventTeams={eventTeams}
           eventPoints={eventPoints}
           equipmentDrawing={equipmentDrawing}
           drawingLength={equipmentDrawingLength}
@@ -1086,7 +1118,10 @@ function AppContent({ setIsExporting = () => {} }) {
           onCancelPolyline={cancelEquipmentDrawing}
           onFinalizePolyline={finalizeEquipmentDrawing}
           onResetPolyline={resetEquipmentDrawing}
-          onClose={() => setSelectedMarker(null)}
+          onClose={() => {
+            setSelectedMarker(null);
+            setHighlightedMarkerId(null);
+          }}
           onEdit={() => {}}
           onDelete={handleMarkerDelete}
           onSave={handleMarkerSave}
@@ -1098,6 +1133,12 @@ function AppContent({ setIsExporting = () => {} }) {
         isOpen={showPlacementModeModal}
         onClose={() => setShowPlacementModeModal(false)}
         onSelectMode={handlePlacementModeSelect}
+      />
+
+      <DrawingTypeSelectionModal
+        isOpen={showDrawingTypeModal}
+        onClose={() => setShowDrawingTypeModal(false)}
+        onSelect={handleDrawingTypeSelect}
       />
 
       {selectedEvent && (
@@ -1117,7 +1158,8 @@ function AppContent({ setIsExporting = () => {} }) {
           setTempZoneCoords(null);
         }}
         onSave={handleSaveZone}
-        coordinates={tempZoneCoords}
+        coordinates={tempZoneCoords?.points}
+        initialType={tempZoneCoords?.type}
       />
 
       <ZoneEditModal
@@ -1129,6 +1171,9 @@ function AppContent({ setIsExporting = () => {} }) {
         zone={zoneManagement.selectedZone}
         onSave={handleEditZone}
         onDelete={handleDeleteZone}
+        onEditGeometry={() => {
+          zoneManagement.toggleZoneEditing();
+        }}
       />
 
       {/* Transfer Modal */}

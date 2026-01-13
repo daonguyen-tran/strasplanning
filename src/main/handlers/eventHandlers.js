@@ -432,8 +432,35 @@ function registerEventHandlers() {
         orderBy: [{ installationDateTime: "asc" }, { id: "asc" }],
       });
 
-      // Format the data - mark unscheduled items
-      const installations = equipments.map((eq) => ({
+      // Get all vehicle placements for this event
+      const vehicles = await prisma.vehiclePlacement.findMany({
+        where: {
+          eventId: eventId,
+        },
+        include: {
+          point: true,
+          actions: {
+            where: {
+              actionType: "POSE",
+            },
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: [{ installationDateTime: "asc" }, { id: "asc" }],
+      });
+
+      // Format equipment data
+      const equipmentInstallations = equipments.map((eq) => ({
         mapPoint: {
           id: eq.point.id,
           lat: eq.point.lat,
@@ -453,7 +480,49 @@ function registerEventHandlers() {
               }))
             : [],
         },
+        type: "equipment",
       }));
+
+      // Format vehicle data
+      const vehicleInstallations = vehicles.map((vehicle) => ({
+        mapPoint: {
+          id: vehicle.point.id,
+          lat: vehicle.point.lat,
+          lng: vehicle.point.lng,
+          description: vehicle.point.description,
+        },
+        equipment: {
+          ...vehicle,
+          installationDateTime: vehicle.installationDateTime || "non-planifié",
+          equipment: {
+            name: `Engin ${vehicle.vehicleType}`,
+            category: "VEHICULE",
+          },
+          actions: vehicle.actions
+            ? vehicle.actions.map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team?.members?.map((m) => m.person) || [],
+                },
+              }))
+            : [],
+        },
+        type: "vehicle",
+      }));
+
+      // Combine and sort by installation date
+      const installations = [
+        ...equipmentInstallations,
+        ...vehicleInstallations,
+      ].sort((a, b) => {
+        const dateA = a.equipment.installationDateTime;
+        const dateB = b.equipment.installationDateTime;
+        if (dateA === "non-planifié" && dateB === "non-planifié") return 0;
+        if (dateA === "non-planifié") return 1;
+        if (dateB === "non-planifié") return -1;
+        return new Date(dateA) - new Date(dateB);
+      });
 
       return { success: true, data: installations };
     } catch (error) {
@@ -499,8 +568,35 @@ function registerEventHandlers() {
         orderBy: [{ removalDateTime: "asc" }, { id: "asc" }],
       });
 
-      // Format the data - mark unscheduled items
-      const removals = equipments.map((eq) => ({
+      // Get all vehicle placements for this event
+      const vehicles = await prisma.vehiclePlacement.findMany({
+        where: {
+          eventId: eventId,
+        },
+        include: {
+          point: true,
+          actions: {
+            where: {
+              actionType: "DEPOSE",
+            },
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: [{ removalDateTime: "asc" }, { id: "asc" }],
+      });
+
+      // Format equipment data
+      const equipmentRemovals = equipments.map((eq) => ({
         mapPoint: {
           id: eq.point.id,
           lat: eq.point.lat,
@@ -520,7 +616,48 @@ function registerEventHandlers() {
               }))
             : [],
         },
+        type: "equipment",
       }));
+
+      // Format vehicle data
+      const vehicleRemovals = vehicles.map((vehicle) => ({
+        mapPoint: {
+          id: vehicle.point.id,
+          lat: vehicle.point.lat,
+          lng: vehicle.point.lng,
+          description: vehicle.point.description,
+        },
+        equipment: {
+          ...vehicle,
+          removalDateTime: vehicle.removalDateTime || "non-planifié",
+          equipment: {
+            name: `Engin ${vehicle.vehicleType}`,
+            category: "VEHICULE",
+          },
+          actions: vehicle.actions
+            ? vehicle.actions.map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team?.members?.map((m) => m.person) || [],
+                },
+              }))
+            : [],
+        },
+        type: "vehicle",
+      }));
+
+      // Combine and sort by removal date
+      const removals = [...equipmentRemovals, ...vehicleRemovals].sort(
+        (a, b) => {
+          const dateA = a.equipment.removalDateTime;
+          const dateB = b.equipment.removalDateTime;
+          if (dateA === "non-planifié" && dateB === "non-planifié") return 0;
+          if (dateA === "non-planifié") return 1;
+          if (dateB === "non-planifié") return -1;
+          return new Date(dateA) - new Date(dateB);
+        }
+      );
 
       return { success: true, data: removals };
     } catch (error) {
@@ -556,7 +693,26 @@ function registerEventHandlers() {
         },
       });
 
-      // Group by point
+      // Get vehicles for this event
+      const vehicles = await prisma.vehiclePlacement.findMany({
+        where: {
+          eventId: eventId,
+        },
+        include: {
+          point: {
+            include: {
+              photos: true,
+            },
+          },
+        },
+        orderBy: {
+          point: {
+            id: "asc",
+          },
+        },
+      });
+
+      // Group equipments by point
       const pointsMap = new Map();
       equipments.forEach((eq) => {
         if (!pointsMap.has(eq.point.id)) {
@@ -567,9 +723,31 @@ function registerEventHandlers() {
             description: eq.point.description,
             equipments: [],
             photos: eq.point.photos || [],
+            type: "equipment",
           });
         }
         pointsMap.get(eq.point.id).equipments.push(eq);
+      });
+
+      // Add vehicles to the map
+      vehicles.forEach((vehicle) => {
+        if (!pointsMap.has(vehicle.point.id)) {
+          pointsMap.set(vehicle.point.id, {
+            id: vehicle.point.id,
+            lat: vehicle.point.lat,
+            lng: vehicle.point.lng,
+            description: `Engin ${vehicle.vehicleType}`,
+            equipments: [],
+            photos: vehicle.point.photos || [],
+            type: "vehicle",
+            vehicle: vehicle,
+          });
+        } else {
+          // If point already exists with equipment, add vehicle info
+          const point = pointsMap.get(vehicle.point.id);
+          point.type = "mixed"; // Both equipment and vehicle
+          point.vehicle = vehicle;
+        }
       });
 
       return { success: true, data: Array.from(pointsMap.values()) };

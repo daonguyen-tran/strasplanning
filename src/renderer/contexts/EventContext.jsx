@@ -24,6 +24,7 @@ export const EventProvider = ({ children }) => {
   const [eventZones, setEventZones] = useState([]);
   const [eventEquipments, setEventEquipments] = useState([]);
   const [eventVehicles, setEventVehicles] = useState([]);
+  const [eventTeams, setEventTeams] = useState([]);
   const [loading, setLoading] = useState(false);
 
   /**
@@ -62,14 +63,22 @@ export const EventProvider = ({ children }) => {
         if (result.data.vehicles) {
           setEventVehicles(result.data.vehicles);
         }
+
+        if (result.data.teams) {
+          setEventTeams(result.data.teams);
+        } else {
+          setEventTeams([]);
+        }
       } else {
         console.error("Failed to load event:", result.error);
         setSelectedEvent(event);
+        setEventTeams([]);
       }
     } catch (error) {
       console.error("Error selecting event:", error);
       // Fallback: utiliser l'événement passé en paramètre
       setSelectedEvent(event);
+      setEventTeams([]);
     } finally {
       setLoading(false);
     }
@@ -132,6 +141,23 @@ export const EventProvider = ({ children }) => {
   }, []);
 
   /**
+   * Charge les équipes d'un événement
+   */
+  const loadEventTeams = useCallback(async (eventId) => {
+    try {
+      const result = await window.electronAPI.event.getTeams(eventId);
+      if (result.success && Array.isArray(result.data)) {
+        setEventTeams(result.data);
+      } else {
+        setEventTeams([]);
+      }
+    } catch (error) {
+      console.error("Error loading event teams:", error);
+      setEventTeams([]);
+    }
+  }, []);
+
+  /**
    * Rafraîchit les zones de l'événement actuel
    */
   const refreshEventZones = useCallback(async () => {
@@ -159,6 +185,15 @@ export const EventProvider = ({ children }) => {
   }, [selectedEvent, loadEventVehicles]);
 
   /**
+   * Rafraîchit les équipes de l'événement actuel
+   */
+  const refreshEventTeams = useCallback(async () => {
+    if (selectedEvent) {
+      await loadEventTeams(selectedEvent.id);
+    }
+  }, [selectedEvent, loadEventTeams]);
+
+  /**
    * Déselectionne l'événement et nettoie les données
    */
   const clearEvent = useCallback(() => {
@@ -166,6 +201,7 @@ export const EventProvider = ({ children }) => {
     setEventZones([]);
     setEventEquipments([]);
     setEventVehicles([]);
+    setEventTeams([]);
   }, []);
 
   /**
@@ -204,6 +240,7 @@ export const EventProvider = ({ children }) => {
     eventZones,
     eventEquipments,
     eventVehicles,
+    eventTeams,
     loading,
 
     // Actions principales
@@ -219,6 +256,7 @@ export const EventProvider = ({ children }) => {
 
     // Actions équipements
     refreshEventEquipments,
+    refreshEventTeams,
 
     // Actions véhicules
     refreshEventVehicles,

@@ -7,3 +7,4 @@ export {
   useConfirmActionDialog,
 } from "./ConfirmActionDialog";
 export { Input } from "./Input";
+export { default as TimelineView } from "./TimelineView";
