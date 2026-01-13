@@ -699,6 +699,36 @@ export default function PointDetailsPanel({
                       )}
                     />
                   )}
+                  {formData.installTeamId && selectedEvent?.teams && (
+                    <InfoRow
+                      label="Équipe de pose"
+                      value={(() => {
+                        const team = selectedEvent.teams.find(
+                          (t) => String(t.id) === String(formData.installTeamId)
+                        );
+                        return team
+                          ? `Équipe ${team.number} - ${team.name} (${
+                              team.members?.length || 0
+                            } membres)`
+                          : "N/A";
+                      })()}
+                    />
+                  )}
+                  {formData.removeTeamId && selectedEvent?.teams && (
+                    <InfoRow
+                      label="Équipe de dépose"
+                      value={(() => {
+                        const team = selectedEvent.teams.find(
+                          (t) => String(t.id) === String(formData.removeTeamId)
+                        );
+                        return team
+                          ? `Équipe ${team.number} - ${team.name} (${
+                              team.members?.length || 0
+                            } membres)`
+                          : "N/A";
+                      })()}
+                    />
+                  )}
                 </SectionCard>
               ) : (
                 selectedEquipment && (
@@ -753,6 +783,38 @@ export default function PointDetailsPanel({
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
+                      />
+                    )}
+                    {formData.installTeamId && selectedEvent?.teams && (
+                      <InfoRow
+                        label="Équipe de pose"
+                        value={(() => {
+                          const team = selectedEvent.teams.find(
+                            (t) =>
+                              String(t.id) === String(formData.installTeamId)
+                          );
+                          return team
+                            ? `Équipe ${team.number} - ${team.name} (${
+                                team.members?.length || 0
+                              } membres)`
+                            : "N/A";
+                        })()}
+                      />
+                    )}
+                    {formData.removeTeamId && selectedEvent?.teams && (
+                      <InfoRow
+                        label="Équipe de dépose"
+                        value={(() => {
+                          const team = selectedEvent.teams.find(
+                            (t) =>
+                              String(t.id) === String(formData.removeTeamId)
+                          );
+                          return team
+                            ? `Équipe ${team.number} - ${team.name} (${
+                                team.members?.length || 0
+                              } membres)`
+                            : "N/A";
+                        })()}
                       />
                     )}
                   </SectionCard>

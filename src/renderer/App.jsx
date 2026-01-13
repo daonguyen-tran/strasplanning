@@ -531,7 +531,7 @@ function AppContent({ setIsExporting = () => {} }) {
             const existingActions = await api.equipmentAction.getAll();
             if (existingActions.success) {
               const actionsToDelete = existingActions.data.filter(
-                a => a.vehiclePlacementId === vehiclePlacementId
+                (a) => a.vehiclePlacementId === vehiclePlacementId
               );
               for (const action of actionsToDelete) {
                 await api.equipmentAction.delete(action.id);
@@ -660,7 +660,7 @@ function AppContent({ setIsExporting = () => {} }) {
             const existingActions = await api.equipmentAction.getAll();
             if (existingActions.success) {
               const actionsToDelete = existingActions.data.filter(
-                a => a.pointEquipmentId === pointEquipmentId
+                (a) => a.pointEquipmentId === pointEquipmentId
               );
               for (const action of actionsToDelete) {
                 await api.equipmentAction.delete(action.id);

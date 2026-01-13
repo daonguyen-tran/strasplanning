@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   Plus,
+  Minus,
   Edit2,
   Trash2,
   Check,
@@ -1277,7 +1278,11 @@ export default function EventSidebar({
                       }}
                       className="w-full px-2 py-1.5 text-xs text-gray-600 border border-dashed border-gray-300 rounded hover:border-gray-400 hover:text-gray-700 flex items-center justify-center gap-1"
                     >
-                      <Plus size={12} />
+                      {showTeamSelector ? (
+                        <Minus size={12} />
+                      ) : (
+                        <Plus size={12} />
+                      )}
                       {showTeamSelector ? "Fermer" : "Gérer les équipes"}
                     </button>
 

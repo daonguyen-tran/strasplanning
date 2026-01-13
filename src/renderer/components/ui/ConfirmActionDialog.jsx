@@ -25,7 +25,7 @@ export default function ConfirmActionDialog({
       icon: AlertTriangle,
       iconBg: "bg-yellow-100",
       iconColor: "text-yellow-600",
-      buttonVariant: "secondary",
+      buttonVariant: "primary",
     },
     info: {
       icon: Info,
