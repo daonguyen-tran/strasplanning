@@ -1,6 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Search as SearchIcon, XCircle } from 'lucide-react';
-import { Input } from '../ui/Input';
 import { useSearchWorker } from '../../hooks/useSearchWorker';
 import { useRecentSearches } from '../../hooks/useRecentSearches';
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
@@ -121,7 +120,7 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
     }, []);
 
     return (
-        <div className="absolute top-4 left-16 z-[1000] w-80 flex flex-col gap-2">
+        <div className="absolute top-4 left-16 z-[1000] w-80 flex flex-col gap-2 items-start">
             <style>{`
                 @keyframes slideInUp {
                     from {
@@ -186,31 +185,37 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
                     background: transparent;
                 }
             `}</style>
-            <div className="flex items-center gap-0.5" onBlur={handleBlur}>
-                <div className="w-full z-[1003]">
-                    <Input
+            <div className="w-full" onBlur={handleBlur}>
+                <div className="relative w-full z-[1003]">
+                    <SearchIcon
+                        size={14}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                    />
+                    <input
                         ref={inputRef}
                         type="text"
                         placeholder="Rechercher une adresse"
-                        className="rounded-3xl py-2"
-                        leftIcon={SearchIcon}
-                        rightIcon={searchQuery ? XCircle : undefined}
-                        onRightIconClick={
-                            searchQuery
-                                ? () => {
-                                    setSearchQuery('');
-                                    clearResults();
-                                    resetSelection();
-                                }
-                                : undefined
-                        }
-                        rightIconLabel="Effacer la recherche"
+                        className="w-full h-10 rounded-3xl border border-gray-300 bg-white pl-9 pr-9 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 focus:outline-none"
                         onKeyDown={handleKeyDown}
                         onChange={handleSearch}
                         onFocus={handleFocus}
                         value={searchQuery}
                         maxLength={120}
                     />
+                    {searchQuery && (
+                        <button
+                            type="button"
+                            aria-label="Effacer la recherche"
+                            onClick={() => {
+                                setSearchQuery('');
+                                clearResults();
+                                resetSelection();
+                            }}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-200"
+                        >
+                            <XCircle size={14} />
+                        </button>
+                    )}
                 </div>
             </div>
 

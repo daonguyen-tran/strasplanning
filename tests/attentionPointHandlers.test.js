@@ -1,5 +1,13 @@
 const { ipcMain } = require("electron");
 
+// Mock Electron
+jest.mock("electron", () => ({
+  ipcMain: {
+    handle: jest.fn(),
+    on: jest.fn(),
+  },
+}));
+
 // Mock Prisma client
 const mockPrismaClient = {
   attentionPoint: {
@@ -22,16 +30,15 @@ const {
 
 describe("AttentionPointHandlers", () => {
   let mockEvent;
+  let handlers = {};
 
   beforeEach(() => {
     // Clear all mocks
     jest.clearAllMocks();
 
-    // Mock ipcMain.handle
-    ipcMain.handle = jest.fn((channel, handler) => {
-      // Store the handler for testing
-      ipcMain._handlers = ipcMain._handlers || {};
-      ipcMain._handlers[channel] = handler;
+    // Setup handler tracking
+    ipcMain.handle.mockImplementation((channel, handler) => {
+      handlers[channel] = handler;
     });
 
     mockEvent = {};
@@ -55,7 +62,7 @@ describe("AttentionPointHandlers", () => {
 
       mockPrismaClient.attentionPoint.findMany.mockResolvedValue(mockPoints);
 
-      const handler = ipcMain._handlers["attentionPoint:getAll"];
+      const handler = handlers["attentionPoint:getAll"];
       const result = await handler(mockEvent);
 
       expect(result).toEqual({ success: true, data: mockPoints });
@@ -75,7 +82,7 @@ describe("AttentionPointHandlers", () => {
 
       mockPrismaClient.attentionPoint.findMany.mockResolvedValue(mockPoints);
 
-      const handler = ipcMain._handlers["attentionPoint:getByEvent"];
+      const handler = handlers["attentionPoint:getByEvent"];
       const result = await handler(mockEvent, eventId);
 
       expect(result).toEqual({ success: true, data: mockPoints });
@@ -99,18 +106,22 @@ describe("AttentionPointHandlers", () => {
       const createdPoint = {
         id: 1,
         ...newPoint,
+        icon: "AlertTriangle",
         createdAt: new Date(),
         updatedAt: new Date(),
       };
 
       mockPrismaClient.attentionPoint.create.mockResolvedValue(createdPoint);
 
-      const handler = ipcMain._handlers["attentionPoint:create"];
+      const handler = handlers["attentionPoint:create"];
       const result = await handler(mockEvent, newPoint);
 
       expect(result).toEqual({ success: true, data: createdPoint });
       expect(mockPrismaClient.attentionPoint.create).toHaveBeenCalledWith({
-        data: newPoint,
+        data: {
+          ...newPoint,
+          icon: "AlertTriangle",
+        },
         include: { event: true },
       });
     });
@@ -123,7 +134,7 @@ describe("AttentionPointHandlers", () => {
         eventId: null,
       };
 
-      const handler = ipcMain._handlers["attentionPoint:create"];
+      const handler = handlers["attentionPoint:create"];
       const result = await handler(mockEvent, newPoint);
 
       expect(result).toEqual({
@@ -153,7 +164,7 @@ describe("AttentionPointHandlers", () => {
 
       mockPrismaClient.attentionPoint.update.mockResolvedValue(updatedPoint);
 
-      const handler = ipcMain._handlers["attentionPoint:update"];
+      const handler = handlers["attentionPoint:update"];
       const result = await handler(mockEvent, updateData);
 
       expect(result).toEqual({ success: true, data: updatedPoint });
@@ -166,7 +177,7 @@ describe("AttentionPointHandlers", () => {
 
       mockPrismaClient.attentionPoint.delete.mockResolvedValue({ id: pointId });
 
-      const handler = ipcMain._handlers["attentionPoint:delete"];
+      const handler = handlers["attentionPoint:delete"];
       const result = await handler(mockEvent, pointId);
 
       expect(result).toEqual({ success: true });

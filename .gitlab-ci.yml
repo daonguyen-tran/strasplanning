@@ -71,7 +71,7 @@ lint:
         - node_modules/
       policy: pull
   script:
-    - npm ci --force
+    - npm install --force
     - npx prisma generate
     - echo "Lint du code"
     - npm run lint || echo "Warnings détectés"
@@ -94,7 +94,7 @@ test:
         - node_modules/
       policy: pull
   script:
-    - npm ci --force
+    - npm install --force
     - npx prisma generate
     - echo "Exécution des tests"
     - npm run test -- --watchAll=false --coverage

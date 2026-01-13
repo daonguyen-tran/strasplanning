@@ -45,17 +45,17 @@ export default function PlacementModeModal({ isOpen, onClose, onSelectMode }) {
           {/* Équipement */}
           <button
             onClick={() => handleModeSelect('equipment')}
-            className="group relative bg-gradient-to-br from-blue-50 to-blue-100 hover:from-blue-500 hover:to-blue-600 border-2 border-blue-200 hover:border-blue-600 rounded-xl p-6 transition-all duration-300 hover:scale-105 hover:shadow-xl"
+            className="group relative bg-gradient-to-br from-gray-50 to-gray-100 hover:from-gray-700 hover:to-gray-800 border-2 border-gray-200 hover:border-gray-800 rounded-xl p-6 transition-all duration-300 hover:scale-105 hover:shadow-xl"
           >
             <div className="flex flex-col items-center gap-4">
-              <div className="w-16 h-16 bg-blue-600 group-hover:bg-white rounded-full flex items-center justify-center transition-colors shadow-lg">
-                <Layers size={32} className="text-white group-hover:text-blue-600 transition-colors" />
+              <div className="w-16 h-16 bg-gray-700 group-hover:bg-white rounded-full flex items-center justify-center transition-colors shadow-lg">
+                <Layers size={32} className="text-white group-hover:text-gray-700 transition-colors" />
               </div>
               <div className="text-center">
-                <h3 className="text-lg font-bold text-blue-900 group-hover:text-white transition-colors">
+                <h3 className="text-lg font-bold text-gray-900 group-hover:text-white transition-colors">
                   Équipement
                 </h3>
-                <p className="text-xs text-blue-700 group-hover:text-blue-100 mt-1 transition-colors">
+                <p className="text-xs text-gray-700 group-hover:text-gray-100 mt-1 transition-colors">
                   Barrières, GBA, etc.
                 </p>
               </div>

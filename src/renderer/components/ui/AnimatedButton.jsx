@@ -32,20 +32,9 @@ export default function AnimatedButton({
             transform: scale(1) translateX(0);
           }
         }
-        @keyframes pulse {
-          0%, 100% {
-            opacity: 1;
-          }
-          50% {
-            opacity: 0.5;
-          }
-        }
         .animated-button {
           animation: grow 0.3s ease-out;
           overflow: hidden;
-        }
-        .animated-button.active {
-          animation: pulse 1.5s ease-in-out infinite;
         }
       `}</style>
 
@@ -55,10 +44,8 @@ export default function AnimatedButton({
         onMouseLeave={() => setIsHovered(false)}
         disabled={disabled}
         className={`animated-button transition-all duration-300 ${
-          isHovered || isActive ? 'w-32' : 'w-10'
-        } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500 ${
-          isActive ? 'active cursor-wait' : 'hover:bg-gray-50'
-        } ${className}`}
+          isHovered || isActive ? 'w-48' : 'w-10'
+        } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500 cursor-pointer hover:bg-gray-50 ${className}`}
       >
         {icon}
         {(isHovered || isActive) && (

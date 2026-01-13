@@ -39,7 +39,7 @@ function AppContent({ setIsExporting = () => { } }) {
   // Placement mode: 'equipment' for classic equipment, 'vehicle' for security vehicles
   const [placementMode, setPlacementMode] = useState('equipment');
 
-  // Toggle equipment names visibility on map
+  // Toggle equipment and vehicles visibility on map
   const [showEquipmentNames, setShowEquipmentNames] = useState(true);
 
   // Modals
@@ -92,6 +92,9 @@ function AppContent({ setIsExporting = () => { } }) {
   // Panel state for point details
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
+
+  // Visual highlight state (for highlighting without opening panel)
+  const [highlightedMarkerId, setHighlightedMarkerId] = useState(null);
 
   // Equipment polyligne drawing state
   const [equipmentDrawing, setEquipmentDrawing] = useState({
@@ -602,46 +605,38 @@ function AppContent({ setIsExporting = () => { } }) {
     setShowChronologicalModal(true);
   };
 
-  // Select a point from the chronological list
-  const handleSelectPointFromChronological = useCallback((mapPoint) => {
-    if (mapPoint && mapPoint.lat && mapPoint.lng) {
-      // Close the modal first
-      setShowChronologicalModal(false);
-      
-      // Navigate to the point on the map
-      handleNavigateToPoint(mapPoint);
-      
-      // Create a simple marker data object with the point information
-      const markerData = {
-        customData: {
-          markerId: mapPoint.id ? `db-${mapPoint.id}` : null,
-          dbPointId: mapPoint.id,
-          coords: { lat: mapPoint.lat, lng: mapPoint.lng },
-          saved: true,
-          description: mapPoint.description || '',
-          group: mapPoint.group || '',
-          order: mapPoint.order || 0,
-          completed: mapPoint.completed || false,
-          photos: mapPoint.photos || []
-        }
-      };
-      
-      // Set the selected marker (this will open the details panel)
-      setSelectedMarker(markerData);
-    }
-  }, []);
-
   // Navigate to a point on the map with zoom animation
-  const handleNavigateToPoint = (point) => {
+  const handleNavigateToPoint = useCallback((point, shouldHighlight = true) => {
     if (point && point.lat && point.lng) {
+      // Highlight the marker if requested
+      if (shouldHighlight) {
+        const markerId = point.id ? `db-${point.id}` : null;
+        setHighlightedMarkerId(markerId);
+      }
+
       handleSelectLocation({
         lat: point.lat,
         lng: point.lng,
         name: point.description || `Point ${point.id}`,
         permanent: false,
+        skipMarker: true, // Don't create a temporary marker when navigating to existing points
       });
     }
-  };
+  }, [handleSelectLocation]);
+
+  // Select a point from the chronological list
+  const handleSelectPointFromChronological = useCallback((mapPoint) => {
+    if (mapPoint && mapPoint.lat && mapPoint.lng) {
+      // Close the modal first
+      setShowChronologicalModal(false);
+
+      // Navigate to the point with highlighting (shouldHighlight = true by default)
+      handleNavigateToPoint(mapPoint, true);
+
+      // Don't set selectedMarker - this prevents opening the panel
+      // User can click on the point to open the panel if needed
+    }
+  }, [handleNavigateToPoint]);
 
   // Toggle edit mode - disable when no event selected
   const handleToggleEditMode = () => {
@@ -669,8 +664,9 @@ function AppContent({ setIsExporting = () => { } }) {
     if (mode === 'equipment') {
       startEquipmentDrawing(null, []);
     }
-    
+
     setSelectedMarker(null);
+    setHighlightedMarkerId(null);
     showNotification(
       mode === 'equipment' 
         ? "Mode placement d'équipement activé" 
@@ -824,10 +820,13 @@ function AppContent({ setIsExporting = () => { } }) {
       onRestoreView={restoreViewRef}
       onExportRef={exportPDFRef}
       refreshTrigger={mapRefreshTrigger}
-      onMarkerSelect={setSelectedMarker}
+      onMarkerSelect={(marker) => {
+        setSelectedMarker(marker);
+        setHighlightedMarkerId(null); // Clear highlight when selecting via click
+      }}
       onEquipmentUpdate={setEquipmentOptions}
       onMarkerDelete={handleMarkerDelete}
-      selectedMarkerId={selectedMarker?.customData?.markerId}
+      selectedMarkerId={selectedMarker?.customData?.markerId || highlightedMarkerId}
       isDrawingMode={zoneManagement.isDrawingMode}
       drawingPoints={zoneManagement.drawingPoints}
       drawingType={zoneManagement.drawingType}
@@ -866,7 +865,10 @@ function AppContent({ setIsExporting = () => { } }) {
           onCancelPolyline={cancelEquipmentDrawing}
           onFinalizePolyline={finalizeEquipmentDrawing}
           onResetPolyline={resetEquipmentDrawing}
-          onClose={() => setSelectedMarker(null)}
+          onClose={() => {
+            setSelectedMarker(null);
+            setHighlightedMarkerId(null);
+          }}
           onEdit={() => { }}
           onDelete={handleMarkerDelete}
           onSave={handleMarkerSave}
