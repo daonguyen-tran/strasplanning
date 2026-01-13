@@ -918,6 +918,9 @@ function AppContent({ setIsExporting = () => { } }) {
         zone={zoneManagement.selectedZone}
         onSave={handleEditZone}
         onDelete={handleDeleteZone}
+        onEditGeometry={() => {
+          zoneManagement.toggleZoneEditing();
+        }}
       />
 
       {/* Transfer Modal */}

@@ -21,6 +21,7 @@ export const useZoneManagement = (showNotification) => {
   // État du mode dessin
   const [isDrawingMode, setIsDrawingMode] = useState(false);
   const [drawingPoints, setDrawingPoints] = useState([]);
+  const [drawingType, setDrawingType] = useState('ZONE'); // 'ZONE' ou 'PATH'
   
   // État de l'édition de zone
   const [selectedZone, setSelectedZone] = useState(null);
@@ -45,12 +46,20 @@ export const useZoneManagement = (showNotification) => {
         }
       }
       
-      if (geoJson && geoJson.coordinates && geoJson.coordinates[0]) {
-        // Convertir en format Leaflet [{lat, lng}, ...]
-        // Exclure le dernier point s'il est identique au premier (fermeture du polygone)
-        const coords = geoJson.coordinates[0];
-        const points = coords.slice(0, -1).map(c => ({ lat: c[1], lng: c[0] }));
-        setEditingPoints(points);
+      if (geoJson && geoJson.coordinates) {
+        const isPath = geoJson.type === 'LineString';
+        
+        if (isPath) {
+          // LineString: utiliser directement les coordonnées
+          const points = geoJson.coordinates.map(c => ({ lat: c[1], lng: c[0] }));
+          setEditingPoints(points);
+        } else if (geoJson.coordinates[0]) {
+          // Polygon: convertir en format Leaflet [{lat, lng}, ...]
+          // Exclure le dernier point s'il est identique au premier (fermeture du polygone)
+          const coords = geoJson.coordinates[0];
+          const points = coords.slice(0, -1).map(c => ({ lat: c[1], lng: c[0] }));
+          setEditingPoints(points);
+        }
         setHasUnsavedChanges(false);
       }
     } else {
@@ -62,8 +71,9 @@ export const useZoneManagement = (showNotification) => {
 
   /**
    * Active/désactive le mode dessin
+   * @param {string} type - Type de dessin ('ZONE' ou 'PATH')
    */
-  const toggleDrawingMode = useCallback(() => {
+  const toggleDrawingMode = useCallback((type = 'ZONE') => {
     if (!hasSelectedEvent()) {
       if (showNotification) {
         showNotification("Veuillez d'abord sélectionner un événement", "warning");
@@ -75,8 +85,10 @@ export const useZoneManagement = (showNotification) => {
       const newMode = !prev;
       if (newMode) {
         setDrawingPoints([]);
+        setDrawingType(type);
+        const typeLabel = type === 'PATH' ? 'parcours' : 'zone';
         if (showNotification) {
-          showNotification("Mode dessin activé - Cliquez sur la carte pour placer des points", "info");
+          showNotification(`Mode dessin ${typeLabel} activé - Cliquez sur la carte pour placer des points`, "info");
         }
       } else {
         if (showNotification) {
@@ -96,17 +108,20 @@ export const useZoneManagement = (showNotification) => {
   }, [isDrawingMode]);
 
   /**
-   * Termine le dessin et retourne les coordonnées
+   * Termine le dessin et retourne les coordonnées et le type
    */
   const finishDrawing = useCallback(() => {
-    if (drawingPoints.length < 3) {
+    const minPoints = drawingType === 'PATH' ? 2 : 3;
+    const typeLabel = drawingType === 'PATH' ? 'un parcours' : 'une zone';
+    
+    if (drawingPoints.length < minPoints) {
       if (showNotification) {
-        showNotification("Vous devez placer au moins 3 points pour créer une zone", "warning");
+        showNotification(`Vous devez placer au moins ${minPoints} points pour créer ${typeLabel}`, "warning");
       }
       return null;
     }
-    return drawingPoints;
-  }, [drawingPoints, showNotification]);
+    return { points: drawingPoints, type: drawingType };
+  }, [drawingPoints, drawingType, showNotification]);
 
   /**
    * Annule le dessin en cours
@@ -114,6 +129,7 @@ export const useZoneManagement = (showNotification) => {
   const cancelDrawing = useCallback(() => {
     setIsDrawingMode(false);
     setDrawingPoints([]);
+    setDrawingType('ZONE');
     if (showNotification) {
       showNotification("Dessin annulé", "info");
     }
@@ -128,13 +144,19 @@ export const useZoneManagement = (showNotification) => {
     }
 
     try {
-      const geoJson = {
-        type: "Polygon",
-        coordinates: [[
-          ...zoneData.coordinates.map(c => [c.lng, c.lat]), 
-          [zoneData.coordinates[0].lng, zoneData.coordinates[0].lat]
-        ]]
-      };
+      // Créer un Polygon pour ZONE ou LineString pour PATH
+      const geoJson = zoneData.type === 'PATH' 
+        ? {
+            type: "LineString",
+            coordinates: zoneData.coordinates.map(c => [c.lng, c.lat])
+          }
+        : {
+            type: "Polygon",
+            coordinates: [[
+              ...zoneData.coordinates.map(c => [c.lng, c.lat]), 
+              [zoneData.coordinates[0].lng, zoneData.coordinates[0].lat]
+            ]]
+          };
 
       const result = await window.electronAPI.event.update(selectedEvent.id, {
         name: selectedEvent.name,
@@ -340,9 +362,23 @@ export const useZoneManagement = (showNotification) => {
    */
   const deleteSelectedVertex = useCallback(() => {
     if (selectedVertexIndex === null) return;
-    if (editingPoints.length <= 3) {
+    
+    // Déterminer le type de géométrie
+    let geoJson = selectedZone?.geoJson;
+    if (!geoJson && selectedZone?.geoJsonData) {
+      try {
+        geoJson = JSON.parse(selectedZone.geoJsonData);
+      } catch (e) {
+        console.error('Error parsing geoJsonData:', e);
+      }
+    }
+    const isPath = geoJson?.type === 'LineString';
+    const minPoints = isPath ? 2 : 3;
+    const typeLabel = isPath ? 'parcours' : 'zone';
+    
+    if (editingPoints.length <= minPoints) {
       if (showNotification) {
-        showNotification("Une zone doit avoir au moins 3 sommets", "warning");
+        showNotification(`Un ${typeLabel} doit avoir au moins ${minPoints} sommets`, "warning");
       }
       return;
     }
@@ -354,28 +390,46 @@ export const useZoneManagement = (showNotification) => {
     });
     setHasUnsavedChanges(true);
     setSelectedVertexIndex(null);
-  }, [selectedVertexIndex, editingPoints.length, showNotification]);
+  }, [selectedVertexIndex, editingPoints.length, selectedZone, showNotification]);
 
   /**
    * Sauvegarde les modifications d'édition
    */
   const saveEditingChanges = useCallback(async () => {
-    if (!selectedZone || editingPoints.length < 3) return;
+    // Déterminer le type de géométrie
+    let geoJson = selectedZone?.geoJson;
+    if (!geoJson && selectedZone?.geoJsonData) {
+      try {
+        geoJson = JSON.parse(selectedZone.geoJsonData);
+      } catch (e) {
+        console.error('Error parsing geoJsonData:', e);
+      }
+    }
+    const isPath = geoJson?.type === 'LineString';
+    const minPoints = isPath ? 2 : 3;
+    
+    if (!selectedZone || editingPoints.length < minPoints) return;
 
     try {
-      const geoJson = {
-        type: "Polygon",
-        coordinates: [[
-          ...editingPoints.map(p => [p.lng, p.lat]),
-          [editingPoints[0].lng, editingPoints[0].lat] // Fermer le polygone
-        ]]
-      };
+      // Créer LineString ou Polygon selon le type
+      const newGeoJson = isPath
+        ? {
+            type: "LineString",
+            coordinates: editingPoints.map(p => [p.lng, p.lat])
+          }
+        : {
+            type: "Polygon",
+            coordinates: [[
+              ...editingPoints.map(p => [p.lng, p.lat]),
+              [editingPoints[0].lng, editingPoints[0].lat] // Fermer le polygone
+            ]]
+          };
 
       await updateZone({
         id: selectedZone.id,
         name: selectedZone.name,
         color: selectedZone.color,
-        geoJson
+        geoJson: newGeoJson
       });
 
       setIsEditingZone(false);
@@ -394,6 +448,7 @@ export const useZoneManagement = (showNotification) => {
     // État dessin
     isDrawingMode,
     drawingPoints,
+    drawingType,
     
     // État édition
     selectedZone,
