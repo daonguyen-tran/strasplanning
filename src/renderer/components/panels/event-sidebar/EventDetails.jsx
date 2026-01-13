@@ -36,7 +36,6 @@ export function EventDetails({
   onZoneSelect,
   onZoneEdit,
   onZoneDelete,
-  onToggleDrawingMode,
   onFinishDrawing,
   onCancelDrawing,
   isDrawingMode,
@@ -169,16 +168,6 @@ export function EventDetails({
 
           {expandedSections.zones && (
             <div className="px-3 pb-3 space-y-2">
-              <button
-                onClick={onToggleDrawingMode}
-                className={`w-full px-3 py-2 text-sm rounded-lg border ${
-                  isDrawingMode
-                    ? "border-gray-900 bg-gray-900 text-white"
-                    : "border-gray-200 bg-gray-50 text-gray-800"
-                }`}
-              >
-                {isDrawingMode ? "Annuler le tracé" : "Tracer une zone"}
-              </button>
               {isDrawingMode && (
                 <div className="flex items-center gap-2 text-xs text-gray-600">
                   <ListOrdered size={12} />
@@ -248,8 +237,8 @@ export function EventDetails({
                     onClick={onToggleEditZoneGeometry}
                   >
                     {isEditingZoneGeometry
-                      ? "Quitter l'édition de zone"
-                      : "Éditer la géométrie de la zone"}
+                      ? "Quitter l'édition"
+                      : "Edit"}
                   </button>
                   {hasUnsavedZoneChanges && (
                     <p className="text-xs text-red-600">

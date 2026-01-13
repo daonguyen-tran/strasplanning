@@ -528,9 +528,15 @@ function AppContent({ setIsExporting = () => { } }) {
   };
 
   // Zone handlers
-  const handleStartDrawing = () => {
-    // Afficher le modal de sélection du type de dessin
-    setShowDrawingTypeModal(true);
+  const handleStartDrawing = (type = null) => {
+    if (type) {
+      // Démarrer directement le dessin avec le type spécifié
+      setSelectedDrawingType(type);
+      zoneManagement.toggleDrawingMode(type);
+    } else {
+      // Afficher le modal de sélection du type de dessin (pour compatibilité)
+      setShowDrawingTypeModal(true);
+    }
   };
 
   const handleDrawingTypeSelect = (type) => {
@@ -733,7 +739,6 @@ function AppContent({ setIsExporting = () => { } }) {
           onPlacementModeChange={setPlacementMode}
           isDrawingMode={zoneManagement.isDrawingMode}
           drawingPoints={zoneManagement.drawingPoints}
-          onToggleDrawingMode={handleStartDrawing}
           onFinishDrawing={handleFinishDrawing}
           onCancelDrawing={zoneManagement.cancelDrawing}
           selectedZone={zoneManagement.selectedZone}
@@ -831,10 +836,11 @@ function AppContent({ setIsExporting = () => { } }) {
       drawingPoints={zoneManagement.drawingPoints}
       drawingType={zoneManagement.drawingType}
       onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : undefined}
-          isEquipmentDrawingMode={equipmentDrawing.isActive && !equipmentDrawing.isLocked}
+      isEquipmentDrawingMode={equipmentDrawing.isActive && !equipmentDrawing.isLocked}
       equipmentDrawing={equipmentDrawing}
       onEquipmentDrawingClick={handleEquipmentDrawingClick}
       onStartPolyline={startEquipmentDrawing}
+      onStartDrawingZone={(type) => handleStartDrawing(type)}
       eventZones={eventZones}
       eventEquipments={eventEquipments}
       eventVehicles={eventVehicles}

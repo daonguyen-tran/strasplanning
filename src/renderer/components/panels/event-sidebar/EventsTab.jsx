@@ -27,7 +27,6 @@ export function EventsTab({
   onZoneSelect,
   onZoneEdit,
   onZoneDelete,
-  onToggleDrawingMode,
   onFinishDrawing,
   onCancelDrawing,
   isDrawingMode,
@@ -236,7 +235,6 @@ export function EventsTab({
       onZoneDelete={onZoneDelete}
       eventPoints={eventPoints}
       attentionPoints={attentionPoints}
-      onToggleDrawingMode={onToggleDrawingMode}
       onFinishDrawing={onFinishDrawing}
       onCancelDrawing={onCancelDrawing}
       isDrawingMode={isDrawingMode}

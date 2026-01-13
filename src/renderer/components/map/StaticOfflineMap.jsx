@@ -15,6 +15,7 @@ import {
   Car,
   Fence,
   Edit3,
+  Layers,
 } from "lucide-react";
 import api from "../../services/api";
 import AttentionPointModal from "../modals/AttentionPointModal";
@@ -106,6 +107,7 @@ const StaticOfflineMap = ({
   onMapClick,
   onEquipmentDrawingClick,
   onStartPolyline, // Fonction pour démarrer le dessin de polyligne
+  onStartDrawingZone, // Fonction pour démarrer le dessin de zone/parcours avec type
   eventZones = [],
   eventEquipments = [],
   selectedEvent = null,
@@ -2557,6 +2559,44 @@ const StaticOfflineMap = ({
           >
             <AlertTriangle className="w-4 h-4 text-gray-600" />
             <span>Ajouter un point d'attention</span>
+          </button>
+          <button
+            onClick={() => {
+              if (onStartDrawingZone) {
+                onStartDrawingZone('ZONE');
+              }
+              setContextMenu(null);
+            }}
+            className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 transition-colors border-t border-gray-100"
+            style={{
+              border: "none",
+              borderTop: "1px solid #f3f4f6",
+              backgroundColor: "transparent",
+              cursor: "pointer",
+            }}
+            disabled={!selectedEvent}
+          >
+            <Layers className="w-4 h-4 text-gray-600" />
+            <span>Dessiner une zone</span>
+          </button>
+          <button
+            onClick={() => {
+              if (onStartDrawingZone) {
+                onStartDrawingZone('PATH');
+              }
+              setContextMenu(null);
+            }}
+            className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 transition-colors border-t border-gray-100"
+            style={{
+              border: "none",
+              borderTop: "1px solid #f3f4f6",
+              backgroundColor: "transparent",
+              cursor: "pointer",
+            }}
+            disabled={!selectedEvent}
+          >
+            <Edit3 className="w-4 h-4 text-gray-600" />
+            <span>Dessiner un parcours</span>
           </button>
           <button
             onClick={() => setContextMenu(null)}
