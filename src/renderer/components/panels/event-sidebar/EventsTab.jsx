@@ -43,6 +43,7 @@ export function EventsTab({
   eventTeams = [],
   allTeams = [],
   onToggleTeam,
+  onNavigateToEventTeams,
 }) {
   const [isBusy, setIsBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -254,6 +255,7 @@ export function EventsTab({
       setShowTeamSelector={setShowTeamSelector}
       teamSearchQuery={teamSearchQuery}
       setTeamSearchQuery={setTeamSearchQuery}
+      onNavigateToEventTeams={onNavigateToEventTeams}
     />
   ) : (
     <div className="flex-1 overflow-y-auto panel-scrollbar">

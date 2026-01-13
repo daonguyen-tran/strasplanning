@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
+import { formatFullName } from "../../utils/formatters";
 
 const PERSONS_PER_PAGE = 5;
 
@@ -272,7 +273,10 @@ export default function TeamModal({
                             <div className="flex-1 flex items-center gap-2">
                               <User size={14} className="text-gray-400" />
                               <span className="text-sm text-gray-900">
-                                {person.firstName} {person.lastName}
+                                {formatFullName(
+                                  person.firstName,
+                                  person.lastName
+                                )}
                               </span>
                             </div>
                           </label>

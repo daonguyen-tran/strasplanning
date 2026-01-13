@@ -24,6 +24,7 @@ import { SidebarFooter } from "./event-sidebar/SidebarFooter";
 import { ResizeHandle } from "./event-sidebar/ResizeHandle";
 import { EventsTab } from "./event-sidebar/EventsTab";
 import { TeamsPersonnelTab } from "./event-sidebar/TeamsPersonnelTab";
+import { EventTeamsPage } from "./event-sidebar/EventTeamsPage";
 import CreatePersonModal from "../modals/CreatePersonModal";
 import TeamModal from "../modals/TeamModal";
 
@@ -87,6 +88,10 @@ export default function EventSidebar({
     teams: false,
     lists: false,
   });
+
+  // Sub-page navigation
+  const [currentView, setCurrentView] = useState("main"); // 'main' or 'eventTeams'
+  const [previousEventId, setPreviousEventId] = useState(null);
 
   // Expanded zones (to show points inside)
   const [expandedZoneIds, setExpandedZoneIds] = useState(new Set());
@@ -186,6 +191,11 @@ export default function EventSidebar({
     } else {
       setEventPoints([]);
       setEventTeams([]);
+    }
+    // Reset sub-page navigation only when event ID actually changes (not on refresh)
+    if (selectedEvent?.id !== previousEventId) {
+      setCurrentView("main");
+      setPreviousEventId(selectedEvent?.id || null);
     }
   }, [selectedEvent]);
 
@@ -501,11 +511,31 @@ export default function EventSidebar({
       );
       if (result.success) {
         setEventTeams(result.data);
-        // Recharger l'événement complet pour mettre à jour selectedEvent.teams
-        await selectEvent({ id: selectedEvent.id });
       }
     } catch (error) {
       console.error("Error updating event teams:", error);
+    }
+  };
+
+  const handleAddTeams = async (teamIds) => {
+    if (!window.electronAPI?.event || !selectedEvent?.id) {
+      console.error("Event API not available");
+      return;
+    }
+
+    const currentTeamIds = eventTeams.map((t) => t.id);
+    const newTeamIds = [...new Set([...currentTeamIds, ...teamIds])];
+
+    try {
+      const result = await window.electronAPI.event.setTeams(
+        selectedEvent.id,
+        newTeamIds
+      );
+      if (result.success) {
+        setEventTeams(result.data);
+      }
+    } catch (error) {
+      console.error("Error adding teams to event:", error);
     }
   };
 
@@ -1340,43 +1370,54 @@ export default function EventSidebar({
 
         {/* Tab Content */}
         {activeTab === "events" ? (
-          <EventsTab
-            events={events}
-            loading={loading}
-            expandedSections={expandedSections}
-            setExpandedSections={setExpandedSections}
-            showEventForm={showEventForm}
-            setShowEventForm={setShowEventForm}
-            formData={formData}
-            setFormData={setFormData}
-            editingEvent={editingEvent}
-            setEditingEvent={setEditingEvent}
-            selectedEvent={selectedEvent}
-            selectEvent={selectEvent}
-            onOpenChronological={onOpenChronological}
-            eventZones={eventZones}
-            eventPoints={eventPoints}
-            selectedZone={selectedZone}
-            onZoneSelect={onZoneSelect}
-            onZoneEdit={onZoneEdit}
-            onZoneDelete={onZoneDelete}
-            onFinishDrawing={onFinishDrawing}
-            onCancelDrawing={onCancelDrawing}
-            isDrawingMode={isDrawingMode}
-            drawingPoints={drawingPoints}
-            hasUnsavedZoneChanges={hasUnsavedZoneChanges}
-            onToggleEditZoneGeometry={onToggleEditZoneGeometry}
-            isEditingZoneGeometry={isEditingZoneGeometry}
-            selectedVertexIndex={selectedVertexIndex}
-            onNavigateToPoint={onNavigateToPoint}
-            loadEvents={loadEvents}
-            refreshEventZones={refreshEventZones}
-            loadEventPoints={loadEventPoints}
-            loadEventTeams={loadEventTeams}
-            eventTeams={eventTeams}
-            allTeams={allTeams}
-            onToggleTeam={handleToggleTeam}
-          />
+          currentView === "eventTeams" ? (
+            <EventTeamsPage
+              eventTeams={eventTeams}
+              allTeams={allTeams}
+              onBack={() => setCurrentView("main")}
+              onToggleTeam={handleToggleTeam}
+              onAddTeams={handleAddTeams}
+            />
+          ) : (
+            <EventsTab
+              events={events}
+              loading={loading}
+              expandedSections={expandedSections}
+              setExpandedSections={setExpandedSections}
+              showEventForm={showEventForm}
+              setShowEventForm={setShowEventForm}
+              formData={formData}
+              setFormData={setFormData}
+              editingEvent={editingEvent}
+              setEditingEvent={setEditingEvent}
+              selectedEvent={selectedEvent}
+              selectEvent={selectEvent}
+              onOpenChronological={onOpenChronological}
+              eventZones={eventZones}
+              eventPoints={eventPoints}
+              selectedZone={selectedZone}
+              onZoneSelect={onZoneSelect}
+              onZoneEdit={onZoneEdit}
+              onZoneDelete={onZoneDelete}
+              onFinishDrawing={onFinishDrawing}
+              onCancelDrawing={onCancelDrawing}
+              isDrawingMode={isDrawingMode}
+              drawingPoints={drawingPoints}
+              hasUnsavedZoneChanges={hasUnsavedZoneChanges}
+              onToggleEditZoneGeometry={onToggleEditZoneGeometry}
+              isEditingZoneGeometry={isEditingZoneGeometry}
+              selectedVertexIndex={selectedVertexIndex}
+              onNavigateToPoint={onNavigateToPoint}
+              loadEvents={loadEvents}
+              refreshEventZones={refreshEventZones}
+              loadEventPoints={loadEventPoints}
+              loadEventTeams={loadEventTeams}
+              eventTeams={eventTeams}
+              allTeams={allTeams}
+              onToggleTeam={handleToggleTeam}
+              onNavigateToEventTeams={() => setCurrentView("eventTeams")}
+            />
+          )
         ) : (
           <TeamsPersonnelTab
             teams={teams}

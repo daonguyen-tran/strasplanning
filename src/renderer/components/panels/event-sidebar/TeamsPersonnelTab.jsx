@@ -15,23 +15,13 @@ import {
   Search,
 } from "lucide-react";
 import { Button } from "../../ui/Button";
+import {
+  formatFirstName,
+  formatLastName,
+  formatFullName,
+} from "../../../utils/formatters";
 
 const ITEMS_PER_PAGE = 5;
-
-// Helper function to format person name
-const formatFirstName = (name) => {
-  if (!name) return "";
-  return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
-};
-
-const formatLastName = (name) => {
-  if (!name) return "";
-  return name.toUpperCase();
-};
-
-const formatFullName = (firstName, lastName) => {
-  return `${formatFirstName(firstName)} ${formatLastName(lastName)}`;
-};
 
 export function TeamsPersonnelTab({
   teams = [],
