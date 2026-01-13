@@ -773,18 +773,6 @@ function AppContent({ setIsExporting = () => { } }) {
         transition: "right 0.3s ease",
       }}
     >
-      
-      {selectedEvent && (
-        <button
-          onClick={handleToggleEditMode}
-          className={`px-5 py-2 text-sm font-semibold rounded-3xl border shadow-sm transition ${isEditMode
-            ? "bg-gray-900 text-white border-gray-900"
-            : "bg-white text-gray-800 border-gray-200 hover:bg-gray-50"
-            }`}
-        >
-          {isEditMode ? "Desactiver l'edition" : "Activer l'edition"}
-        </button>
-      )}
       <ToggleEquipmentNamesButton
         showNames={showEquipmentNames}
         onToggle={() => setShowEquipmentNames(!showEquipmentNames)}
