@@ -132,14 +132,18 @@ contextBridge.exposeInMainWorld("electronAPI", {
     delete: (id) => ipcRenderer.invoke("attentionPoint:delete", id),
   },
 
-  // Listen for import results
+  // Listen for import results - returns cleanup function
   onImportResult: (callback) => {
-    ipcRenderer.on("import:result", (event, result) => callback(result));
+    const handler = (event, result) => callback(result);
+    ipcRenderer.on("import:result", handler);
+    return () => ipcRenderer.removeListener("import:result", handler);
   },
 
-  // Listen for pending POIs requiring event selection
+  // Listen for pending POIs requiring event selection - returns cleanup function
   onPendingPOIs: (callback) => {
-    ipcRenderer.on("pois:pending", (event, data) => callback(data));
+    const handler = (event, data) => callback(data);
+    ipcRenderer.on("pois:pending", handler);
+    return () => ipcRenderer.removeListener("pois:pending", handler);
   },
 
   // Confirm POI import with selected event

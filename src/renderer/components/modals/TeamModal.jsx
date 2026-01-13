@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   X,
   Save,
@@ -6,6 +6,9 @@ import {
   User,
   ChevronLeft,
   ChevronRight,
+  Search,
+  ArrowUpAZ,
+  ArrowDownAZ,
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
@@ -26,6 +29,44 @@ export default function TeamModal({
   });
   const [error, setError] = useState("");
   const [personsPage, setPersonsPage] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortField, setSortField] = useState("lastName"); // 'lastName' or 'firstName'
+  const [sortOrder, setSortOrder] = useState("asc"); // 'asc' or 'desc'
+
+  // Filter and sort persons
+  const filteredAndSortedPersons = useMemo(() => {
+    let result = persons;
+
+    // Filter by search query
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter(
+        (p) =>
+          (p.firstName || "").toLowerCase().includes(query) ||
+          (p.lastName || "").toLowerCase().includes(query)
+      );
+    }
+
+    // Sort
+    return [...result].sort((a, b) => {
+      const aVal = (a[sortField] || "").toLowerCase();
+      const bVal = (b[sortField] || "").toLowerCase();
+      if (sortOrder === "asc") {
+        return aVal.localeCompare(bVal);
+      }
+      return bVal.localeCompare(aVal);
+    });
+  }, [persons, searchQuery, sortField, sortOrder]);
+
+  const toggleSort = (field) => {
+    if (sortField === field) {
+      setSortOrder(sortOrder === "asc" ? "desc" : "asc");
+    } else {
+      setSortField(field);
+      setSortOrder("asc");
+    }
+    setPersonsPage(0);
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -44,6 +85,7 @@ export default function TeamModal({
       }
       setError("");
       setPersonsPage(0);
+      setSearchQuery("");
     }
   }, [isOpen, team]);
 
@@ -147,34 +189,93 @@ export default function TeamModal({
                 </p>
               ) : (
                 <>
+                  {/* Search and sort controls */}
+                  <div className="flex gap-2 mb-2">
+                    <div className="flex-1 relative">
+                      <Search
+                        size={14}
+                        className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400"
+                      />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => {
+                          setSearchQuery(e.target.value);
+                          setPersonsPage(0);
+                        }}
+                        placeholder="Rechercher..."
+                        className="w-full pl-7 pr-2 py-1.5 text-xs border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-gray-400"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("lastName")}
+                      className={`px-2 py-1.5 text-xs rounded border flex items-center gap-1 ${
+                        sortField === "lastName"
+                          ? "bg-gray-800 text-white border-gray-800"
+                          : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                      }`}
+                      title="Trier par nom"
+                    >
+                      {sortField === "lastName" && sortOrder === "desc" ? (
+                        <ArrowDownAZ size={12} />
+                      ) : (
+                        <ArrowUpAZ size={12} />
+                      )}
+                      Nom
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("firstName")}
+                      className={`px-2 py-1.5 text-xs rounded border flex items-center gap-1 ${
+                        sortField === "firstName"
+                          ? "bg-gray-800 text-white border-gray-800"
+                          : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                      }`}
+                      title="Trier par prénom"
+                    >
+                      {sortField === "firstName" && sortOrder === "desc" ? (
+                        <ArrowDownAZ size={12} />
+                      ) : (
+                        <ArrowUpAZ size={12} />
+                      )}
+                      Prénom
+                    </button>
+                  </div>
                   <div className="border border-gray-200 rounded-lg h-[180px]">
-                    {persons
-                      .slice(
-                        personsPage * PERSONS_PER_PAGE,
-                        (personsPage + 1) * PERSONS_PER_PAGE
-                      )
-                      .map((person) => (
-                        <label
-                          key={person.id}
-                          className="flex items-center gap-2 p-2 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 h-[36px]"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={formData.memberIds.includes(person.id)}
-                            onChange={() => handleToggleMember(person.id)}
-                            className="rounded border-gray-300 text-gray-800 focus:ring-gray-500"
-                          />
-                          <div className="flex-1 flex items-center gap-2">
-                            <User size={14} className="text-gray-400" />
-                            <span className="text-sm text-gray-900">
-                              {person.firstName} {person.lastName}
-                            </span>
-                          </div>
-                        </label>
-                      ))}
+                    {filteredAndSortedPersons.length === 0 ? (
+                      <div className="h-full flex items-center justify-center text-sm text-gray-400">
+                        Aucun résultat
+                      </div>
+                    ) : (
+                      filteredAndSortedPersons
+                        .slice(
+                          personsPage * PERSONS_PER_PAGE,
+                          (personsPage + 1) * PERSONS_PER_PAGE
+                        )
+                        .map((person) => (
+                          <label
+                            key={person.id}
+                            className="flex items-center gap-2 p-2 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 h-[36px]"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={formData.memberIds.includes(person.id)}
+                              onChange={() => handleToggleMember(person.id)}
+                              className="rounded border-gray-300 text-gray-800 focus:ring-gray-500"
+                            />
+                            <div className="flex-1 flex items-center gap-2">
+                              <User size={14} className="text-gray-400" />
+                              <span className="text-sm text-gray-900">
+                                {person.firstName} {person.lastName}
+                              </span>
+                            </div>
+                          </label>
+                        ))
+                    )}
                   </div>
                   {/* Pagination controls */}
-                  {persons.length > PERSONS_PER_PAGE && (
+                  {filteredAndSortedPersons.length > PERSONS_PER_PAGE && (
                     <div className="flex items-center justify-center gap-2 mt-2 pt-2 border-t border-gray-100">
                       <button
                         type="button"
@@ -186,14 +287,19 @@ export default function TeamModal({
                       </button>
                       <span className="text-xs text-gray-500">
                         {personsPage + 1} /{" "}
-                        {Math.ceil(persons.length / PERSONS_PER_PAGE)}
+                        {Math.ceil(
+                          filteredAndSortedPersons.length / PERSONS_PER_PAGE
+                        )}
                       </span>
                       <button
                         type="button"
                         onClick={() => setPersonsPage((p) => p + 1)}
                         disabled={
                           personsPage >=
-                          Math.ceil(persons.length / PERSONS_PER_PAGE) - 1
+                          Math.ceil(
+                            filteredAndSortedPersons.length / PERSONS_PER_PAGE
+                          ) -
+                            1
                         }
                         className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded disabled:opacity-30 disabled:cursor-not-allowed"
                       >

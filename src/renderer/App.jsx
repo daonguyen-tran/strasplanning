@@ -305,12 +305,13 @@ function AppContent({ setIsExporting = () => {} }) {
       setShowTransferModal(true);
     };
 
+    let cleanup;
     if (window.electronAPI.onPendingPOIs) {
-      window.electronAPI.onPendingPOIs(handlePendingPOIs);
+      cleanup = window.electronAPI.onPendingPOIs(handlePendingPOIs);
     }
 
     return () => {
-      // Cleanup if API supports it
+      if (cleanup) cleanup();
     };
   }, []);
 

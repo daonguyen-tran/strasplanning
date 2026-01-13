@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import {
   Plus,
   Edit2,
@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronLeft,
+  ArrowUpAZ,
+  ArrowDownAZ,
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 
@@ -28,24 +30,48 @@ export function TeamsPersonnelTab({
   const [expandedSection, setExpandedSection] = useState("teams"); // 'teams' or 'persons' or null
   const [teamsPage, setTeamsPage] = useState(0);
   const [personsPage, setPersonsPage] = useState(0);
+  const [personsSortField, setPersonsSortField] = useState("lastName"); // 'lastName' or 'firstName'
+  const [personsSortOrder, setPersonsSortOrder] = useState("asc"); // 'asc' or 'desc'
 
   const toggleSection = (section) => {
     setExpandedSection(expandedSection === section ? null : section);
   };
 
+  // Sort persons
+  const sortedPersons = useMemo(() => {
+    return [...persons].sort((a, b) => {
+      const aVal = (a[personsSortField] || "").toLowerCase();
+      const bVal = (b[personsSortField] || "").toLowerCase();
+      if (personsSortOrder === "asc") {
+        return aVal.localeCompare(bVal);
+      }
+      return bVal.localeCompare(aVal);
+    });
+  }, [persons, personsSortField, personsSortOrder]);
+
   // Pagination helpers
   const totalTeamsPages = Math.ceil(teams.length / ITEMS_PER_PAGE);
-  const totalPersonsPages = Math.ceil(persons.length / ITEMS_PER_PAGE);
+  const totalPersonsPages = Math.ceil(sortedPersons.length / ITEMS_PER_PAGE);
 
   const paginatedTeams = teams.slice(
     teamsPage * ITEMS_PER_PAGE,
     (teamsPage + 1) * ITEMS_PER_PAGE
   );
 
-  const paginatedPersons = persons.slice(
+  const paginatedPersons = sortedPersons.slice(
     personsPage * ITEMS_PER_PAGE,
     (personsPage + 1) * ITEMS_PER_PAGE
   );
+
+  const togglePersonsSort = (field) => {
+    if (personsSortField === field) {
+      setPersonsSortOrder(personsSortOrder === "asc" ? "desc" : "asc");
+    } else {
+      setPersonsSortField(field);
+      setPersonsSortOrder("asc");
+    }
+    setPersonsPage(0); // Reset to first page when sorting changes
+  };
 
   const PaginationControls = ({ currentPage, totalPages, onPageChange }) => {
     if (totalPages <= 1) return null;
@@ -190,15 +216,51 @@ export function TeamsPersonnelTab({
 
           {expandedSection === "persons" && (
             <div className="p-3 border-t border-gray-200">
-              <Button
-                onClick={onOpenPersonModal}
-                variant="outline"
-                size="md"
-                leftIcon={Plus}
-                className="w-full mb-3"
-              >
-                Ajouter une personne
-              </Button>
+              <div className="flex gap-2 mb-3">
+                <Button
+                  onClick={onOpenPersonModal}
+                  variant="outline"
+                  size="md"
+                  leftIcon={Plus}
+                  className="flex-1"
+                >
+                  Ajouter
+                </Button>
+                <button
+                  onClick={() => togglePersonsSort("lastName")}
+                  className={`px-2 py-1.5 text-xs rounded border flex items-center gap-1 ${
+                    personsSortField === "lastName"
+                      ? "bg-gray-800 text-white border-gray-800"
+                      : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                  }`}
+                  title="Trier par nom"
+                >
+                  {personsSortField === "lastName" &&
+                  personsSortOrder === "desc" ? (
+                    <ArrowDownAZ size={14} />
+                  ) : (
+                    <ArrowUpAZ size={14} />
+                  )}
+                  Nom
+                </button>
+                <button
+                  onClick={() => togglePersonsSort("firstName")}
+                  className={`px-2 py-1.5 text-xs rounded border flex items-center gap-1 ${
+                    personsSortField === "firstName"
+                      ? "bg-gray-800 text-white border-gray-800"
+                      : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                  }`}
+                  title="Trier par prénom"
+                >
+                  {personsSortField === "firstName" &&
+                  personsSortOrder === "desc" ? (
+                    <ArrowDownAZ size={14} />
+                  ) : (
+                    <ArrowUpAZ size={14} />
+                  )}
+                  Prénom
+                </button>
+              </div>
 
               {personsLoading ? (
                 <div className="text-center py-8 text-gray-400 text-sm">
