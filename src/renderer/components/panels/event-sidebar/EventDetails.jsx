@@ -237,8 +237,8 @@ export function EventDetails({
                     onClick={onToggleEditZoneGeometry}
                   >
                     {isEditingZoneGeometry
-                      ? "Quitter l'édition de zone"
-                      : "Éditer la géométrie de la zone"}
+                      ? "Quitter l'édition"
+                      : "Edit"}
                   </button>
                   {hasUnsavedZoneChanges && (
                     <p className="text-xs text-red-600">
