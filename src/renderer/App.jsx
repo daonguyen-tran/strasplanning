@@ -9,6 +9,7 @@ import PointDetailsPanel from "./components/panels/PointDetailsPanel";
 import { Notification, useNotification } from "./components/feedback/Notification";
 import EventSidebar from "./components/panels/EventSidebar";
 import ChronologicalListModal from "./components/modals/ChronologicalListModal";
+import DrawingTypeSelectionModal from "./components/modals/DrawingTypeSelectionModal";
 import ZoneDrawingModal from "./components/modals/ZoneDrawingModal";
 import ZoneEditModal from "./components/modals/ZoneEditModal";
 import { TransferModal } from "./components/modals/TransferModal";
@@ -44,6 +45,8 @@ function AppContent({ setIsExporting = () => { } }) {
   // Modals
   const [showChronologicalModal, setShowChronologicalModal] = useState(false);
   const [chronoListType, setChronoListType] = useState('installation');
+  const [showDrawingTypeModal, setShowDrawingTypeModal] = useState(false);
+  const [selectedDrawingType, setSelectedDrawingType] = useState('ZONE');
   const [showZoneModal, setShowZoneModal] = useState(false);
   const [tempZoneCoords, setTempZoneCoords] = useState(null);
   const [showZoneEditModal, setShowZoneEditModal] = useState(false);
@@ -525,10 +528,21 @@ function AppContent({ setIsExporting = () => { } }) {
   };
 
   // Zone handlers
+  const handleStartDrawing = () => {
+    // Afficher le modal de sélection du type de dessin
+    setShowDrawingTypeModal(true);
+  };
+
+  const handleDrawingTypeSelect = (type) => {
+    setSelectedDrawingType(type);
+    // Démarrer le mode dessin avec le type sélectionné
+    zoneManagement.toggleDrawingMode(type);
+  };
+
   const handleFinishDrawing = () => {
-    const coords = zoneManagement.finishDrawing();
-    if (coords) {
-      setTempZoneCoords(coords);
+    const result = zoneManagement.finishDrawing();
+    if (result) {
+      setTempZoneCoords(result);
       setShowZoneModal(true);
     }
   };
@@ -538,6 +552,7 @@ function AppContent({ setIsExporting = () => { } }) {
       await zoneManagement.createZone(zoneData);
       setShowZoneModal(false);
       setTempZoneCoords(null);
+      setSelectedDrawingType('ZONE');
     } catch (error) {
       console.error('Error saving zone:', error);
       showNotification("Erreur lors de la sauvegarde de la zone", "error");
@@ -718,7 +733,7 @@ function AppContent({ setIsExporting = () => { } }) {
           onPlacementModeChange={setPlacementMode}
           isDrawingMode={zoneManagement.isDrawingMode}
           drawingPoints={zoneManagement.drawingPoints}
-          onToggleDrawingMode={zoneManagement.toggleDrawingMode}
+          onToggleDrawingMode={handleStartDrawing}
           onFinishDrawing={handleFinishDrawing}
           onCancelDrawing={zoneManagement.cancelDrawing}
           selectedZone={zoneManagement.selectedZone}
@@ -754,18 +769,6 @@ function AppContent({ setIsExporting = () => { } }) {
         transition: "right 0.3s ease",
       }}
     >
-      
-      {selectedEvent && (
-        <button
-          onClick={handleToggleEditMode}
-          className={`px-5 py-2 text-sm font-semibold rounded-3xl border shadow-sm transition ${isEditMode
-            ? "bg-gray-900 text-white border-gray-900"
-            : "bg-white text-gray-800 border-gray-200 hover:bg-gray-50"
-            }`}
-        >
-          {isEditMode ? "Desactiver l'edition" : "Activer l'edition"}
-        </button>
-      )}
       <ToggleEquipmentNamesButton
         showNames={showEquipmentNames}
         onToggle={() => setShowEquipmentNames(!showEquipmentNames)}
@@ -826,10 +829,12 @@ function AppContent({ setIsExporting = () => { } }) {
       selectedMarkerId={selectedMarker?.customData?.markerId || highlightedMarkerId}
       isDrawingMode={zoneManagement.isDrawingMode}
       drawingPoints={zoneManagement.drawingPoints}
+      drawingType={zoneManagement.drawingType}
       onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : undefined}
           isEquipmentDrawingMode={equipmentDrawing.isActive && !equipmentDrawing.isLocked}
       equipmentDrawing={equipmentDrawing}
       onEquipmentDrawingClick={handleEquipmentDrawingClick}
+      onStartPolyline={startEquipmentDrawing}
       eventZones={eventZones}
       eventEquipments={eventEquipments}
       eventVehicles={eventVehicles}
@@ -877,6 +882,12 @@ function AppContent({ setIsExporting = () => { } }) {
         onSelectMode={handlePlacementModeSelect}
       />
 
+      <DrawingTypeSelectionModal
+        isOpen={showDrawingTypeModal}
+        onClose={() => setShowDrawingTypeModal(false)}
+        onSelect={handleDrawingTypeSelect}
+      />
+
       {selectedEvent && (
         <ChronologicalListModal
           isOpen={showChronologicalModal}
@@ -894,7 +905,8 @@ function AppContent({ setIsExporting = () => { } }) {
           setTempZoneCoords(null);
         }}
         onSave={handleSaveZone}
-        coordinates={tempZoneCoords}
+        coordinates={tempZoneCoords?.points}
+        initialType={tempZoneCoords?.type}
       />
 
       <ZoneEditModal
@@ -906,6 +918,9 @@ function AppContent({ setIsExporting = () => { } }) {
         zone={zoneManagement.selectedZone}
         onSave={handleEditZone}
         onDelete={handleDeleteZone}
+        onEditGeometry={() => {
+          zoneManagement.toggleZoneEditing();
+        }}
       />
 
       {/* Transfer Modal */}

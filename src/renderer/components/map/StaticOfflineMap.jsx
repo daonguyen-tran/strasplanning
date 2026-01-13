@@ -14,6 +14,7 @@ import {
   Plus,
   Car,
   Fence,
+  Edit3,
 } from "lucide-react";
 import api from "../../services/api";
 import AttentionPointModal from "../modals/AttentionPointModal";
@@ -64,7 +65,7 @@ const renderVehicleLabel = (length, width) => {
   return renderToStaticMarkup(
     <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
       <Car size={14} style={{ flexShrink: 0 }} />
-      <span>Engin {length}m × {width}m</span>
+      <span>Véhicule {length}m × {width}m</span>
     </div>
   );
 };
@@ -99,10 +100,12 @@ const StaticOfflineMap = ({
   selectedMarkerId,
   isDrawingMode = false,
   drawingPoints = [],
+  drawingType = 'ZONE',
   isEquipmentDrawingMode = false,
   equipmentDrawing = { isActive: false, points: [] },
   onMapClick,
   onEquipmentDrawingClick,
+  onStartPolyline, // Fonction pour démarrer le dessin de polyligne
   eventZones = [],
   eventEquipments = [],
   selectedEvent = null,
@@ -909,7 +912,7 @@ const StaticOfflineMap = ({
                   ? ` (${Number(eq.drawnLength).toFixed(1)} m)`
                   : ""
                 }`;
-              line.bindTooltip(tooltipText, {
+              line.bindTooltip(renderEquipmentLabel(tooltipText), {
                 permanent: true,
                 direction: "bottom",
                 offset: [0, 8],
@@ -1257,7 +1260,7 @@ const StaticOfflineMap = ({
                     ? ` (${Number(eq.drawnLength).toFixed(1)} m)`
                     : ""
                   }`;
-                line.bindTooltip(tooltipText, {
+                line.bindTooltip(renderEquipmentLabel(tooltipText), {
                   permanent: true,
                   direction: "bottom",
                   offset: [0, 8],
@@ -1653,15 +1656,14 @@ const StaticOfflineMap = ({
 
         const tgt = e.originalEvent && e.originalEvent.target;
         if (tgt && tgt instanceof Element) {
-          // Block context menu on controls, markers, or any interactive layer (polygons, polylines, etc.)
+          // Block context menu on controls or markers only
           if (
             tgt.closest(".leaflet-control") ||
             tgt.closest(".leaflet-marker-icon") ||
-            tgt.closest(".leaflet-marker-pane") ||
-            tgt.classList.contains("leaflet-interactive")
+            tgt.closest(".leaflet-marker-pane")
           ) {
             console.log(
-              "Context menu blocked: clicked on control/marker/interactive element"
+              "Context menu blocked: clicked on control/marker"
             );
             return;
           }
@@ -1827,7 +1829,7 @@ const StaticOfflineMap = ({
           );
           vehicleRect.setLatLngs(newPoints);
           vehicleRect.setTooltipContent(
-            `🚗 Engin ${newLength}m × ${newWidth}m`
+            `Véhicule ${newLength}m × ${newWidth}m`
           );
         },
       };
@@ -2083,8 +2085,8 @@ const StaticOfflineMap = ({
         }).addTo(map);
       }
 
-      // If we have at least 3 points, show preview polygon
-      if (drawingPoints.length >= 3) {
+      // If we have at least 3 points and drawing a ZONE (not PATH), show preview polygon
+      if (drawingPoints.length >= 3 && drawingType !== 'PATH') {
         L.polygon(drawingPoints, {
           color: "#6B9BD1",
           weight: 2,
@@ -2095,7 +2097,7 @@ const StaticOfflineMap = ({
         }).addTo(map);
       }
     }
-  }, [isDrawingMode, drawingPoints]);
+  }, [isDrawingMode, drawingPoints, drawingType]);
 
   // Equipment drawing overlay
   useEffect(() => {
@@ -2250,23 +2252,33 @@ const StaticOfflineMap = ({
       const isSelected = selectedZone && selectedZone.id === zone.id;
       const zoneColor = zone.color || "#3B82F6";
 
+      // Déterminer le type de géométrie
+      let geoJson = zone.geoJson;
+      if (!geoJson && zone.geoJsonData) {
+        try {
+          geoJson = JSON.parse(zone.geoJsonData);
+        } catch (e) {
+          console.error("Error parsing geoJsonData:", e);
+          return;
+        }
+      }
+      if (!geoJson || !geoJson.coordinates) return;
+
+      const isPath = geoJson.type === 'LineString';
+
       // Pour la zone en cours d'édition, utiliser editingPoints
       let coords;
-      if (isSelected && isEditingZone && editingPoints.length >= 3) {
+      if (isSelected && isEditingZone && editingPoints.length >= (isPath ? 2 : 3)) {
         coords = editingPoints.map((p) => [p.lat, p.lng]);
       } else {
         // Utiliser la géométrie sauvegardée
-        let geoJson = zone.geoJson;
-        if (!geoJson && zone.geoJsonData) {
-          try {
-            geoJson = JSON.parse(zone.geoJsonData);
-          } catch (e) {
-            console.error("Error parsing geoJsonData:", e);
-            return;
-          }
+        if (isPath) {
+          // LineString: tableau de coordonnées [lng, lat]
+          coords = geoJson.coordinates.map((c) => [c[1], c[0]]);
+        } else {
+          // Polygon: premier anneau de coordonnées
+          coords = geoJson.coordinates[0].map((c) => [c[1], c[0]]);
         }
-        if (!geoJson || !geoJson.coordinates) return;
-        coords = geoJson.coordinates[0].map((c) => [c[1], c[0]]);
       }
 
       // Fonction pour assombrir une couleur hex
@@ -2282,23 +2294,49 @@ const StaticOfflineMap = ({
 
       const darkerColor = darkenColor(zoneColor);
 
-      const polygon = L.polygon(coords, {
+      // Créer un polygon ou polyline selon le type
+      const shapeOptions = {
         color: isSelected ? "#C41E3A" : darkerColor,
         weight: isSelected ? 6 : 4,
         opacity: isSelected ? 1 : 0.95,
-        fillColor: zoneColor,
-        fillOpacity: isSelected ? 0.4 : 0.3,
         isZoneLayer: true,
         zoneId: zone.id,
-        interactive: isEditingZone && isSelected,
-        bubblingMouseEvents: !isEditingZone,
-      }).addTo(map);
+        interactive: !isEquipmentDrawingMode && !isDrawingMode, // Désactiver l'interactivité en mode dessin
+        bubblingMouseEvents: !isEditingZone && !isEquipmentDrawingMode && !isDrawingMode,
+      };
+
+      const shape = isPath 
+        ? L.polyline(coords, shapeOptions).addTo(map)
+        : L.polygon(coords, {
+            ...shapeOptions,
+            fillColor: zoneColor,
+            fillOpacity: isSelected ? 0.4 : 0.3,
+          }).addTo(map);
+
+      // Ajouter un gestionnaire de clic pour sélectionner la zone
+      if (!isEditingZone && !isEquipmentDrawingMode && !isDrawingMode && onZoneClick) {
+        shape.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          onZoneClick(zone);
+        });
+        
+        // Changer le curseur au survol
+        shape.on('mouseover', () => {
+          map.getContainer().style.cursor = 'pointer';
+        });
+        shape.on('mouseout', () => {
+          map.getContainer().style.cursor = '';
+        });
+      }
 
       // En mode édition, ajouter les sommets et les lignes cliquables
-      if (isSelected && isEditingZone && editingPoints.length >= 3) {
+      if (isSelected && isEditingZone && editingPoints.length >= (isPath ? 2 : 3)) {
         // Dessiner les lignes cliquables entre les sommets (pour ajouter des points)
         editingPoints.forEach((point, index) => {
-          const nextIndex = (index + 1) % editingPoints.length;
+          // Pour les parcours (PATH), ne pas fermer la boucle (skip le dernier segment)
+          if (isPath && index === editingPoints.length - 1) return;
+          
+          const nextIndex = isPath ? index + 1 : (index + 1) % editingPoints.length;
           const nextPoint = editingPoints[nextIndex];
 
           const edgeLine = L.polyline(
@@ -2378,7 +2416,7 @@ const StaticOfflineMap = ({
                     ? [moveEvent.latlng.lat, moveEvent.latlng.lng]
                     : [p.lat, p.lng]
                 );
-                polygon.setLatLngs(updatedCoords);
+                shape.setLatLngs(updatedCoords);
               }
             };
 
@@ -2404,14 +2442,14 @@ const StaticOfflineMap = ({
       }
 
       if (!isEditingZone) {
-        polygon.bindTooltip(zone.name, {
+        shape.bindTooltip(zone.name, {
           permanent: true,
           direction: "center",
           className: "zone-label",
         });
       }
 
-      zoneLayersRef.current[zone.id] = polygon;
+      zoneLayersRef.current[zone.id] = shape;
     });
   }, [
     eventZones,
@@ -2475,8 +2513,8 @@ const StaticOfflineMap = ({
         >
           <button
             onClick={() => {
-              if (onEquipmentDrawingClick) {
-                onEquipmentDrawingClick(contextMenu.latlng);
+              if (onStartPolyline) {
+                onStartPolyline(null, []);
               }
               setContextMenu(null);
             }}
@@ -2494,7 +2532,7 @@ const StaticOfflineMap = ({
             onClick={() => {
               setContextMenu({ ...contextMenu, action: "placeVehicle" });
             }}
-            className="w-full px-4 py-2 text-left text-sm hover:bg-orange-50 flex items-center gap-2 transition-colors border-t border-gray-100"
+            className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 transition-colors border-t border-gray-100"
             style={{
               border: "none",
               borderTop: "1px solid #f3f4f6",
@@ -2502,14 +2540,14 @@ const StaticOfflineMap = ({
               cursor: "pointer",
             }}
           >
-            <Car className="w-4 h-4 text-orange-600" />
+            <Car className="w-4 h-4 text-gray-600" />
             <span>Placer un véhicule</span>
           </button>
           <button
             onClick={() => {
               setContextMenu({ ...contextMenu, action: "addAttentionPoint" });
             }}
-            className="w-full px-4 py-2 text-left text-sm hover:bg-orange-50 flex items-center gap-2 transition-colors border-t border-gray-100"
+            className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 transition-colors border-t border-gray-100"
             style={{
               border: "none",
               borderTop: "1px solid #f3f4f6",
@@ -2517,7 +2555,7 @@ const StaticOfflineMap = ({
               cursor: "pointer",
             }}
           >
-            <AlertTriangle className="w-4 h-4 text-orange-500" />
+            <AlertTriangle className="w-4 h-4 text-gray-600" />
             <span>Ajouter un point d'attention</span>
           </button>
           <button
