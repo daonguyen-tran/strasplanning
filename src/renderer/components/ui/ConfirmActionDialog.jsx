@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertTriangle, CheckCircle, Info } from "lucide-react";
+import { AlertTriangle, CheckCircle, Info, Save } from "lucide-react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
 
@@ -53,11 +53,15 @@ export default function ConfirmActionDialog({
     >
       <div className="space-y-4">
         <div className="flex items-start gap-3">
-          <div className={`w-11 h-11 rounded-full ${styles.iconBg} flex items-center justify-center flex-shrink-0`}>
+          <div
+            className={`w-11 h-11 rounded-full ${styles.iconBg} flex items-center justify-center flex-shrink-0`}
+          >
             <Icon size={20} className={styles.iconColor} />
           </div>
           <div className="flex-1">
-            <p className="text-sm text-gray-700 whitespace-pre-line">{message}</p>
+            <p className="text-sm text-gray-700 whitespace-pre-line">
+              {message}
+            </p>
             {details && details.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3 mt-3">
                 <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
@@ -65,7 +69,10 @@ export default function ConfirmActionDialog({
                 </div>
                 <ul className="space-y-1">
                   {details.map((detail, index) => (
-                    <li key={index} className="text-sm text-gray-700 flex items-center gap-2">
+                    <li
+                      key={index}
+                      className="text-sm text-gray-700 flex items-center gap-2"
+                    >
                       <span className="w-1.5 h-1.5 bg-gray-400 rounded-full" />
                       {detail}
                     </li>
@@ -82,6 +89,7 @@ export default function ConfirmActionDialog({
           </Button>
           <Button
             variant={styles.buttonVariant}
+            leftIcon={Save}
             onClick={() => {
               onConfirm?.();
               onClose?.();
@@ -101,15 +109,22 @@ export default function ConfirmActionDialog({
 export function useConfirmActionDialog() {
   const [dialogProps, setDialogProps] = React.useState({
     isOpen: false,
-    title: '',
-    message: '',
+    title: "",
+    message: "",
     details: null,
-    variant: 'warning',
-    confirmLabel: 'Confirmer',
-    cancelLabel: 'Annuler',
+    variant: "warning",
+    confirmLabel: "Confirmer",
+    cancelLabel: "Annuler",
   });
 
-  const confirm = ({ title, message, details, variant = 'warning', confirmLabel = 'Confirmer', cancelLabel = 'Annuler' }) => {
+  const confirm = ({
+    title,
+    message,
+    details,
+    variant = "warning",
+    confirmLabel = "Confirmer",
+    cancelLabel = "Annuler",
+  }) => {
     return new Promise((resolve) => {
       setDialogProps({
         isOpen: true,
@@ -120,20 +135,18 @@ export function useConfirmActionDialog() {
         confirmLabel,
         cancelLabel,
         onConfirm: () => {
-          setDialogProps(prev => ({ ...prev, isOpen: false }));
+          setDialogProps((prev) => ({ ...prev, isOpen: false }));
           resolve(true);
         },
         onClose: () => {
-          setDialogProps(prev => ({ ...prev, isOpen: false }));
+          setDialogProps((prev) => ({ ...prev, isOpen: false }));
           resolve(false);
         },
       });
     });
   };
 
-  const DialogComponent = () => (
-    <ConfirmActionDialog {...dialogProps} />
-  );
+  const DialogComponent = () => <ConfirmActionDialog {...dialogProps} />;
 
   return { confirm, DialogComponent };
 }

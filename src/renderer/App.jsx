@@ -520,14 +520,26 @@ function AppContent({ setIsExporting = () => {} }) {
           marker.customData.dbVehicleId = vehiclePlacementId;
         }
 
-        // Create vehicle actions if teams are selected
-        if (
-          vehiclePlacementId &&
-          (formData.installTeamId || formData.removeTeamId)
-        ) {
+        // Manage vehicle actions (create/update/delete) for both new and existing vehicles
+        if (vehiclePlacementId) {
           // Update marker customData with team IDs
           marker.customData.installTeamId = formData.installTeamId || null;
           marker.customData.removeTeamId = formData.removeTeamId || null;
+
+          // Delete existing actions first (to handle team changes)
+          try {
+            const existingActions = await api.equipmentAction.getAll();
+            if (existingActions.success) {
+              const actionsToDelete = existingActions.data.filter(
+                a => a.vehiclePlacementId === vehiclePlacementId
+              );
+              for (const action of actionsToDelete) {
+                await api.equipmentAction.delete(action.id);
+              }
+            }
+          } catch (error) {
+            console.error("Error deleting old vehicle actions:", error);
+          }
 
           // Create POSE action if installation team is selected
           if (formData.installTeamId) {
@@ -637,14 +649,26 @@ function AppContent({ setIsExporting = () => {} }) {
           marker.customData.dbPointEquipmentId = pointEquipmentId;
         }
 
-        // Create equipment actions if teams are selected
-        if (
-          pointEquipmentId &&
-          (formData.installTeamId || formData.removeTeamId)
-        ) {
+        // Manage equipment actions (create/update/delete) for both new and existing equipment
+        if (pointEquipmentId) {
           // Update marker customData with team IDs
           marker.customData.installTeamId = formData.installTeamId || null;
           marker.customData.removeTeamId = formData.removeTeamId || null;
+
+          // Delete existing actions first (to handle team changes)
+          try {
+            const existingActions = await api.equipmentAction.getAll();
+            if (existingActions.success) {
+              const actionsToDelete = existingActions.data.filter(
+                a => a.pointEquipmentId === pointEquipmentId
+              );
+              for (const action of actionsToDelete) {
+                await api.equipmentAction.delete(action.id);
+              }
+            }
+          } catch (error) {
+            console.error("Error deleting old actions:", error);
+          }
 
           // Create POSE action if installation team is selected
           if (formData.installTeamId) {

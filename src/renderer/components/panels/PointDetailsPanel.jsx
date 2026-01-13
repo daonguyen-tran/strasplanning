@@ -88,7 +88,8 @@ export default function PointDetailsPanel({
   const [validationErrors, setValidationErrors] = useState({});
 
   // Confirm dialog hook for date warnings
-  const { confirm: confirmAction, DialogComponent: ActionDialogComponent } = useConfirmActionDialog();
+  const { confirm: confirmAction, DialogComponent: ActionDialogComponent } =
+    useConfirmActionDialog();
 
   // Find zone containing point coordinates
   const coords = marker?.customData?.coords || { lat: 0, lng: 0 };
@@ -377,7 +378,7 @@ export default function PointDetailsPanel({
         message: dateWarning,
         variant: "warning",
         confirmLabel: "Enregistrer quand même",
-        cancelLabel: "Annuler"
+        cancelLabel: "Annuler",
       });
       if (!confirmed) return;
     }
