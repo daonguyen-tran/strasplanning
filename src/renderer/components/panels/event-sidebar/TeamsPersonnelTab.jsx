@@ -12,10 +12,26 @@ import {
   ArrowDownAZ,
   ArrowUp01,
   ArrowDown01,
+  Search,
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 
 const ITEMS_PER_PAGE = 5;
+
+// Helper function to format person name
+const formatFirstName = (name) => {
+  if (!name) return "";
+  return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+};
+
+const formatLastName = (name) => {
+  if (!name) return "";
+  return name.toUpperCase();
+};
+
+const formatFullName = (firstName, lastName) => {
+  return `${formatFirstName(firstName)} ${formatLastName(lastName)}`;
+};
 
 export function TeamsPersonnelTab({
   teams = [],
@@ -36,14 +52,27 @@ export function TeamsPersonnelTab({
   const [personsSortOrder, setPersonsSortOrder] = useState("asc"); // 'asc' or 'desc'
   const [teamsSortField, setTeamsSortField] = useState("number"); // 'number' or 'name'
   const [teamsSortOrder, setTeamsSortOrder] = useState("asc"); // 'asc' or 'desc'
+  const [teamsSearchQuery, setTeamsSearchQuery] = useState("");
+  const [personsSearchQuery, setPersonsSearchQuery] = useState("");
 
   const toggleSection = (section) => {
     setExpandedSection(expandedSection === section ? null : section);
   };
 
-  // Sort teams
-  const sortedTeams = useMemo(() => {
-    return [...teams].sort((a, b) => {
+  // Filter and sort teams
+  const filteredAndSortedTeams = useMemo(() => {
+    let result = teams;
+
+    // Filter by search query
+    if (teamsSearchQuery.trim()) {
+      const query = teamsSearchQuery.toLowerCase();
+      result = result.filter((t) =>
+        (t.name || "").toLowerCase().includes(query)
+      );
+    }
+
+    // Sort
+    return [...result].sort((a, b) => {
       if (teamsSortField === "number") {
         const aNum = parseInt(a.number, 10) || 0;
         const bNum = parseInt(b.number, 10) || 0;
@@ -57,11 +86,24 @@ export function TeamsPersonnelTab({
         return bVal.localeCompare(aVal);
       }
     });
-  }, [teams, teamsSortField, teamsSortOrder]);
+  }, [teams, teamsSearchQuery, teamsSortField, teamsSortOrder]);
 
-  // Sort persons
-  const sortedPersons = useMemo(() => {
-    return [...persons].sort((a, b) => {
+  // Filter and sort persons
+  const filteredAndSortedPersons = useMemo(() => {
+    let result = persons;
+
+    // Filter by search query
+    if (personsSearchQuery.trim()) {
+      const query = personsSearchQuery.toLowerCase();
+      result = result.filter(
+        (p) =>
+          (p.firstName || "").toLowerCase().includes(query) ||
+          (p.lastName || "").toLowerCase().includes(query)
+      );
+    }
+
+    // Sort
+    return [...result].sort((a, b) => {
       const aVal = (a[personsSortField] || "").toLowerCase();
       const bVal = (b[personsSortField] || "").toLowerCase();
       if (personsSortOrder === "asc") {
@@ -69,18 +111,22 @@ export function TeamsPersonnelTab({
       }
       return bVal.localeCompare(aVal);
     });
-  }, [persons, personsSortField, personsSortOrder]);
+  }, [persons, personsSearchQuery, personsSortField, personsSortOrder]);
 
   // Pagination helpers
-  const totalTeamsPages = Math.ceil(sortedTeams.length / ITEMS_PER_PAGE);
-  const totalPersonsPages = Math.ceil(sortedPersons.length / ITEMS_PER_PAGE);
+  const totalTeamsPages = Math.ceil(
+    filteredAndSortedTeams.length / ITEMS_PER_PAGE
+  );
+  const totalPersonsPages = Math.ceil(
+    filteredAndSortedPersons.length / ITEMS_PER_PAGE
+  );
 
-  const paginatedTeams = sortedTeams.slice(
+  const paginatedTeams = filteredAndSortedTeams.slice(
     teamsPage * ITEMS_PER_PAGE,
     (teamsPage + 1) * ITEMS_PER_PAGE
   );
 
-  const paginatedPersons = sortedPersons.slice(
+  const paginatedPersons = filteredAndSortedPersons.slice(
     personsPage * ITEMS_PER_PAGE,
     (personsPage + 1) * ITEMS_PER_PAGE
   );
@@ -102,7 +148,7 @@ export function TeamsPersonnelTab({
       setPersonsSortField(field);
       setPersonsSortOrder("asc");
     }
-    setPersonsPage(0); // Reset to first page when sorting changes
+    setPersonsPage(0);
   };
 
   const PaginationControls = ({ currentPage, totalPages, onPageChange }) => {
@@ -163,7 +209,23 @@ export function TeamsPersonnelTab({
               >
                 Créer une équipe
               </Button>
-              <div className="flex justify-end gap-2 mb-3">
+              <div className="flex gap-2 mb-2">
+                <div className="flex-1 relative">
+                  <Search
+                    size={14}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+                  <input
+                    type="text"
+                    value={teamsSearchQuery}
+                    onChange={(e) => {
+                      setTeamsSearchQuery(e.target.value);
+                      setTeamsPage(0);
+                    }}
+                    placeholder="Rechercher une équipe..."
+                    className="w-full pl-7 pr-2 py-1.5 text-xs border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-gray-400"
+                  />
+                </div>
                 <button
                   onClick={() => toggleTeamsSort("number")}
                   className={`px-2 py-1.5 text-xs rounded border flex items-center gap-1 ${
@@ -219,18 +281,26 @@ export function TeamsPersonnelTab({
                             <h3 className="font-medium text-sm text-gray-900">
                               Équipe {team.number} - {team.name}
                             </h3>
-                            {team.members && team.members.length > 0 && (
-                              <div className="mt-1">
-                                <p className="text-xs text-gray-500 truncate">
+                            <div className="mt-1">
+                              <p className="text-xs text-gray-500 truncate">
+                                {team.members && team.members.length > 0 ? (
+                                  <>
+                                    <span className="font-medium">
+                                      Membres ({team.members.length}):
+                                    </span>{" "}
+                                    {team.members
+                                      .map((m) =>
+                                        formatFullName(m.firstName, m.lastName)
+                                      )
+                                      .join(", ")}
+                                  </>
+                                ) : (
                                   <span className="font-medium">
-                                    Membres ({team.members.length}):
-                                  </span>{" "}
-                                  {team.members
-                                    .map((m) => `${m.firstName} ${m.lastName}`)
-                                    .join(", ")}
-                                </p>
-                              </div>
-                            )}
+                                    Aucun membre
+                                  </span>
+                                )}
+                              </p>
+                            </div>
                           </div>
                           <div className="flex gap-1 ml-2">
                             <button
@@ -291,7 +361,23 @@ export function TeamsPersonnelTab({
               >
                 Ajouter une personne
               </Button>
-              <div className="flex justify-end gap-2 mb-3">
+              <div className="flex gap-2 mb-2">
+                <div className="flex-1 relative">
+                  <Search
+                    size={14}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+                  <input
+                    type="text"
+                    value={personsSearchQuery}
+                    onChange={(e) => {
+                      setPersonsSearchQuery(e.target.value);
+                      setPersonsPage(0);
+                    }}
+                    placeholder="Rechercher une personne..."
+                    className="w-full pl-7 pr-2 py-1.5 text-xs border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-gray-400"
+                  />
+                </div>
                 <button
                   onClick={() => togglePersonsSort("lastName")}
                   className={`px-2 py-1.5 text-xs rounded border flex items-center gap-1 ${
@@ -347,7 +433,10 @@ export function TeamsPersonnelTab({
                         <div className="flex justify-between items-start">
                           <div className="flex-1 min-w-0">
                             <h3 className="font-medium text-sm text-gray-900 truncate">
-                              {person.firstName} {person.lastName}
+                              {formatFullName(
+                                person.firstName,
+                                person.lastName
+                              )}
                             </h3>
                             {(person.email || person.phone) && (
                               <div className="mt-1 space-y-0.5">
