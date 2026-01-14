@@ -1,9 +1,8 @@
 image: node:20
 
 stages:
-  - lint
+  - lint_test
   - build
-  - test
 
 variables:
   npm_config_cache: "$CI_PROJECT_DIR/.npm"
@@ -21,6 +20,8 @@ build:
   image: quay.io/buildah/stable:latest
   needs:
     - job: lint
+      artifacts: false
+    - job: test
       artifacts: false
   variables:
     STORAGE_DRIVER: vfs
@@ -61,7 +62,7 @@ build:
 # Lint
 # ------------------------
 lint:
-  stage: lint
+  stage: lint_test
   cache:
     - key: 
         files:
@@ -81,7 +82,7 @@ lint:
 # Test
 # ------------------------
 test:
-  stage: test
+  stage: lint_test
   # needs:
   #   - job: build:build
   #     artifacts: false
