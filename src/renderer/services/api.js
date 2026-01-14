@@ -349,6 +349,12 @@ const api = {
             equipmentId: data.equipmentId,
             lengthOptionId: data.lengthOptionId,
             quantity: data.quantity,
+            geometryGeoJson: data.geometry
+              ? typeof data.geometry === "string"
+                ? data.geometry
+                : JSON.stringify(data.geometry)
+              : null,
+            drawnLength: data.drawnLength || null,
           };
           point.equipments = point.equipments || [];
           point.equipments.push(equipmentEntry);
@@ -368,6 +374,16 @@ const api = {
           if (equip) {
             equip.lengthOptionId = data.lengthOptionId;
             equip.quantity = data.quantity;
+            if (data.geometry !== undefined) {
+              equip.geometryGeoJson = data.geometry
+                ? typeof data.geometry === "string"
+                  ? data.geometry
+                  : JSON.stringify(data.geometry)
+                : null;
+            }
+            if (data.drawnLength !== undefined) {
+              equip.drawnLength = data.drawnLength || null;
+            }
             console.log("Equipment updated:", equip);
             return Promise.resolve({ success: true, data: equip });
           }
@@ -402,12 +418,88 @@ const api = {
     getChronologicalLists: () => {
       if (!isElectronAvailable()) {
         // Return empty lists for non-electron environment
-        return Promise.resolve({ 
-          success: true, 
-          data: { installations: [], removals: [] } 
+        return Promise.resolve({
+          success: true,
+          data: { installations: [], removals: [] },
         });
       }
       return window.electronAPI.getChronologicalLists();
+    },
+  },
+
+  // Event API
+  event: {
+    getAll: () => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.getAll();
+    },
+    getById: (eventId) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.getById(eventId);
+    },
+    create: (eventData) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.create(eventData);
+    },
+    update: (eventId, eventData) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.update(eventId, eventData);
+    },
+    delete: (eventId) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.delete(eventId);
+    },
+    addMapPoint: (eventId, mapPointId, description) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.addMapPoint(
+        eventId,
+        mapPointId,
+        description
+      );
+    },
+    removeMapPoint: (eventId, mapPointId) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.removeMapPoint(eventId, mapPointId);
+    },
+    getPoints: (eventId) => {
+      if (!isElectronAvailable())
+        return Promise.reject(new Error("electronAPI not available"));
+      return window.electronAPI.event.getPoints(eventId);
+    },
+  },
+
+  // Vehicle operations
+  vehicle: {
+    add: (data) => {
+      if (!isElectronAvailable()) {
+        return Promise.reject(new Error("electronAPI not available"));
+      }
+      return window.electronAPI.vehicle.add(data);
+    },
+    update: (data) => {
+      if (!isElectronAvailable()) {
+        return Promise.reject(new Error("electronAPI not available"));
+      }
+      return window.electronAPI.vehicle.update(data);
+    },
+    remove: (vehicleId) => {
+      if (!isElectronAvailable()) {
+        return Promise.reject(new Error("electronAPI not available"));
+      }
+      return window.electronAPI.vehicle.remove(vehicleId);
+    },
+    getByEvent: (eventId) => {
+      if (!isElectronAvailable()) {
+        return Promise.reject(new Error("electronAPI not available"));
+      }
+      return window.electronAPI.vehicle.getByEvent(eventId);
     },
   },
 
@@ -416,13 +508,13 @@ const api = {
     get: async () => {
       if (!isElectronAvailable()) {
         console.log("Getting user preferences from memory");
-        const stored = localStorage.getItem('userPreferences');
+        const stored = localStorage.getItem("userPreferences");
         if (stored) {
           return Promise.resolve({ success: true, data: JSON.parse(stored) });
         }
         // Default preferences
-        const defaultPrefs = { id: 1, userId: 1, mapTileType: 'SATELLITE' };
-        localStorage.setItem('userPreferences', JSON.stringify(defaultPrefs));
+        const defaultPrefs = { id: 1, userId: 1, mapTileType: "SATELLITE" };
+        localStorage.setItem("userPreferences", JSON.stringify(defaultPrefs));
         return Promise.resolve({ success: true, data: defaultPrefs });
       }
       return window.electronAPI.getUserPreferences();
@@ -430,10 +522,156 @@ const api = {
     update: async (preferences) => {
       if (!isElectronAvailable()) {
         console.log("Updating user preferences in memory:", preferences);
-        localStorage.setItem('userPreferences', JSON.stringify(preferences));
+        localStorage.setItem("userPreferences", JSON.stringify(preferences));
         return Promise.resolve({ success: true, data: preferences });
       }
       return window.electronAPI.updateUserPreferences(preferences);
+    },
+  },
+
+  // Attention Point operations
+  attentionPoint: {
+    getAll: () => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, returning empty attention points"
+        );
+        return Promise.resolve({ success: true, data: [] });
+      }
+      return window.electronAPI.attentionPoint.getAll();
+    },
+    getByEvent: (eventId) => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, returning empty attention points"
+        );
+        return Promise.resolve({ success: true, data: [] });
+      }
+      return window.electronAPI.attentionPoint.getByEvent(eventId);
+    },
+    getById: (id) => {
+      if (!isElectronAvailable()) {
+        return Promise.resolve({
+          success: false,
+          error: "electronAPI not available",
+        });
+      }
+      return window.electronAPI.attentionPoint.getById(id);
+    },
+    create: (data) => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, cannot create attention point"
+        );
+        return Promise.resolve({
+          success: false,
+          error: "electronAPI not available",
+        });
+      }
+      return window.electronAPI.attentionPoint.create(data);
+    },
+    update: (data) => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, cannot update attention point"
+        );
+        return Promise.resolve({
+          success: false,
+          error: "electronAPI not available",
+        });
+      }
+      return window.electronAPI.attentionPoint.update(data);
+    },
+    delete: (id) => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, cannot delete attention point"
+        );
+        return Promise.resolve({
+          success: false,
+          error: "electronAPI not available",
+        });
+      }
+      return window.electronAPI.attentionPoint.delete(id);
+    },
+  },
+
+  // Equipment Action operations
+  equipmentAction: {
+    getAll: () => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, returning empty equipment actions"
+        );
+        return Promise.resolve({ success: true, data: [] });
+      }
+      return window.electronAPI.equipmentAction.getAll();
+    },
+    getByEvent: (eventId) => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, returning empty equipment actions"
+        );
+        return Promise.resolve({ success: true, data: [] });
+      }
+      return window.electronAPI.equipmentAction.getByEvent(eventId);
+    },
+    getByTeam: (teamId) => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, returning empty equipment actions"
+        );
+        return Promise.resolve({ success: true, data: [] });
+      }
+      return window.electronAPI.equipmentAction.getByTeam(teamId);
+    },
+    create: (actionData) => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, cannot create equipment action"
+        );
+        return Promise.resolve({
+          success: false,
+          error: "electronAPI not available",
+        });
+      }
+      return window.electronAPI.equipmentAction.create(actionData);
+    },
+    update: (actionId, actionData) => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, cannot update equipment action"
+        );
+        return Promise.resolve({
+          success: false,
+          error: "electronAPI not available",
+        });
+      }
+      return window.electronAPI.equipmentAction.update(actionId, actionData);
+    },
+    delete: (actionId) => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, cannot delete equipment action"
+        );
+        return Promise.resolve({
+          success: false,
+          error: "electronAPI not available",
+        });
+      }
+      return window.electronAPI.equipmentAction.delete(actionId);
+    },
+    complete: (actionId) => {
+      if (!isElectronAvailable()) {
+        console.warn(
+          "electronAPI not available, cannot complete equipment action"
+        );
+        return Promise.resolve({
+          success: false,
+          error: "electronAPI not available",
+        });
+      }
+      return window.electronAPI.equipmentAction.complete(actionId);
     },
   },
 };

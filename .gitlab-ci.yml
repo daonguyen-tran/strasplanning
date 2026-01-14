@@ -1,0 +1,108 @@
+image: node:20
+
+stages:
+  - lint_test
+  - build
+
+variables:
+  npm_config_cache: "$CI_PROJECT_DIR/.npm"
+  ELECTRON_CACHE: "$CI_PROJECT_DIR/.cache/electron"
+  ELECTRON_BUILDER_CACHE: "$CI_PROJECT_DIR/.cache/electron-builder"
+  WINEDEBUG: "-all"
+  MAP_URL: "https://seafile.unistra.fr/f/de5d8f6390204ba5bd70/?dl=1"
+
+# ------------------------
+# Build Docker
+# ------------------------
+
+build:
+  stage: build
+  image: quay.io/buildah/stable:latest
+  needs:
+    - job: lint
+      artifacts: false
+    - job: test
+      artifacts: false
+  variables:
+    STORAGE_DRIVER: vfs
+    BUILDAH_FORMAT: docker
+  cache:
+    - key: standard-tiles-v1
+      paths:
+        - tiles-data/standard.mbtiles
+      policy: pull-push
+  before_script:
+    # Login to GitLab container registry
+    - buildah login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - dnf install -y curl && dnf clean all
+  script:
+    - echo "Gestion de la map"
+    - mkdir -p tiles-data
+    - |
+      if [ ! -f tiles-data/standard.mbtiles ]; then
+        echo "Téléchargement de la map..."
+        curl -L "$MAP_URL" -o tiles-data/standard.mbtiles
+      else
+        echo "Map trouvée en cache"
+      fi
+
+    - echo "Build image with Buildah"
+    - buildah bud --format docker -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" -t "$CI_REGISTRY_IMAGE:latest" .
+    - echo "Push images"
+    - buildah push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - buildah push "$CI_REGISTRY_IMAGE:latest"
+
+  only:
+    - main
+    - dev
+    - tags
+
+
+# ------------------------
+# Lint
+# ------------------------
+lint:
+  stage: lint_test
+  cache:
+    - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+  script:
+    - npm install --force
+    - npx prisma generate
+    - echo "Lint du code"
+    - npm run lint || echo "Warnings détectés"
+  allow_failure: false
+
+# ------------------------
+# Test
+# ------------------------
+test:
+  stage: lint_test
+  # needs:
+  #   - job: build:build
+  #     artifacts: false
+  cache:
+    - key: 
+        files:
+          - package.json
+      paths:
+        - .npm
+        - node_modules/
+      policy: pull
+  script:
+    - npm install --force
+    - npx prisma generate
+    - echo "Exécution des tests"
+    - npm run test -- --watchAll=false --coverage
+  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+  artifacts:
+    when: always
+    paths:
+      - coverage/
+    expire_in: 30 days
+  allow_failure: false

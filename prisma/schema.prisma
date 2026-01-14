@@ -80,6 +80,8 @@ model MapPoint {
 
   // equipments placed on this point
   equipments PointEquipment[]
+  // vehicles placed on this point
+  vehicles   VehiclePlacement[]
   // photos attached to this point
   photos     PointPhoto[]
   // Events associated with this point
@@ -111,17 +113,59 @@ model PointEquipment {
 
   // quantity to place at this point
   quantity Int @default(1)
-  
+
+  // Optional polyligne geometry for linear equipment placement
+  geometryGeoJson String? // GeoJSON LineString
+  drawnLength     Float?  // total length (m) of the drawn line
+
   // Installation/Removal tracking
   installationDateTime DateTime?
   removalDateTime      DateTime?
-  
+
   // Linked event (optional)
   eventId Int?
   event   Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
 
+  // Actions (pose/depose) by teams
+  actions EquipmentAction[]
+
   @@index([pointId])
   @@index([equipmentId])
+  @@index([eventId])
+}
+
+model VehiclePlacement {
+  id      Int      @id @default(autoincrement())
+  pointId Int
+  point   MapPoint @relation(fields: [pointId], references: [id], onDelete: Cascade)
+
+  // Vehicle details
+  vehicleType   String  // e.g., "8m", "9.35m", etc.
+  vehicleLength Float   // length in meters
+  vehicleWidth  Float   // width in meters
+  rotation      Float   @default(0) // rotation angle in degrees
+
+  // Quantity (usually 1 for vehicles)
+  quantity Int @default(1)
+
+  // Geometry for the vehicle rectangle
+  geometryGeoJson String? // GeoJSON Polygon for the vehicle shape
+
+  // Installation/Removal tracking
+  installationDateTime DateTime?
+  removalDateTime      DateTime?
+
+  // Linked event (required for vehicles)
+  eventId Int
+  event   Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  // Actions (POSE/DEPOSE)
+  actions EquipmentAction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([pointId])
   @@index([eventId])
 }
 
@@ -190,18 +234,20 @@ model Event {
 
   geometries EventGeometry[]
   points     EventMapPoint[]
-  teams      Team[]
+  teams      EventTeam[]
   equipments PointEquipment[]
+  attentionPoints AttentionPoint[]
+  vehicles   VehiclePlacement[]
 }
 
 model EventGeometry {
   id          Int      @id @default(autoincrement())
   eventId     Int
   event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  type        String   // 'Polygon', 'LineString', 'Point', etc.
+  type        String // 'Polygon', 'LineString', 'Point', etc.
   name        String?
   color       String   @default("#3B82F6")
-  geoJsonData String   // Stored as JSON string
+  geoJsonData String // Stored as JSON string
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -223,39 +269,100 @@ model EventMapPoint {
   @@index([mapPointId])
 }
 
-// ===== TEAM MANAGEMENT =====
-
-model Team {
-  id        Int          @id @default(autoincrement())
-  number    String       @unique // Numéro d'équipe (ex: "1", "2", "A", "B")
-  name      String       // Nom de l'équipe
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-
-  members   TeamMember[]
-  events    Event[]
-}
+// ===== PERSON & TEAM MANAGEMENT =====
 
 model Person {
-  id        Int          @id @default(autoincrement())
+  id        Int      @id @default(autoincrement())
   firstName String
   lastName  String
-  email     String?      @unique
+  email     String?  @unique
   phone     String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  teams     TeamMember[]
+  teams TeamMember[]
+}
+
+model Team {
+  id        Int      @id @default(autoincrement())
+  number    String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members    TeamMember[]
+  events     EventTeam[]
+  equipmentActions EquipmentAction[]
+
+  @@index([number])
 }
 
 model TeamMember {
-  teamId    Int
-  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  personId  Int
-  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
-  joinedAt  DateTime @default(now())
+  id       Int    @id @default(autoincrement())
+  teamId   Int
+  team     Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  personId Int
+  person   Person @relation(fields: [personId], references: [id], onDelete: Cascade)
 
-  @@id([teamId, personId])
+  @@unique([teamId, personId])
   @@index([teamId])
   @@index([personId])
+}
+
+// ===== EVENT & TEAM MANAGEMENT =====
+
+model EventTeam {
+  id      Int      @id @default(autoincrement())
+  eventId Int
+  event   Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  teamId  Int
+  team    Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  addedAt DateTime @default(now())
+
+  @@unique([eventId, teamId])
+  @@index([eventId])
+  @@index([teamId])
+}
+
+// ===== EQUIPMENT ACTIONS (POSE/DEPOSE) =====
+
+enum ActionType {
+  POSE
+  DEPOSE
+}
+
+model EquipmentAction {
+  id                   Int      @id @default(autoincrement())
+  pointEquipmentId     Int?
+  pointEquipment       PointEquipment? @relation(fields: [pointEquipmentId], references: [id], onDelete: Cascade)
+  vehiclePlacementId   Int?
+  vehiclePlacement     VehiclePlacement? @relation(fields: [vehiclePlacementId], references: [id], onDelete: Cascade)
+  teamId               Int
+  team                 Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  actionType           ActionType
+  scheduledDateTime    DateTime?
+  completedDateTime    DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([pointEquipmentId])
+  @@index([vehiclePlacementId])
+  @@index([teamId])
+  @@index([actionType])
+}
+
+// ===== ATTENTION POINTS =====
+
+model AttentionPoint {
+  id          Int      @id @default(autoincrement())
+  lat         Float
+  lng         Float
+  description String
+  icon        String   @default("AlertTriangle") // Icon name
+  eventId     Int?
+  event       Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([eventId])
 }

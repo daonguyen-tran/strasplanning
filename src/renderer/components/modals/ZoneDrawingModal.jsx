@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { X, Save, MapPin, Route, Shield, HelpCircle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Save, MapPin, Route } from 'lucide-react';
+import { Input } from '../ui/Input';
 
 // Couleurs pastel prédéfinies
 const PASTEL_COLORS = [
@@ -15,17 +16,22 @@ const PASTEL_COLORS = [
 const GEOMETRY_TYPES = [
   { value: 'ZONE', label: 'Zone', icon: MapPin, description: 'Zone de couverture générale' },
   { value: 'PATH', label: 'Parcours', icon: Route, description: 'Tracé (course, parcours, défilé)' },
-  { value: 'PERIMETER', label: 'Périmètre de sécurité', icon: Shield, description: 'Zone de sécurité ou accès restreint' },
-  { value: 'OTHER', label: 'Autre', icon: HelpCircle, description: 'Autre type de zone' },
 ];
 
 /**
  * ZoneDrawingModal - Modal to name and color a newly drawn zone
  */
-export default function ZoneDrawingModal({ isOpen, onClose, onSave, coordinates }) {
+export default function ZoneDrawingModal({ isOpen, onClose, onSave, coordinates, initialType = 'ZONE' }) {
   const [zoneName, setZoneName] = useState('');
   const [zoneColor, setZoneColor] = useState('#FFB3BA');
-  const [zoneType, setZoneType] = useState('ZONE');
+  const [zoneType, setZoneType] = useState(initialType);
+
+  // Update zoneType when initialType changes
+  useEffect(() => {
+    if (isOpen) {
+      setZoneType(initialType);
+    }
+  }, [isOpen, initialType]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -65,53 +71,15 @@ export default function ZoneDrawingModal({ isOpen, onClose, onSave, coordinates 
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
-              Type de zone *
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {GEOMETRY_TYPES.map((type) => {
-                const Icon = type.icon;
-                const isSelected = zoneType === type.value;
-                return (
-                  <button
-                    key={type.value}
-                    type="button"
-                    onClick={() => setZoneType(type.value)}
-                    className={`flex items-center gap-2 p-3 rounded-lg border-2 transition-all text-left ${isSelected
-                        ? 'border-gray-900 bg-gray-50'
-                        : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                  >
-                    <Icon size={18} className={isSelected ? 'text-gray-900' : 'text-gray-400'} />
-                    <div>
-                      <div className={`text-sm font-medium ${isSelected ? 'text-gray-900' : 'text-gray-700'}`}>
-                        {type.label}
-                      </div>
-                      <div className="text-xs text-gray-500 hidden sm:block">
-                        {type.description}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
-              Nom de la zone *
-            </label>
-            <input
-              type="text"
-              required
-              value={zoneName}
-              onChange={(e) => setZoneName(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-500 focus:border-transparent text-sm"
-              placeholder="Ex: Zone Rouge, Zone A, Stands..."
-              autoFocus
-            />
-          </div>
+          <Input
+            label="Nom de la zone *"
+            required
+            value={zoneName}
+            onChange={(e) => setZoneName(e.target.value)}
+            placeholder="Ex: Zone Rouge, Zone A, Stands..."
+            maxLength={80}
+            autoFocus
+          />
 
           <div>
             <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
@@ -123,11 +91,10 @@ export default function ZoneDrawingModal({ isOpen, onClose, onSave, coordinates 
                   key={color}
                   type="button"
                   onClick={() => setZoneColor(color)}
-                  className={`w-6 h-6 rounded-md border-2 transition-all ${
-                    zoneColor === color 
-                      ? 'border-gray-800 scale-110 ring-2 ring-gray-300' 
+                  className={`w-6 h-6 rounded-md border-2 transition-all ${zoneColor === color
+                      ? 'border-gray-800 scale-110 ring-2 ring-gray-300'
                       : 'border-gray-200 hover:border-gray-400'
-                  }`}
+                    }`}
                   style={{ backgroundColor: color }}
                   title={color}
                 />

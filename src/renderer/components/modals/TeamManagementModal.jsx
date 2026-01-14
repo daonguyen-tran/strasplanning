@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import './TeamManagementModal.css';
-import api from '../../services/api';
+import React, { useState, useEffect } from "react";
+import "./TeamManagementModal.css";
+import api from "../../services/api";
+import { formatFullName } from "../../utils/formatters";
 
 export const TeamManagementModal = ({ isOpen, onClose }) => {
-  const [activeTab, setActiveTab] = useState('employees'); // 'employees' ou 'teams'
+  const [activeTab, setActiveTab] = useState("employees"); // 'employees' ou 'teams'
   const [employees, setEmployees] = useState([]);
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -15,8 +16,17 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
   const [selectedTeam, setSelectedTeam] = useState(null); // Pour afficher les détails
   const [formMode, setFormMode] = useState(null); // null, 'create', 'edit'
 
-  const [employeeForm, setEmployeeForm] = useState({ firstName: '', lastName: '', email: '', phone: '' });
-  const [teamForm, setTeamForm] = useState({ number: '', name: '', members: [] });
+  const [employeeForm, setEmployeeForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+  });
+  const [teamForm, setTeamForm] = useState({
+    number: "",
+    name: "",
+    members: [],
+  });
   const [availableEmployees, setAvailableEmployees] = useState([]);
 
   // Load employees
@@ -27,10 +37,10 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
       if (result.success) {
         setEmployees(result.data || []);
       } else {
-        setError('Erreur lors du chargement des employés');
+        setError("Erreur lors du chargement des employés");
       }
     } catch (err) {
-      setError('Erreur lors du chargement des employés');
+      setError("Erreur lors du chargement des employés");
       console.error(err);
     } finally {
       setLoading(false);
@@ -45,10 +55,10 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
       if (result.success) {
         setTeams(result.data || []);
       } else {
-        setError('Erreur lors du chargement des équipes');
+        setError("Erreur lors du chargement des équipes");
       }
     } catch (err) {
-      setError('Erreur lors du chargement des équipes');
+      setError("Erreur lors du chargement des équipes");
       console.error(err);
     } finally {
       setLoading(false);
@@ -59,7 +69,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
   useEffect(() => {
     if (isOpen) {
       setError(null);
-      if (activeTab === 'employees') {
+      if (activeTab === "employees") {
         loadEmployees();
       } else {
         loadTeams();
@@ -70,31 +80,31 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
 
   // Employee handlers
   const handleNewEmployee = () => {
-    setEmployeeForm({ firstName: '', lastName: '', email: '', phone: '' });
+    setEmployeeForm({ firstName: "", lastName: "", email: "", phone: "" });
     setEditingEmployee(null);
-    setFormMode('create');
+    setFormMode("create");
   };
 
   const handleEditEmployee = (employee) => {
     setEmployeeForm({
       firstName: employee.firstName,
       lastName: employee.lastName,
-      email: employee.email || '',
-      phone: employee.phone || '',
+      email: employee.email || "",
+      phone: employee.phone || "",
     });
     setEditingEmployee(employee);
-    setFormMode('edit');
+    setFormMode("edit");
   };
 
   const handleSaveEmployee = async () => {
     if (!employeeForm.firstName.trim() || !employeeForm.lastName.trim()) {
-      setError('Veuillez remplir tous les champs obligatoires');
+      setError("Veuillez remplir tous les champs obligatoires");
       return;
     }
 
     try {
       let result;
-      if (formMode === 'create') {
+      if (formMode === "create") {
         result = await api.employee.create({
           firstName: employeeForm.firstName.trim(),
           lastName: employeeForm.lastName.trim(),
@@ -114,16 +124,16 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
         setFormMode(null);
         loadEmployees();
       } else {
-        setError(result.error || 'Erreur lors de la sauvegarde');
+        setError(result.error || "Erreur lors de la sauvegarde");
       }
     } catch (err) {
-      setError('Erreur lors de la sauvegarde');
+      setError("Erreur lors de la sauvegarde");
       console.error(err);
     }
   };
 
   const handleDeleteEmployee = async (employeeId) => {
-    if (!window.confirm('Êtes-vous sûr de vouloir supprimer cet employé ?')) {
+    if (!window.confirm("Êtes-vous sûr de vouloir supprimer cet employé ?")) {
       return;
     }
 
@@ -132,19 +142,19 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
       if (result.success) {
         loadEmployees();
       } else {
-        setError(result.error || 'Erreur lors de la suppression');
+        setError(result.error || "Erreur lors de la suppression");
       }
     } catch (err) {
-      setError('Erreur lors de la suppression');
+      setError("Erreur lors de la suppression");
       console.error(err);
     }
   };
 
   // Team handlers
   const handleNewTeam = () => {
-    setTeamForm({ number: '', name: '', members: [] });
+    setTeamForm({ number: "", name: "", members: [] });
     setEditingTeam(null);
-    setFormMode('create');
+    setFormMode("create");
   };
 
   const handleEditTeam = (team) => {
@@ -154,18 +164,18 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
       members: team.members || [],
     });
     setEditingTeam(team);
-    setFormMode('edit');
+    setFormMode("edit");
   };
 
   const handleSaveTeam = async () => {
     if (!teamForm.number || !teamForm.name.trim()) {
-      setError('Veuillez remplir tous les champs');
+      setError("Veuillez remplir tous les champs");
       return;
     }
 
     try {
       let result;
-      if (formMode === 'create') {
+      if (formMode === "create") {
         result = await api.team.create({
           number: parseInt(teamForm.number),
           name: teamForm.name.trim(),
@@ -183,16 +193,16 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
         setFormMode(null);
         loadTeams();
       } else {
-        setError(result.error || 'Erreur lors de la sauvegarde');
+        setError(result.error || "Erreur lors de la sauvegarde");
       }
     } catch (err) {
-      setError('Erreur lors de la sauvegarde');
+      setError("Erreur lors de la sauvegarde");
       console.error(err);
     }
   };
 
   const handleDeleteTeam = async (teamId) => {
-    if (!window.confirm('Êtes-vous sûr de vouloir supprimer cette équipe ?')) {
+    if (!window.confirm("Êtes-vous sûr de vouloir supprimer cette équipe ?")) {
       return;
     }
 
@@ -201,10 +211,10 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
       if (result.success) {
         loadTeams();
       } else {
-        setError(result.error || 'Erreur lors de la suppression');
+        setError(result.error || "Erreur lors de la suppression");
       }
     } catch (err) {
-      setError('Erreur lors de la suppression');
+      setError("Erreur lors de la suppression");
       console.error(err);
     }
   };
@@ -227,10 +237,10 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
   return (
     <>
       <div
-        className={`team-management-overlay ${isOpen ? 'open' : ''}`}
+        className={`team-management-overlay ${isOpen ? "open" : ""}`}
         onClick={onClose}
       />
-      <div className={`team-management-modal ${isOpen ? 'open' : ''}`}>
+      <div className={`team-management-modal ${isOpen ? "open" : ""}`}>
         <div className="team-management-header">
           <h2>Gestion des équipes & employés</h2>
           <button className="close-btn" onClick={onClose}>
@@ -240,14 +250,14 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
 
         <div className="team-management-tabs">
           <button
-            className={`tab-btn ${activeTab === 'employees' ? 'active' : ''}`}
-            onClick={() => setActiveTab('employees')}
+            className={`tab-btn ${activeTab === "employees" ? "active" : ""}`}
+            onClick={() => setActiveTab("employees")}
           >
             Employés
           </button>
           <button
-            className={`tab-btn ${activeTab === 'teams' ? 'active' : ''}`}
-            onClick={() => setActiveTab('teams')}
+            className={`tab-btn ${activeTab === "teams" ? "active" : ""}`}
+            onClick={() => setActiveTab("teams")}
           >
             Équipes
           </button>
@@ -257,11 +267,14 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
 
         <div className="team-management-content">
           {/* EMPLOYEES TAB */}
-          {activeTab === 'employees' && (
+          {activeTab === "employees" && (
             <div className="employees-section">
               {formMode === null ? (
                 <>
-                  <button className="btn btn-primary" onClick={handleNewEmployee}>
+                  <button
+                    className="btn btn-primary"
+                    onClick={handleNewEmployee}
+                  >
                     + Nouvel employé
                   </button>
 
@@ -274,9 +287,19 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                       employees.map((emp) => (
                         <div key={emp.id} className="employee-item">
                           <div className="employee-info">
-                            <strong>{emp.firstName} {emp.lastName}</strong>
-                            {emp.email && <div className="employee-detail">📧 {emp.email}</div>}
-                            {emp.phone && <div className="employee-detail">📱 {emp.phone}</div>}
+                            <strong>
+                              {formatFullName(emp.firstName, emp.lastName)}
+                            </strong>
+                            {emp.email && (
+                              <div className="employee-detail">
+                                📧 {emp.email}
+                              </div>
+                            )}
+                            {emp.phone && (
+                              <div className="employee-detail">
+                                📱 {emp.phone}
+                              </div>
+                            )}
                           </div>
                           <div className="employee-actions">
                             <button
@@ -300,7 +323,9 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
               ) : (
                 <div className="form-section">
                   <h3>
-                    {formMode === 'create' ? 'Nouvel employé' : 'Modifier employé'}
+                    {formMode === "create"
+                      ? "Nouvel employé"
+                      : "Modifier employé"}
                   </h3>
                   <div className="form-group">
                     <label>Prénom *</label>
@@ -314,6 +339,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         })
                       }
                       placeholder="Prénom"
+                      maxLength={80}
                     />
                   </div>
                   <div className="form-group">
@@ -328,6 +354,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         })
                       }
                       placeholder="Nom"
+                      maxLength={80}
                     />
                   </div>
                   <div className="form-group">
@@ -342,6 +369,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         })
                       }
                       placeholder="Email"
+                      maxLength={120}
                     />
                   </div>
                   <div className="form-group">
@@ -356,10 +384,14 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         })
                       }
                       placeholder="Téléphone"
+                      maxLength={20}
                     />
                   </div>
                   <div className="form-actions">
-                    <button className="btn btn-primary" onClick={handleSaveEmployee}>
+                    <button
+                      className="btn btn-primary"
+                      onClick={handleSaveEmployee}
+                    >
                       Mettre à jour
                     </button>
                     <button
@@ -375,7 +407,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
           )}
 
           {/* TEAMS TAB */}
-          {activeTab === 'teams' && (
+          {activeTab === "teams" && (
             <div className="teams-section">
               {formMode === null && !selectedTeam ? (
                 <>
@@ -394,10 +426,12 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                           <div
                             className="team-info"
                             onClick={() => setSelectedTeam(team)}
-                            style={{ cursor: 'pointer' }}
+                            style={{ cursor: "pointer" }}
                           >
                             <div className="team-header">
-                              <strong>Équipe {team.number}: {team.name}</strong>
+                              <strong>
+                                Équipe {team.number}: {team.name}
+                              </strong>
                             </div>
                             <div className="team-members">
                               {team.members && team.members.length > 0 ? (
@@ -405,7 +439,9 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                                   {team.members.length} membre(s)
                                 </div>
                               ) : (
-                                <div className="members-count">Aucun membre</div>
+                                <div className="members-count">
+                                  Aucun membre
+                                </div>
                               )}
                             </div>
                           </div>
@@ -433,12 +469,14 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                   <button
                     className="btn btn-secondary"
                     onClick={() => setSelectedTeam(null)}
-                    style={{ marginBottom: '15px', width: '100%' }}
+                    style={{ marginBottom: "15px", width: "100%" }}
                   >
                     ← Retour aux équipes
                   </button>
                   <div className="team-details-header">
-                    <h3>Équipe {selectedTeam.number}: {selectedTeam.name}</h3>
+                    <h3>
+                      Équipe {selectedTeam.number}: {selectedTeam.name}
+                    </h3>
                   </div>
                   <div className="team-details-content">
                     <h4>Membres ({selectedTeam.members?.length || 0})</h4>
@@ -446,21 +484,39 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                       <ul className="team-members-list">
                         {selectedTeam.members.map((member) => (
                           <li key={member.id} className="team-member-item">
-                            <strong>{member.firstName} {member.lastName}</strong>
-                            {member.email && <div className="member-email">📧 {member.email}</div>}
-                            {member.phone && <div className="member-phone">📱 {member.phone}</div>}
+                            <strong>
+                              {formatFullName(
+                                member.firstName,
+                                member.lastName
+                              )}
+                            </strong>
+                            {member.email && (
+                              <div className="member-email">
+                                📧 {member.email}
+                              </div>
+                            )}
+                            {member.phone && (
+                              <div className="member-phone">
+                                📱 {member.phone}
+                              </div>
+                            )}
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="no-members">Aucun membre dans cette équipe</p>
+                      <p className="no-members">
+                        Aucun membre dans cette équipe
+                      </p>
                     )}
                   </div>
-                  <div className="team-details-actions" style={{ marginTop: '20px' }}>
+                  <div
+                    className="team-details-actions"
+                    style={{ marginTop: "20px" }}
+                  >
                     <button
                       className="btn btn-primary"
                       onClick={() => handleEditTeam(selectedTeam)}
-                      style={{ marginBottom: '10px' }}
+                      style={{ marginBottom: "10px" }}
                     >
                       Modifier l'équipe
                     </button>
@@ -483,12 +539,14 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                       setFormMode(null);
                       setEditingTeam(null);
                     }}
-                    style={{ marginBottom: '15px', width: '100%' }}
+                    style={{ marginBottom: "15px", width: "100%" }}
                   >
                     ← Retour
                   </button>
                   <h3>
-                    {formMode === 'create' ? 'Nouvelle équipe' : 'Modifier équipe'}
+                    {formMode === "create"
+                      ? "Nouvelle équipe"
+                      : "Modifier équipe"}
                   </h3>
                   <div className="form-group">
                     <label>Numéro d'équipe</label>
@@ -499,6 +557,8 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         setTeamForm({ ...teamForm, number: e.target.value })
                       }
                       placeholder="Numéro"
+                      maxLength={6}
+                      max={999999}
                     />
                   </div>
                   <div className="form-group">
@@ -510,15 +570,14 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                         setTeamForm({ ...teamForm, name: e.target.value })
                       }
                       placeholder="Nom"
+                      maxLength={120}
                     />
                   </div>
                   <div className="form-group">
                     <label>Membres</label>
                     <div className="members-select">
                       {employees.length === 0 ? (
-                        <p className="no-employees">
-                          Aucun employé disponible
-                        </p>
+                        <p className="no-employees">Aucun employé disponible</p>
                       ) : (
                         employees.map((emp) => (
                           <label key={emp.id} className="member-checkbox">
@@ -530,7 +589,7 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                               onChange={() => handleToggleMember(emp)}
                             />
                             <span>
-                              {emp.firstName} {emp.lastName}
+                              {formatFullName(emp.firstName, emp.lastName)}
                             </span>
                           </label>
                         ))
@@ -538,7 +597,10 @@ export const TeamManagementModal = ({ isOpen, onClose }) => {
                     </div>
                   </div>
                   <div className="form-actions">
-                    <button className="btn btn-primary" onClick={handleSaveTeam}>
+                    <button
+                      className="btn btn-primary"
+                      onClick={handleSaveTeam}
+                    >
                       Mettre à jour
                     </button>
                     <button

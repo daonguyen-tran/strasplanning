@@ -1,12 +1,12 @@
-const { ipcMain } = require('electron');
-const { getPrismaClient } = require('../services/database');
+const { ipcMain } = require("electron");
+const { getPrismaClient } = require("../services/database");
 
 /**
  * Register all person-related IPC handlers
  */
 function registerPersonHandlers() {
   // Get all persons
-  ipcMain.handle('person:getAll', async () => {
+  ipcMain.handle("person:getAll", async () => {
     try {
       const prisma = getPrismaClient();
       if (!prisma) {
@@ -20,27 +20,24 @@ function registerPersonHandlers() {
             },
           },
         },
-        orderBy: [
-          { lastName: 'asc' },
-          { firstName: 'asc' },
-        ],
+        orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
       });
 
       // Flatten teams for frontend compatibility
-      const personsWithTeams = persons.map(person => ({
+      const personsWithTeams = persons.map((person) => ({
         ...person,
-        teams: person.teams.map(tm => tm.team),
+        teams: person.teams.map((tm) => tm.team),
       }));
 
       return { success: true, data: personsWithTeams };
     } catch (error) {
-      console.error('Error fetching persons:', error);
+      console.error("Error fetching persons:", error);
       return { success: false, error: error.message };
     }
   });
 
   // Create person
-  ipcMain.handle('person:create', async (event, personData) => {
+  ipcMain.handle("person:create", async (event, personData) => {
     try {
       const prisma = getPrismaClient();
       if (!prisma) {
@@ -51,7 +48,7 @@ function registerPersonHandlers() {
       if (!firstName?.trim() || !lastName?.trim()) {
         return {
           success: false,
-          error: 'Le prénom et le nom sont obligatoires',
+          error: "Le prénom et le nom sont obligatoires",
         };
       }
 
@@ -66,11 +63,11 @@ function registerPersonHandlers() {
 
       return { success: true, data: person };
     } catch (error) {
-      console.error('Error creating person:', error);
-      if (error.code === 'P2002') {
+      console.error("Error creating person:", error);
+      if (error.code === "P2002") {
         return {
           success: false,
-          error: 'Cet email est déjà utilisé',
+          error: "Cet email est déjà utilisé",
         };
       }
       return { success: false, error: error.message };
@@ -78,7 +75,7 @@ function registerPersonHandlers() {
   });
 
   // Update person
-  ipcMain.handle('person:update', async (event, personId, personData) => {
+  ipcMain.handle("person:update", async (event, personId, personData) => {
     try {
       const prisma = getPrismaClient();
       if (!prisma) {
@@ -89,7 +86,7 @@ function registerPersonHandlers() {
       if (!firstName?.trim() || !lastName?.trim()) {
         return {
           success: false,
-          error: 'Le prénom et le nom sont obligatoires',
+          error: "Le prénom et le nom sont obligatoires",
         };
       }
 
@@ -105,11 +102,11 @@ function registerPersonHandlers() {
 
       return { success: true, data: person };
     } catch (error) {
-      console.error('Error updating person:', error);
-      if (error.code === 'P2002') {
+      console.error("Error updating person:", error);
+      if (error.code === "P2002") {
         return {
           success: false,
-          error: 'Cet email est déjà utilisé',
+          error: "Cet email est déjà utilisé",
         };
       }
       return { success: false, error: error.message };
@@ -117,13 +114,14 @@ function registerPersonHandlers() {
   });
 
   // Delete person
-  ipcMain.handle('person:delete', async (event, personId) => {
+  ipcMain.handle("person:delete", async (event, personId) => {
     try {
       const prisma = getPrismaClient();
       if (!prisma) {
         return { success: false, error: "Database not initialized" };
       }
-      // First remove from all teams
+
+      // First remove from all teams (TeamMember has onDelete: Cascade, but let's be explicit)
       await prisma.teamMember.deleteMany({
         where: { personId },
       });
@@ -135,13 +133,13 @@ function registerPersonHandlers() {
 
       return { success: true };
     } catch (error) {
-      console.error('Error deleting person:', error);
+      console.error("Error deleting person:", error);
       return { success: false, error: error.message };
     }
   });
 
   // Get person by ID
-  ipcMain.handle('person:getById', async (event, personId) => {
+  ipcMain.handle("person:getById", async (event, personId) => {
     try {
       const prisma = getPrismaClient();
       if (!prisma) {
@@ -150,27 +148,27 @@ function registerPersonHandlers() {
       const person = await prisma.person.findUnique({
         where: { id: personId },
         include: {
-          teams: {
+          events: {
             include: {
-              team: true,
+              event: true,
             },
           },
         },
       });
 
       if (!person) {
-        return { success: false, error: 'Personne non trouvée' };
+        return { success: false, error: "Personne non trouvée" };
       }
 
       return {
         success: true,
         data: {
           ...person,
-          teams: person.teams.map(tm => tm.team),
+          events: person.events.map((ep) => ep.event),
         },
       };
     } catch (error) {
-      console.error('Error fetching person:', error);
+      console.error("Error fetching person:", error);
       return { success: false, error: error.message };
     }
   });

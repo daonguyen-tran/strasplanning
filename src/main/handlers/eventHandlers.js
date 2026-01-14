@@ -34,9 +34,13 @@ function registerEventHandlers() {
           },
           teams: {
             include: {
-              members: {
+              team: {
                 include: {
-                  person: true,
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
                 },
               },
             },
@@ -46,7 +50,17 @@ function registerEventHandlers() {
           startDate: "desc",
         },
       });
-      return { success: true, data: events };
+
+      // Flatten teams structure
+      const eventsWithTeams = events.map((event) => ({
+        ...event,
+        teams: event.teams.map((et) => ({
+          ...et.team,
+          members: et.team.members.map((m) => m.person),
+        })),
+      }));
+
+      return { success: true, data: eventsWithTeams };
     } catch (error) {
       console.error("Error fetching events:", error);
       return { success: false, error: error.message };
@@ -71,23 +85,98 @@ function registerEventHandlers() {
               lengthOption: true,
               point: {
                 include: {
-                  photos: true
-                }
+                  photos: true,
+                },
               }, // Include the map point
+              actions: {
+                include: {
+                  team: {
+                    include: {
+                      members: {
+                        include: {
+                          person: true,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          // Load vehicles directly linked to this event
+          vehicles: {
+            include: {
+              point: {
+                include: {
+                  photos: true,
+                },
+              }, // Include the map point
+              actions: {
+                include: {
+                  team: {
+                    include: {
+                      members: {
+                        include: {
+                          person: true,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
             },
           },
           teams: {
             include: {
-              members: {
+              team: {
                 include: {
-                  person: true,
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
                 },
               },
             },
           },
         },
       });
-      return { success: true, data: eventData };
+
+      // Flatten teams and actions structure
+      const eventWithTeams = {
+        ...eventData,
+        teams:
+          eventData?.teams.map((et) => ({
+            ...et.team,
+            members: et.team.members.map((m) => m.person),
+          })) || [],
+        equipments:
+          eventData?.equipments.map((eq) => ({
+            ...eq,
+            actions: eq.actions.map((action) => ({
+              ...action,
+              team: {
+                ...action.team,
+                members: action.team.members.map((m) => m.person),
+              },
+            })),
+          })) || [],
+        vehicles:
+          eventData?.vehicles.map((v) => ({
+            ...v,
+            actions: v.actions
+              ? v.actions.map((action) => ({
+                  ...action,
+                  team: {
+                    ...action.team,
+                    members: action.team.members.map((m) => m.person),
+                  },
+                }))
+              : [],
+          })) || [],
+      };
+
+      return { success: true, data: eventWithTeams };
     } catch (error) {
       console.error("Error fetching event:", error);
       return { success: false, error: error.message };
@@ -101,7 +190,14 @@ function registerEventHandlers() {
       if (!prisma) {
         return { success: false, error: "Database not initialized" };
       }
-      const { name, startDate, endDate, description, geometries = [], teamIds = [] } = eventData;
+      const {
+        name,
+        startDate,
+        endDate,
+        description,
+        geometries = [],
+        teamIds = [],
+      } = eventData;
 
       const newEvent = await prisma.event.create({
         data: {
@@ -113,20 +209,39 @@ function registerEventHandlers() {
             create: geometries.map((geom) => ({
               type: geom.type,
               name: geom.name,
-              color: geom.color || '#3B82F6',
+              color: geom.color || "#3B82F6",
               geoJsonData: JSON.stringify(geom.geoJson),
             })),
           },
-          teams: teamIds.length > 0 ? {
-            connect: teamIds.map((id) => ({ id })),
-          } : undefined,
         },
         include: {
           geometries: true,
-          teams: true,
+          teams: {
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       });
-      return { success: true, data: newEvent };
+
+      // Flatten teams structure
+      const eventWithTeams = {
+        ...newEvent,
+        teams: newEvent.teams.map((et) => ({
+          ...et.team,
+          members: et.team.members.map((m) => m.person),
+        })),
+      };
+
+      return { success: true, data: eventWithTeams };
     } catch (error) {
       console.error("Error creating event:", error);
       return { success: false, error: error.message };
@@ -140,7 +255,7 @@ function registerEventHandlers() {
       if (!prisma) {
         return { success: false, error: "Database not initialized" };
       }
-      const { name, startDate, endDate, description, geometries, teamIds } = eventData;
+      const { name, startDate, endDate, description, geometries } = eventData;
 
       const updateData = {
         ...(name && { name }),
@@ -156,30 +271,17 @@ function registerEventHandlers() {
           where: { eventId },
         });
         // Create new geometries (only those with valid geoJson)
-        const validGeometries = geometries.filter(geom => geom.geoJson);
+        const validGeometries = geometries.filter((geom) => geom.geoJson);
         if (validGeometries.length > 0) {
           updateData.geometries = {
             create: validGeometries.map((geom) => ({
               type: geom.type,
               name: geom.name,
-              color: geom.color || '#3B82F6',
+              color: geom.color || "#3B82F6",
               geoJsonData: JSON.stringify(geom.geoJson),
             })),
           };
         }
-      }
-
-      // Handle teams update if provided
-      if (teamIds) {
-        // Disconnect all existing teams
-        const existingTeams = await prisma.event.findUnique({
-          where: { id: eventId },
-          include: { teams: true },
-        });
-        updateData.teams = {
-          disconnect: existingTeams.teams.map((t) => ({ id: t.id })),
-          connect: teamIds.map((id) => ({ id })),
-        };
       }
 
       const updatedEvent = await prisma.event.update({
@@ -187,12 +289,33 @@ function registerEventHandlers() {
         data: updateData,
         include: {
           geometries: true,
-          teams: true,
+          teams: {
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
           points: true,
         },
       });
 
-      return { success: true, data: updatedEvent };
+      // Flatten teams structure
+      const eventWithTeams = {
+        ...updatedEvent,
+        teams: updatedEvent.teams.map((et) => ({
+          ...et.team,
+          members: et.team.members.map((m) => m.person),
+        })),
+      };
+
+      return { success: true, data: eventWithTeams };
     } catch (error) {
       console.error("Error updating event:", error);
       return { success: false, error: error.message };
@@ -217,37 +340,40 @@ function registerEventHandlers() {
   });
 
   // Add map point to event
-  ipcMain.handle("event:addMapPoint", async (event, eventId, mapPointId, description) => {
-    try {
-      const prisma = getPrismaClient();
-      if (!prisma) {
-        return { success: false, error: "Database not initialized" };
-      }
-      const eventMapPoint = await prisma.eventMapPoint.create({
-        data: {
-          eventId,
-          mapPointId,
-          description,
-        },
-        include: {
-          mapPoint: {
-            include: {
-              equipments: {
-                include: {
-                  equipment: true,
-                  lengthOption: true,
+  ipcMain.handle(
+    "event:addMapPoint",
+    async (event, eventId, mapPointId, description) => {
+      try {
+        const prisma = getPrismaClient();
+        if (!prisma) {
+          return { success: false, error: "Database not initialized" };
+        }
+        const eventMapPoint = await prisma.eventMapPoint.create({
+          data: {
+            eventId,
+            mapPointId,
+            description,
+          },
+          include: {
+            mapPoint: {
+              include: {
+                equipments: {
+                  include: {
+                    equipment: true,
+                    lengthOption: true,
+                  },
                 },
               },
             },
           },
-        },
-      });
-      return { success: true, data: eventMapPoint };
-    } catch (error) {
-      console.error("Error adding map point to event:", error);
-      return { success: false, error: error.message };
+        });
+        return { success: true, data: eventMapPoint };
+      } catch (error) {
+        console.error("Error adding map point to event:", error);
+        return { success: false, error: error.message };
+      }
     }
-  });
+  );
 
   // Remove map point from event
   ipcMain.handle("event:removeMapPoint", async (event, eventId, mapPointId) => {
@@ -286,15 +412,55 @@ function registerEventHandlers() {
           equipment: true,
           lengthOption: true,
           point: true,
+          actions: {
+            where: {
+              actionType: "POSE",
+            },
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
-        orderBy: [
-          { installationDateTime: 'asc' },
-          { id: 'asc' }
-        ],
+        orderBy: [{ installationDateTime: "asc" }, { id: "asc" }],
       });
 
-      // Format the data - mark unscheduled items
-      const installations = equipments.map((eq) => ({
+      // Get all vehicle placements for this event
+      const vehicles = await prisma.vehiclePlacement.findMany({
+        where: {
+          eventId: eventId,
+        },
+        include: {
+          point: true,
+          actions: {
+            where: {
+              actionType: "POSE",
+            },
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: [{ installationDateTime: "asc" }, { id: "asc" }],
+      });
+
+      // Format equipment data
+      const equipmentInstallations = equipments.map((eq) => ({
         mapPoint: {
           id: eq.point.id,
           lat: eq.point.lat,
@@ -303,9 +469,60 @@ function registerEventHandlers() {
         },
         equipment: {
           ...eq,
-          installationDateTime: eq.installationDateTime || 'non-planifié',
+          installationDateTime: eq.installationDateTime || "non-planifié",
+          actions: eq.actions
+            ? eq.actions.map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team.members.map((m) => m.person),
+                },
+              }))
+            : [],
         },
+        type: "equipment",
       }));
+
+      // Format vehicle data
+      const vehicleInstallations = vehicles.map((vehicle) => ({
+        mapPoint: {
+          id: vehicle.point.id,
+          lat: vehicle.point.lat,
+          lng: vehicle.point.lng,
+          description: vehicle.point.description,
+        },
+        equipment: {
+          ...vehicle,
+          installationDateTime: vehicle.installationDateTime || "non-planifié",
+          equipment: {
+            name: `Engin ${vehicle.vehicleType}`,
+            category: "VEHICULE",
+          },
+          actions: vehicle.actions
+            ? vehicle.actions.map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team?.members?.map((m) => m.person) || [],
+                },
+              }))
+            : [],
+        },
+        type: "vehicle",
+      }));
+
+      // Combine and sort by installation date
+      const installations = [
+        ...equipmentInstallations,
+        ...vehicleInstallations,
+      ].sort((a, b) => {
+        const dateA = a.equipment.installationDateTime;
+        const dateB = b.equipment.installationDateTime;
+        if (dateA === "non-planifié" && dateB === "non-planifié") return 0;
+        if (dateA === "non-planifié") return 1;
+        if (dateB === "non-planifié") return -1;
+        return new Date(dateA) - new Date(dateB);
+      });
 
       return { success: true, data: installations };
     } catch (error) {
@@ -331,15 +548,55 @@ function registerEventHandlers() {
           equipment: true,
           lengthOption: true,
           point: true,
+          actions: {
+            where: {
+              actionType: "DEPOSE",
+            },
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
-        orderBy: [
-          { removalDateTime: 'asc' },
-          { id: 'asc' }
-        ],
+        orderBy: [{ removalDateTime: "asc" }, { id: "asc" }],
       });
 
-      // Format the data - mark unscheduled items
-      const removals = equipments.map((eq) => ({
+      // Get all vehicle placements for this event
+      const vehicles = await prisma.vehiclePlacement.findMany({
+        where: {
+          eventId: eventId,
+        },
+        include: {
+          point: true,
+          actions: {
+            where: {
+              actionType: "DEPOSE",
+            },
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: [{ removalDateTime: "asc" }, { id: "asc" }],
+      });
+
+      // Format equipment data
+      const equipmentRemovals = equipments.map((eq) => ({
         mapPoint: {
           id: eq.point.id,
           lat: eq.point.lat,
@@ -348,9 +605,59 @@ function registerEventHandlers() {
         },
         equipment: {
           ...eq,
-          removalDateTime: eq.removalDateTime || 'non-planifié',
+          removalDateTime: eq.removalDateTime || "non-planifié",
+          actions: eq.actions
+            ? eq.actions.map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team.members.map((m) => m.person),
+                },
+              }))
+            : [],
         },
+        type: "equipment",
       }));
+
+      // Format vehicle data
+      const vehicleRemovals = vehicles.map((vehicle) => ({
+        mapPoint: {
+          id: vehicle.point.id,
+          lat: vehicle.point.lat,
+          lng: vehicle.point.lng,
+          description: vehicle.point.description,
+        },
+        equipment: {
+          ...vehicle,
+          removalDateTime: vehicle.removalDateTime || "non-planifié",
+          equipment: {
+            name: `Engin ${vehicle.vehicleType}`,
+            category: "VEHICULE",
+          },
+          actions: vehicle.actions
+            ? vehicle.actions.map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team?.members?.map((m) => m.person) || [],
+                },
+              }))
+            : [],
+        },
+        type: "vehicle",
+      }));
+
+      // Combine and sort by removal date
+      const removals = [...equipmentRemovals, ...vehicleRemovals].sort(
+        (a, b) => {
+          const dateA = a.equipment.removalDateTime;
+          const dateB = b.equipment.removalDateTime;
+          if (dateA === "non-planifié" && dateB === "non-planifié") return 0;
+          if (dateA === "non-planifié") return 1;
+          if (dateB === "non-planifié") return -1;
+          return new Date(dateA) - new Date(dateB);
+        }
+      );
 
       return { success: true, data: removals };
     } catch (error) {
@@ -375,8 +682,8 @@ function registerEventHandlers() {
           lengthOption: true,
           point: {
             include: {
-              photos: true
-            }
+              photos: true,
+            },
           },
         },
         orderBy: {
@@ -386,7 +693,26 @@ function registerEventHandlers() {
         },
       });
 
-      // Group by point
+      // Get vehicles for this event
+      const vehicles = await prisma.vehiclePlacement.findMany({
+        where: {
+          eventId: eventId,
+        },
+        include: {
+          point: {
+            include: {
+              photos: true,
+            },
+          },
+        },
+        orderBy: {
+          point: {
+            id: "asc",
+          },
+        },
+      });
+
+      // Group equipments by point
       const pointsMap = new Map();
       equipments.forEach((eq) => {
         if (!pointsMap.has(eq.point.id)) {
@@ -396,10 +722,32 @@ function registerEventHandlers() {
             lng: eq.point.lng,
             description: eq.point.description,
             equipments: [],
-            photos: eq.point.photos || []
+            photos: eq.point.photos || [],
+            type: "equipment",
           });
         }
         pointsMap.get(eq.point.id).equipments.push(eq);
+      });
+
+      // Add vehicles to the map
+      vehicles.forEach((vehicle) => {
+        if (!pointsMap.has(vehicle.point.id)) {
+          pointsMap.set(vehicle.point.id, {
+            id: vehicle.point.id,
+            lat: vehicle.point.lat,
+            lng: vehicle.point.lng,
+            description: `Engin ${vehicle.vehicleType}`,
+            equipments: [],
+            photos: vehicle.point.photos || [],
+            type: "vehicle",
+            vehicle: vehicle,
+          });
+        } else {
+          // If point already exists with equipment, add vehicle info
+          const point = pointsMap.get(vehicle.point.id);
+          point.type = "mixed"; // Both equipment and vehicle
+          point.vehicle = vehicle;
+        }
       });
 
       return { success: true, data: Array.from(pointsMap.values()) };
@@ -421,16 +769,31 @@ function registerEventHandlers() {
         include: {
           teams: {
             include: {
-              members: {
+              team: {
                 include: {
-                  person: true,
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
                 },
+              },
+            },
+            orderBy: {
+              team: {
+                number: "asc",
               },
             },
           },
         },
       });
-      return { success: true, data: eventData?.teams || [] };
+      // Flatten the structure to return just the teams with members
+      const teams =
+        eventData?.teams.map((et) => ({
+          ...et.team,
+          members: et.team.members.map((m) => m.person),
+        })) || [];
+      return { success: true, data: teams };
     } catch (error) {
       console.error("Error fetching event teams:", error);
       return { success: false, error: error.message };
@@ -444,34 +807,58 @@ function registerEventHandlers() {
       if (!prisma) {
         return { success: false, error: "Database not initialized" };
       }
-      const updatedEvent = await prisma.event.update({
+
+      // Delete all existing team assignments
+      await prisma.eventTeam.deleteMany({
+        where: { eventId },
+      });
+
+      // Create new team assignments
+      if (teamIds.length > 0) {
+        await prisma.eventTeam.createMany({
+          data: teamIds.map((teamId) => ({
+            eventId,
+            teamId,
+          })),
+        });
+      }
+
+      // Fetch updated teams
+      const eventData = await prisma.event.findUnique({
         where: { id: eventId },
-        data: {
-          teams: {
-            set: teamIds.map((id) => ({ id })),
-          },
-        },
         include: {
           teams: {
             include: {
-              members: {
+              team: {
                 include: {
-                  person: true,
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
                 },
+              },
+            },
+            orderBy: {
+              team: {
+                number: "asc",
               },
             },
           },
         },
       });
-      return { success: true, data: updatedEvent.teams };
+
+      const teams =
+        eventData?.teams.map((et) => ({
+          ...et.team,
+          members: et.team.members.map((m) => m.person),
+        })) || [];
+      return { success: true, data: teams };
     } catch (error) {
       console.error("Error setting event teams:", error);
       return { success: false, error: error.message };
     }
   });
-
-  // Note: Person handlers are in personHandlers.js
-  // Note: Team handlers are in teamHandlers.js
 
   console.log("Event handlers registered");
 }

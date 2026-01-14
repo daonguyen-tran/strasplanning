@@ -61,7 +61,7 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
                 name: result.name
             }, true);
         }
-        
+
         setIsExiting(true);
         setTimeout(() => {
             clearResults();
@@ -120,7 +120,7 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
     }, []);
 
     return (
-        <div className="absolute top-4 left-16 z-[1000] w-80 flex flex-col gap-2">
+        <div className="absolute top-4 left-16 z-[1000] w-80 flex flex-col gap-2 items-start">
             <style>{`
                 @keyframes slideInUp {
                     from {
@@ -185,31 +185,38 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
                     background: transparent;
                 }
             `}</style>
-            <div className="flex items-center gap-0.5" onBlur={handleBlur}>
-                <>
-                    <div className="relative w-full z-[1003]">
-                        <SearchIcon size={18} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                        <input
-                            ref={inputRef}
-                            type="text"
-                            placeholder="Rechercher une adresse"
-                            className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
-                            onKeyDown={handleKeyDown}
-                            onChange={handleSearch}
-                            onFocus={handleFocus}
-                            value={searchQuery}
-                        />
-                        {searchQuery && (
-                            <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 cursor-pointer" onClick={() => {
+            <div className="w-full" onBlur={handleBlur}>
+                <div className="relative w-full z-[1003]">
+                    <SearchIcon
+                        size={14}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                    />
+                    <input
+                        ref={inputRef}
+                        type="text"
+                        placeholder="Rechercher une adresse"
+                        className="w-full h-10 rounded-3xl border border-gray-300 bg-white pl-9 pr-9 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 focus:outline-none"
+                        onKeyDown={handleKeyDown}
+                        onChange={handleSearch}
+                        onFocus={handleFocus}
+                        value={searchQuery}
+                        maxLength={120}
+                    />
+                    {searchQuery && (
+                        <button
+                            type="button"
+                            aria-label="Effacer la recherche"
+                            onClick={() => {
                                 setSearchQuery('');
                                 clearResults();
                                 resetSelection();
-                            }}>
-                                <XCircle size={20} />
-                            </span>
-                        )}
-                    </div>
-                </>
+                            }}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-200"
+                        >
+                            <XCircle size={14} />
+                        </button>
+                    )}
+                </div>
             </div>
 
             {(results.length > 0 || (isFocused && recentSearches.length > 0 && !searchQuery)) && (

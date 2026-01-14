@@ -1,13 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import { X, Calendar, Trash2, Edit2, Plus, Users, ListOrdered, FileText, Check, ChevronRight, MapPin } from 'lucide-react';
-import { Tooltip, EmptyState } from '../ui';
+import React, { useState, useEffect } from "react";
+import { Calendar, Trash2, Edit2, Plus, Users, ListOrdered, FileText, Check, ChevronRight, MapPin } from "lucide-react";
+import { Tooltip, EmptyState } from "../ui";
+import { Modal } from "../ui/Modal";
+import { Button } from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
+import { Input } from "../ui/Input";
 
 /**
  * EventManagementModal - Side panel for creating and managing events
  */
-export default function EventManagementModal({ 
-  isOpen, 
-  onClose, 
+export default function EventManagementModal({
+  isOpen,
+  onClose,
   selectedEvent,
   onEventSelect,
   onOpenPersonnel,
@@ -19,7 +23,8 @@ export default function EventManagementModal({
   const [loading, setLoading] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
-  
+  const [confirmDelete, setConfirmDelete] = useState(null);
+
   // Form state
   const [formData, setFormData] = useState({
     name: '',
@@ -50,7 +55,7 @@ export default function EventManagementModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     try {
       const eventData = {
         ...formData,
@@ -75,16 +80,10 @@ export default function EventManagementModal({
       }
     } catch (error) {
       console.error('Error saving event:', error);
-      alert('Erreur lors de la sauvegarde: ' + error.message);
     }
   };
 
-  const handleDelete = async (e, eventId) => {
-    e.stopPropagation();
-    if (!window.confirm('Êtes-vous sûr de vouloir supprimer cet événement ?')) {
-      return;
-    }
-
+  const handleDelete = async (eventId) => {
     try {
       const result = await window.electronAPI.event.delete(eventId);
       if (result.success) {
@@ -95,7 +94,6 @@ export default function EventManagementModal({
       }
     } catch (error) {
       console.error('Error deleting event:', error);
-      alert('Erreur lors de la suppression: ' + error.message);
     }
   };
 
@@ -132,135 +130,117 @@ export default function EventManagementModal({
 
   return (
     <>
-      {/* Backdrop overlay */}
-      <div
-        className="fixed inset-0 bg-black bg-opacity-30"
-        style={{ zIndex: 9998 }}
-        onClick={onClose}
-      />
-
-      {/* Panel */}
-      <div
-        className="fixed top-0 right-0 h-screen w-96 bg-white shadow-xl overflow-y-auto flex flex-col"
-        style={{
-          animation: "slideInRight 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)",
-          zIndex: 9999,
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <style>{`
-        @keyframes slideInRight {
-          from {
-            transform: translateX(100%);
-            opacity: 0;
-          }
-          to {
-            transform: translateX(0);
-            opacity: 1;
-          }
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        title={
+          showCreateForm
+            ? editingEvent
+              ? "Modifier l'événement"
+              : "Nouvel événement"
+            : "Gestion des événements"
         }
-      `}</style>
-
-        {/* Header */}
-        <div className="sticky top-0 flex justify-between items-center px-5 py-5 bg-white border-b border-gray-200 z-10">
-          <h2 className="text-lg font-semibold text-gray-800">
-            {showCreateForm 
-              ? (editingEvent ? "Modifier l'événement" : "Nouvel événement") 
-              : "Gestion des événements"}
-          </h2>
-          <button
-            onClick={onClose}
-            className="bg-gray-100 hover:bg-gray-200 text-gray-500 w-8 h-8 rounded-full flex items-center justify-center transition-all"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="p-5 flex-1 overflow-y-auto">
+        subtitle={
+          showCreateForm
+            ? editingEvent?.name || "Créer un événement"
+            : "Liste et actions"
+        }
+        widthClass="max-w-3xl"
+      >
+        <div className="max-h-[70vh] overflow-y-auto space-y-4">
           {showCreateForm ? (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Nom de l'événement</label>
-                <input
-                  type="text"
-                  required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Ex: Marathon de Strasbourg 2025"
-                />
-              </div>
+              <Input
+                label="Nom de l'événement"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="Ex: Marathon de Strasbourg 2025"
+                maxLength={120}
+              />
 
               <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Date de début</label>
-                  <input
-                    type="date"
-                    required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    value={formData.startDate}
-                    onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Date de fin</label>
-                  <input
-                    type="date"
-                    required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    value={formData.endDate}
-                    onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-                <textarea
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  rows="3"
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder="Description optionnelle..."
+                <Input
+                  label="Date de début"
+                  type="date"
+                  required
+                  value={formData.startDate}
+                  onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                  maxLength={10}
+                />
+                <Input
+                  label="Date de fin"
+                  type="date"
+                  required
+                  value={formData.endDate}
+                  onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                  maxLength={10}
                 />
               </div>
 
-              <div className="flex gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={resetForm}
-                  className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-                >
+              <Input
+                label="Description"
+                multiline
+                rows={3}
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                placeholder="Décrivez l'événement..."
+                maxLength={500}
+              />
+
+              <div className="flex justify-end gap-2">
+                <Button variant="muted" onClick={resetForm}>
                   Annuler
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
-                >
-                  <Check size={18} />
-                  Enregistrer
-                </button>
+                </Button>
+                <Button variant="primary" type="submit" leftIcon={Check}>
+                  {editingEvent ? "Enregistrer" : "Créer"}
+                </Button>
               </div>
             </form>
           ) : (
-            <div className="space-y-4">
-              <button
-                onClick={() => setShowCreateForm(true)}
-                className="w-full py-3 border-2 border-dashed border-gray-300 rounded-xl text-gray-500 hover:border-gray-800 hover:text-gray-800 transition-all flex items-center justify-center gap-2 font-medium"
-              >
-                <Plus size={20} />
-                Créer un nouvel événement
-              </button>
+            <>
+              <div className="flex flex-wrap gap-2 mb-2">
+                <Button
+                  onClick={() => {
+                    resetForm();
+                    setShowCreateForm(true);
+                  }}
+                  variant="primary"
+                  leftIcon={Plus}
+                >
+                  Nouvel événement
+                </Button>
+                <Button onClick={onOpenPersonnel} variant="secondary" leftIcon={Users}>
+                  Gérer les équipes
+                </Button>
+                <Button onClick={() => onOpenChronological?.("installation")} variant="secondary" leftIcon={ListOrdered}>
+                  Liste de pose
+                </Button>
+                <Button onClick={() => onOpenChronological?.("removal")} variant="secondary" leftIcon={ListOrdered}>
+                  Liste de dépose
+                </Button>
+                <Button onClick={onExportPDF} variant="secondary" leftIcon={FileText}>
+                  Export PDF
+                </Button>
+                <Button onClick={onExportExcel} variant="secondary" leftIcon={FileText}>
+                  Export Excel
+                </Button>
+              </div>
 
               {loading ? (
                 <div className="flex items-center justify-center py-12">
-                  <div className="inline-block w-8 h-8 border-4 border-gray-200 border-t-gray-600 rounded-full animate-spin"></div>
+                  <div className="inline-block w-8 h-8 border-4 border-gray-200 border-t-gray-600 rounded-full animate-spin" />
                 </div>
               ) : events.length === 0 ? (
                 <EmptyState
-                  icon="event"
-                  title="Aucun événement créé"
-                  description="Créez votre premier événement pour commencer à placer des équipements sur la carte."
+                  title="Aucun événement"
+                  description="Créez votre premier événement pour commencer."
+                  icon={<Calendar size={24} />}
+                  actionLabel="Créer un événement"
+                  onAction={() => {
+                    resetForm();
+                    setShowCreateForm(true);
+                  }}
                 />
               ) : (
                 <div className="space-y-3">
@@ -269,18 +249,17 @@ export default function EventManagementModal({
                     return (
                       <div
                         key={event.id}
-                        className={`border rounded-xl transition-all overflow-hidden ${
-                          isSelected 
-                            ? 'border-gray-800 bg-gray-50 ring-1 ring-gray-800' 
-                            : 'border-gray-200 hover:border-gray-400 hover:shadow-sm'
-                        }`}
+                        className={`border rounded-xl transition-all overflow-hidden ${isSelected
+                          ? "border-gray-800 bg-gray-50 ring-1 ring-gray-800"
+                          : "border-gray-200 hover:border-gray-400 hover:shadow-sm"
+                          }`}
                       >
-                        <div 
+                        <div
                           className="p-4 cursor-pointer"
                           onClick={() => handleSelectEvent(event)}
                         >
                           <div className="flex justify-between items-start mb-2">
-                            <h3 className={`font-semibold ${isSelected ? 'text-gray-900' : 'text-gray-800'}`}>
+                            <h3 className={`font-semibold ${isSelected ? "text-gray-900" : "text-gray-800"}`}>
                               {event.name}
                             </h3>
                             {isSelected && (
@@ -289,64 +268,89 @@ export default function EventManagementModal({
                               </span>
                             )}
                           </div>
-                          
+
                           <div className="flex items-center gap-2 text-sm text-gray-500 mb-3">
                             <Calendar size={14} />
                             <span>
-                              {new Date(event.startDate).toLocaleDateString('fr-FR')} - {new Date(event.endDate).toLocaleDateString('fr-FR')}
+                              {new Date(event.startDate).toLocaleDateString("fr-FR")} -{" "}
+                              {new Date(event.endDate).toLocaleDateString("fr-FR")}
                             </span>
                           </div>
 
-                          {/* Actions Toolbar */}
                           <div className="flex items-center gap-2 mt-3 pt-3 border-t border-gray-200/50">
                             <Tooltip content="Modifier l'événement" position="bottom">
-                              <button
-                                onClick={(e) => handleEdit(e, event)}
-                                className="p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+                              <Button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleEdit(e, event);
+                                }}
+                                variant="ghost"
+                                size="sm"
+                                leftIcon={Edit2}
                               >
-                                <Edit2 size={16} />
-                              </button>
+                                Éditer
+                              </Button>
                             </Tooltip>
                             <Tooltip content="Supprimer l'événement" position="bottom">
-                              <button
-                                onClick={(e) => handleDelete(e, event.id)}
-                                className="p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+                              <Button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDelete(event);
+                                }}
+                                variant="danger"
+                                size="sm"
+                                leftIcon={Trash2}
                               >
-                                <Trash2 size={16} />
-                              </button>
+                                Supprimer
+                              </Button>
                             </Tooltip>
-                            
+
                             {isSelected && (
                               <div className="ml-auto flex gap-2">
                                 <Tooltip content="Gérer les équipes" position="bottom">
-                                  <button
-                                    onClick={(e) => { e.stopPropagation(); onOpenPersonnel(); }}
-                                    className="p-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                                  <Button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onOpenPersonnel();
+                                    }}
+                                    variant="secondary"
+                                    size="sm"
+                                    leftIcon={Users}
                                   >
-                                    <Users size={16} />
-                                  </button>
+                                    Équipes
+                                  </Button>
                                 </Tooltip>
                                 <Tooltip content="Liste chronologique" position="bottom">
-                                  <button
-                                    onClick={(e) => { e.stopPropagation(); onOpenChronological('installation'); }}
-                                    className="p-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                                  <Button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onOpenChronological("installation");
+                                    }}
+                                    variant="secondary"
+                                    size="sm"
+                                    leftIcon={ListOrdered}
                                   >
-                                    <ListOrdered size={16} />
-                                  </button>
+                                    Listes
+                                  </Button>
                                 </Tooltip>
                                 <Tooltip content="Exporter en PDF" position="bottom">
-                                  <button
-                                    onClick={(e) => { e.stopPropagation(); onExportPDF(); }}
-                                    className="p-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                                  <Button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onExportPDF();
+                                    }}
+                                    variant="secondary"
+                                    size="sm"
+                                    leftIcon={FileText}
                                   >
-                                    <FileText size={16} />
-                                  </button>
+                                    PDF
+                                  </Button>
                                 </Tooltip>
                               </div>
                             )}
                           </div>
                         </div>
-                        
+
                         {isSelected && (
                           <div className="bg-gray-50 px-4 py-2 text-xs text-gray-700 border-t border-gray-200 flex items-center gap-2">
                             <MapPin size={12} />
@@ -358,10 +362,21 @@ export default function EventManagementModal({
                   })}
                 </div>
               )}
-            </div>
+            </>
           )}
         </div>
-      </div>
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDelete)}
+        title="Supprimer l'événement"
+        message={confirmDelete ? `Supprimer "${confirmDelete.name}" ?` : ""}
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={() => confirmDelete && handleDelete(confirmDelete.id)}
+        confirmLabel="Supprimer"
+        cancelLabel="Annuler"
+        variant="danger"
+      />
     </>
   );
 }
