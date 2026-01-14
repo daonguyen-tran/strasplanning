@@ -81,15 +81,19 @@ export default function ChronologicalListModal({
     }
   };
 
-  // Extraire les catégories uniques pour le filtre
+  // Extraire les catégories uniques pour le filtre avec leurs noms d'affichage
   const categories = useMemo(() => {
-    const cats = new Set();
+    const categoryMap = new Map();
     items.forEach((item) => {
       if (item.equipment?.equipment?.category) {
-        cats.add(item.equipment.equipment.category);
+        const category = item.equipment.equipment.category;
+        const displayName = item.equipment.equipment.name; // Le name est le displayName en BDD
+        if (!categoryMap.has(category)) {
+          categoryMap.set(category, displayName);
+        }
       }
     });
-    return Array.from(cats);
+    return Array.from(categoryMap.entries()).map(([value, label]) => ({ value, label }));
   }, [items]);
 
   const parseDate = (value) => {
@@ -278,8 +282,8 @@ export default function ChronologicalListModal({
                   >
                     <option value="all">Tous les types</option>
                     {categories.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
+                      <option key={cat.value} value={cat.value}>
+                        {cat.label}
                       </option>
                     ))}
                   </select>
