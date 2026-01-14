@@ -39,15 +39,16 @@ export function EventsTab({
   loadEvents,
   refreshEventZones,
   loadEventPoints,
-  loadEventPersons,
-  eventPersons = [],
-  allPersons = [],
-  onTogglePerson,
+  loadEventTeams,
+  eventTeams = [],
+  allTeams = [],
+  onToggleTeam,
+  onNavigateToEventTeams,
 }) {
   const [isBusy, setIsBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [showPersonSelector, setShowPersonSelector] = useState(false);
-  const [personSearchQuery, setPersonSearchQuery] = useState("");
+  const [showTeamSelector, setShowTeamSelector] = useState(false);
+  const [teamSearchQuery, setTeamSearchQuery] = useState("");
   const [attentionPoints, setAttentionPoints] = useState([]);
 
   // Load attention points when event changes
@@ -247,13 +248,14 @@ export function EventsTab({
       onOpenChronological={onOpenChronological}
       onDeleteEvent={() => setDeleteTarget(selectedEvent)}
       onEditEvent={() => handleEditEvent(selectedEvent)}
-      eventPersons={eventPersons}
-      allPersons={allPersons}
-      onTogglePerson={onTogglePerson}
-      showPersonSelector={showPersonSelector}
-      setShowPersonSelector={setShowPersonSelector}
-      personSearchQuery={personSearchQuery}
-      setPersonSearchQuery={setPersonSearchQuery}
+      eventTeams={eventTeams}
+      allTeams={allTeams}
+      onToggleTeam={onToggleTeam}
+      showTeamSelector={showTeamSelector}
+      setShowTeamSelector={setShowTeamSelector}
+      teamSearchQuery={teamSearchQuery}
+      setTeamSearchQuery={setTeamSearchQuery}
+      onNavigateToEventTeams={onNavigateToEventTeams}
     />
   ) : (
     <div className="flex-1 overflow-y-auto panel-scrollbar">

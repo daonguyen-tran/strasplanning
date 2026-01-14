@@ -689,6 +689,15 @@ const StaticOfflineMap = ({
                   rotation: vehicle.rotation,
                   installationDateTime: vehicle.installationDateTime,
                   removalDateTime: vehicle.removalDateTime,
+                  // Load team assignments from actions
+                  installTeamId: vehicle.actions
+                    ? vehicle.actions.find((a) => a.actionType === "POSE")
+                        ?.teamId
+                    : null,
+                  removeTeamId: vehicle.actions
+                    ? vehicle.actions.find((a) => a.actionType === "DEPOSE")
+                        ?.teamId
+                    : null,
                 },
               });
             });
@@ -771,6 +780,7 @@ const StaticOfflineMap = ({
                 customData: {
                   markerId: vehicleId,
                   dbPointId: point.id,
+                  dbVehicleId: vehicleData.id,
                   type: "vehicle",
                   coords: { lat: point.lat, lng: point.lng },
                   rotation: initialRotation,
@@ -782,6 +792,10 @@ const StaticOfflineMap = ({
                   group: point.group || "",
                   order: point.order || 0,
                   completed: point.completed || false,
+                  installationDateTime: vehicleData.installationDateTime,
+                  removalDateTime: vehicleData.removalDateTime,
+                  installTeamId: vehicleData.installTeamId || null,
+                  removeTeamId: vehicleData.removeTeamId || null,
                 },
                 getLatLng: () => ({ lat: point.lat, lng: point.lng }),
                 setOpacity: () => { },
@@ -872,6 +886,19 @@ const StaticOfflineMap = ({
                 marker.customData.installationDateTime =
                   equip.installationDateTime;
                 marker.customData.removalDateTime = equip.removalDateTime;
+
+                // Load team assignments from actions
+                if (equip.actions && equip.actions.length > 0) {
+                  const poseAction = equip.actions.find(
+                    (a) => a.actionType === "POSE"
+                  );
+                  const deposeAction = equip.actions.find(
+                    (a) => a.actionType === "DEPOSE"
+                  );
+                  marker.customData.installTeamId = poseAction?.teamId || null;
+                  marker.customData.removeTeamId = deposeAction?.teamId || null;
+                }
+
                 const polylinePoints = parseGeometryLatLngs(
                   equip.geometryGeoJson || equip.geometry || equip.geoJsonData
                 );
@@ -1035,6 +1062,15 @@ const StaticOfflineMap = ({
                   rotation: vehicle.rotation,
                   installationDateTime: vehicle.installationDateTime,
                   removalDateTime: vehicle.removalDateTime,
+                  // Load team assignments from actions
+                  installTeamId: vehicle.actions
+                    ? vehicle.actions.find((a) => a.actionType === "POSE")
+                        ?.teamId
+                    : null,
+                  removeTeamId: vehicle.actions
+                    ? vehicle.actions.find((a) => a.actionType === "DEPOSE")
+                        ?.teamId
+                    : null,
                 },
               });
             });
@@ -1119,6 +1155,7 @@ const StaticOfflineMap = ({
                   customData: {
                     markerId: vehicleId,
                     dbPointId: point.id,
+                    dbVehicleId: vehicleData.id,
                     type: "vehicle",
                     coords: { lat: point.lat, lng: point.lng },
                     rotation: initialRotation,
@@ -1130,6 +1167,10 @@ const StaticOfflineMap = ({
                     group: point.group || "",
                     order: point.order || 0,
                     completed: point.completed || false,
+                    installationDateTime: vehicleData.installationDateTime,
+                    removalDateTime: vehicleData.removalDateTime,
+                    installTeamId: vehicleData.installTeamId || null,
+                    removeTeamId: vehicleData.removeTeamId || null,
                   },
                   getLatLng: () => ({ lat: point.lat, lng: point.lng }),
                   setOpacity: () => { },

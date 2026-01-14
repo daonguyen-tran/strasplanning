@@ -14,6 +14,10 @@ function registerAllHandlers() {
   const { setupUserPreferencesHandlers } = require("./userPreferencesHandlers");
   const { registerEventHandlers } = require("./eventHandlers");
   const { registerPersonHandlers } = require("./personHandlers");
+  const { registerTeamHandlers } = require("./teamHandlers");
+  const {
+    registerEquipmentActionHandlers,
+  } = require("./equipmentActionHandlers");
   const {
     registerAttentionPointHandlers,
   } = require("./attentionPointHandlers");
@@ -28,6 +32,8 @@ function registerAllHandlers() {
   setupUserPreferencesHandlers();
   registerEventHandlers();
   registerPersonHandlers();
+  registerTeamHandlers();
+  registerEquipmentActionHandlers();
   registerAttentionPointHandlers();
   registerVehicleHandlers();
 

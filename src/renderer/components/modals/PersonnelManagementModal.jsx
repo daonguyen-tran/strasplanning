@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { X, Plus, Edit2, Trash2, Users, Mail, Phone } from 'lucide-react';
+import React, { useState, useEffect } from "react";
+import { X, Plus, Edit2, Trash2, Users, Mail, Phone } from "lucide-react";
+import { formatFullName } from "../../utils/formatters";
 
 /**
  * PersonnelManagementModal - Modal for managing persons and teams
  */
 export default function PersonnelManagementModal({ isOpen, onClose }) {
-  const [activeTab, setActiveTab] = useState('persons'); // 'persons' or 'teams'
+  const [activeTab, setActiveTab] = useState("persons"); // 'persons' or 'teams'
   const [persons, setPersons] = useState([]);
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -13,12 +14,21 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
   // Person form
   const [showPersonForm, setShowPersonForm] = useState(false);
   const [editingPerson, setEditingPerson] = useState(null);
-  const [personForm, setPersonForm] = useState({ firstName: '', lastName: '', email: '', phone: '' });
+  const [personForm, setPersonForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+  });
 
   // Team form
   const [showTeamForm, setShowTeamForm] = useState(false);
   const [editingTeam, setEditingTeam] = useState(null);
-  const [teamForm, setTeamForm] = useState({ number: '', name: '', memberIds: [] });
+  const [teamForm, setTeamForm] = useState({
+    number: "",
+    name: "",
+    memberIds: [],
+  });
 
   useEffect(() => {
     if (isOpen) {
@@ -31,7 +41,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
       setLoading(true);
       await Promise.all([loadPersons(), loadTeams()]);
     } catch (error) {
-      console.error('Error loading data:', error);
+      console.error("Error loading data:", error);
     } finally {
       setLoading(false);
     }
@@ -44,7 +54,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
         setPersons(result.data);
       }
     } catch (error) {
-      console.error('Error loading persons:', error);
+      console.error("Error loading persons:", error);
     }
   };
 
@@ -55,7 +65,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
         setTeams(result.data);
       }
     } catch (error) {
-      console.error('Error loading teams:', error);
+      console.error("Error loading teams:", error);
     }
   };
 
@@ -65,7 +75,10 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
     try {
       let result;
       if (editingPerson) {
-        result = await window.electronAPI.person.update(editingPerson.id, personForm);
+        result = await window.electronAPI.person.update(
+          editingPerson.id,
+          personForm
+        );
       } else {
         result = await window.electronAPI.person.create(personForm);
       }
@@ -75,12 +88,14 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
         resetPersonForm();
       }
     } catch (error) {
-      console.error('Error saving person:', error);
+      console.error("Error saving person:", error);
     }
   };
 
   const handlePersonDelete = async (personId) => {
-    if (!window.confirm('Êtes-vous sûr de vouloir supprimer cette personne ?')) {
+    if (
+      !window.confirm("Êtes-vous sûr de vouloir supprimer cette personne ?")
+    ) {
       return;
     }
     try {
@@ -89,7 +104,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
         await loadPersons();
       }
     } catch (error) {
-      console.error('Error deleting person:', error);
+      console.error("Error deleting person:", error);
     }
   };
 
@@ -98,14 +113,14 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
     setPersonForm({
       firstName: person.firstName,
       lastName: person.lastName,
-      email: person.email || '',
-      phone: person.phone || '',
+      email: person.email || "",
+      phone: person.phone || "",
     });
     setShowPersonForm(true);
   };
 
   const resetPersonForm = () => {
-    setPersonForm({ firstName: '', lastName: '', email: '', phone: '' });
+    setPersonForm({ firstName: "", lastName: "", email: "", phone: "" });
     setEditingPerson(null);
     setShowPersonForm(false);
   };
@@ -126,12 +141,12 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
         resetTeamForm();
       }
     } catch (error) {
-      console.error('Error saving team:', error);
+      console.error("Error saving team:", error);
     }
   };
 
   const handleTeamDelete = async (teamId) => {
-    if (!window.confirm('Êtes-vous sûr de vouloir supprimer cette équipe ?')) {
+    if (!window.confirm("Êtes-vous sûr de vouloir supprimer cette équipe ?")) {
       return;
     }
     try {
@@ -140,7 +155,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
         await loadTeams();
       }
     } catch (error) {
-      console.error('Error deleting team:', error);
+      console.error("Error deleting team:", error);
     }
   };
 
@@ -149,23 +164,23 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
     setTeamForm({
       number: team.number,
       name: team.name,
-      memberIds: team.members.map(m => m.personId),
+      memberIds: team.members.map((m) => m.personId),
     });
     setShowTeamForm(true);
   };
 
   const resetTeamForm = () => {
-    setTeamForm({ number: '', name: '', memberIds: [] });
+    setTeamForm({ number: "", name: "", memberIds: [] });
     setEditingTeam(null);
     setShowTeamForm(false);
   };
 
   const handleMemberToggle = (personId) => {
-    setTeamForm(prev => ({
+    setTeamForm((prev) => ({
       ...prev,
       memberIds: prev.memberIds.includes(personId)
-        ? prev.memberIds.filter(id => id !== personId)
-        : [...prev.memberIds, personId]
+        ? prev.memberIds.filter((id) => id !== personId)
+        : [...prev.memberIds, personId],
     }));
   };
 
@@ -182,7 +197,9 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
       >
         {/* Header */}
         <div className="bg-white border-b border-gray-200 px-6 py-5 flex justify-between items-center">
-          <h2 className="text-xl font-bold text-gray-800">Gestion du Personnel</h2>
+          <h2 className="text-xl font-bold text-gray-800">
+            Gestion du Personnel
+          </h2>
           <button
             onClick={onClose}
             className="text-gray-500 hover:bg-gray-100 rounded-full p-2 transition-all"
@@ -195,20 +212,22 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
         <div className="border-b">
           <div className="flex">
             <button
-              onClick={() => setActiveTab('persons')}
-              className={`px-6 py-3 font-medium ${activeTab === 'persons'
-                ? 'border-b-2 border-gray-800 text-gray-900'
-                : 'text-gray-600 hover:text-gray-800'
-                }`}
+              onClick={() => setActiveTab("persons")}
+              className={`px-6 py-3 font-medium ${
+                activeTab === "persons"
+                  ? "border-b-2 border-gray-800 text-gray-900"
+                  : "text-gray-600 hover:text-gray-800"
+              }`}
             >
               Personnes
             </button>
             <button
-              onClick={() => setActiveTab('teams')}
-              className={`px-6 py-3 font-medium ${activeTab === 'teams'
-                ? 'border-b-2 border-gray-800 text-gray-900'
-                : 'text-gray-600 hover:text-gray-800'
-                }`}
+              onClick={() => setActiveTab("teams")}
+              className={`px-6 py-3 font-medium ${
+                activeTab === "teams"
+                  ? "border-b-2 border-gray-800 text-gray-900"
+                  : "text-gray-600 hover:text-gray-800"
+              }`}
             >
               Équipes
             </button>
@@ -217,7 +236,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">
-          {activeTab === 'persons' ? (
+          {activeTab === "persons" ? (
             /* PERSONS TAB */
             <>
               {!showPersonForm ? (
@@ -230,7 +249,8 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                       <Plus size={20} />
                       Ajouter une Personne
                     </button>
-                  </div>                  {loading ? (
+                  </div>{" "}
+                  {loading ? (
                     <div className="text-center py-8">Chargement...</div>
                   ) : persons.length === 0 ? (
                     <div className="text-center py-8 text-gray-500">
@@ -245,7 +265,10 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                         >
                           <div className="flex-1">
                             <h3 className="font-semibold">
-                              {person.firstName} {person.lastName}
+                              {formatFullName(
+                                person.firstName,
+                                person.lastName
+                              )}
                             </h3>
                             <div className="mt-1 space-y-0.5">
                               {person.email && (
@@ -289,7 +312,9 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
               ) : (
                 <form onSubmit={handlePersonSubmit} className="space-y-4">
                   <h3 className="text-lg font-semibold">
-                    {editingPerson ? 'Modifier la Personne' : 'Nouvelle Personne'}
+                    {editingPerson
+                      ? "Modifier la Personne"
+                      : "Nouvelle Personne"}
                   </h3>
 
                   <div className="grid grid-cols-2 gap-4">
@@ -301,7 +326,12 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                         type="text"
                         required
                         value={personForm.firstName}
-                        onChange={(e) => setPersonForm({ ...personForm, firstName: e.target.value })}
+                        onChange={(e) =>
+                          setPersonForm({
+                            ...personForm,
+                            firstName: e.target.value,
+                          })
+                        }
                         className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
                         maxLength={80}
                       />
@@ -315,7 +345,12 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                         type="text"
                         required
                         value={personForm.lastName}
-                        onChange={(e) => setPersonForm({ ...personForm, lastName: e.target.value })}
+                        onChange={(e) =>
+                          setPersonForm({
+                            ...personForm,
+                            lastName: e.target.value,
+                          })
+                        }
                         className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
                         maxLength={80}
                       />
@@ -330,7 +365,9 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                     <input
                       type="email"
                       value={personForm.email}
-                      onChange={(e) => setPersonForm({ ...personForm, email: e.target.value })}
+                      onChange={(e) =>
+                        setPersonForm({ ...personForm, email: e.target.value })
+                      }
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
                       placeholder="exemple@email.com"
                       maxLength={120}
@@ -345,7 +382,9 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                     <input
                       type="tel"
                       value={personForm.phone}
-                      onChange={(e) => setPersonForm({ ...personForm, phone: e.target.value })}
+                      onChange={(e) =>
+                        setPersonForm({ ...personForm, phone: e.target.value })
+                      }
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
                       placeholder="06 12 34 56 78"
                       maxLength={20}
@@ -357,7 +396,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                       type="submit"
                       className="bg-gray-900 text-white px-6 py-2 rounded hover:bg-black"
                     >
-                      {editingPerson ? 'Enregistrer' : 'Créer'}
+                      {editingPerson ? "Enregistrer" : "Créer"}
                     </button>
                     <button
                       type="button"
@@ -410,7 +449,10 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                                   <ul className="mt-1 ml-4 list-disc">
                                     {team.members.map((member) => (
                                       <li key={member.id}>
-                                        {member.person.firstName} {member.person.lastName}
+                                        {formatFullName(
+                                          member.person.firstName,
+                                          member.person.lastName
+                                        )}
                                       </li>
                                     ))}
                                   </ul>
@@ -440,7 +482,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
               ) : (
                 <form onSubmit={handleTeamSubmit} className="space-y-4">
                   <h3 className="text-lg font-semibold">
-                    {editingTeam ? 'Modifier l\'Équipe' : 'Nouvelle Équipe'}
+                    {editingTeam ? "Modifier l'Équipe" : "Nouvelle Équipe"}
                   </h3>
 
                   <div>
@@ -452,7 +494,9 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                       required
                       min="1"
                       value={teamForm.number}
-                      onChange={(e) => setTeamForm({ ...teamForm, number: e.target.value })}
+                      onChange={(e) =>
+                        setTeamForm({ ...teamForm, number: e.target.value })
+                      }
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
                       placeholder="Ex: 1"
                       maxLength={6}
@@ -468,7 +512,9 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                       type="text"
                       required
                       value={teamForm.name}
-                      onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
+                      onChange={(e) =>
+                        setTeamForm({ ...teamForm, name: e.target.value })
+                      }
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-gray-500"
                       placeholder="Ex: Équipe Logistique A"
                       maxLength={120}
@@ -482,7 +528,10 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                       </label>
                       <div className="border rounded-lg p-3 max-h-60 overflow-y-auto space-y-2">
                         {persons.map((person) => (
-                          <label key={person.id} className="flex items-center gap-2 cursor-pointer">
+                          <label
+                            key={person.id}
+                            className="flex items-center gap-2 cursor-pointer"
+                          >
                             <input
                               type="checkbox"
                               checked={teamForm.memberIds.includes(person.id)}
@@ -490,7 +539,10 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                               className="rounded"
                             />
                             <span className="text-sm">
-                              {person.firstName} {person.lastName}
+                              {formatFullName(
+                                person.firstName,
+                                person.lastName
+                              )}
                             </span>
                           </label>
                         ))}
@@ -503,7 +555,7 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
                       type="submit"
                       className="bg-gray-900 text-white px-6 py-2 rounded hover:bg-black"
                     >
-                      {editingTeam ? 'Enregistrer' : 'Créer'}
+                      {editingTeam ? "Enregistrer" : "Créer"}
                     </button>
                     <button
                       type="button"
@@ -519,6 +571,6 @@ export default function PersonnelManagementModal({ isOpen, onClose }) {
           )}
         </div>
       </div>
-    </div >
+    </div>
   );
 }

@@ -62,9 +62,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
       ipcRenderer.invoke("event:update", eventId, eventData),
     delete: (eventId) => ipcRenderer.invoke("event:delete", eventId),
     getPoints: (eventId) => ipcRenderer.invoke("event:getPoints", eventId),
-    getPersons: (eventId) => ipcRenderer.invoke("event:getPersons", eventId),
-    setPersons: (eventId, personIds) =>
-      ipcRenderer.invoke("event:setPersons", eventId, personIds),
+    getTeams: (eventId) => ipcRenderer.invoke("event:getTeams", eventId),
+    setTeams: (eventId, teamIds) =>
+      ipcRenderer.invoke("event:setTeams", eventId, teamIds),
     addMapPoint: (eventId, mapPointId, description) =>
       ipcRenderer.invoke("event:addMapPoint", eventId, mapPointId, description),
     removeMapPoint: (eventId, mapPointId) =>
@@ -90,6 +90,37 @@ contextBridge.exposeInMainWorld("electronAPI", {
     delete: (personId) => ipcRenderer.invoke("person:delete", personId),
   },
 
+  // Team operations
+  team: {
+    getAll: () => ipcRenderer.invoke("team:getAll"),
+    getById: (teamId) => ipcRenderer.invoke("team:getById", teamId),
+    create: (teamData) => ipcRenderer.invoke("team:create", teamData),
+    update: (teamId, teamData) =>
+      ipcRenderer.invoke("team:update", teamId, teamData),
+    delete: (teamId) => ipcRenderer.invoke("team:delete", teamId),
+    addMember: (teamId, personId) =>
+      ipcRenderer.invoke("team:addMember", teamId, personId),
+    removeMember: (teamId, personId) =>
+      ipcRenderer.invoke("team:removeMember", teamId, personId),
+  },
+
+  // Equipment action operations
+  equipmentAction: {
+    getAll: () => ipcRenderer.invoke("equipmentAction:getAll"),
+    getByEvent: (eventId) =>
+      ipcRenderer.invoke("equipmentAction:getByEvent", eventId),
+    getByTeam: (teamId) =>
+      ipcRenderer.invoke("equipmentAction:getByTeam", teamId),
+    create: (actionData) =>
+      ipcRenderer.invoke("equipmentAction:create", actionData),
+    update: (actionId, actionData) =>
+      ipcRenderer.invoke("equipmentAction:update", actionId, actionData),
+    delete: (actionId) =>
+      ipcRenderer.invoke("equipmentAction:delete", actionId),
+    complete: (actionId) =>
+      ipcRenderer.invoke("equipmentAction:complete", actionId),
+  },
+
   // Attention point operations
   attentionPoint: {
     getAll: () => ipcRenderer.invoke("attentionPoint:getAll"),
@@ -101,14 +132,18 @@ contextBridge.exposeInMainWorld("electronAPI", {
     delete: (id) => ipcRenderer.invoke("attentionPoint:delete", id),
   },
 
-  // Listen for import results
+  // Listen for import results - returns cleanup function
   onImportResult: (callback) => {
-    ipcRenderer.on("import:result", (event, result) => callback(result));
+    const handler = (event, result) => callback(result);
+    ipcRenderer.on("import:result", handler);
+    return () => ipcRenderer.removeListener("import:result", handler);
   },
 
-  // Listen for pending POIs requiring event selection
+  // Listen for pending POIs requiring event selection - returns cleanup function
   onPendingPOIs: (callback) => {
-    ipcRenderer.on("pois:pending", (event, data) => callback(data));
+    const handler = (event, data) => callback(data);
+    ipcRenderer.on("pois:pending", handler);
+    return () => ipcRenderer.removeListener("pois:pending", handler);
   },
 
   // Confirm POI import with selected event

@@ -48,13 +48,14 @@ export function EventDetails({
   onOpenChronological,
   onEditEvent,
   onDeleteEvent,
-  eventPersons = [],
-  allPersons = [],
-  onTogglePerson,
-  showPersonSelector,
-  setShowPersonSelector,
-  personSearchQuery,
-  setPersonSearchQuery,
+  eventTeams = [],
+  allTeams = [],
+  onToggleTeam,
+  showTeamSelector,
+  setShowTeamSelector,
+  teamSearchQuery,
+  setTeamSearchQuery,
+  onNavigateToEventTeams,
 }) {
   const toggleSection = (key) => {
     setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -62,8 +63,8 @@ export function EventDetails({
 
   const pointLabel = (point) => {
     // Check if it's a vehicle
-    if (point?.type === 'vehicle' || point?.vehicle) {
-      return point?.description || `Engin ${point?.vehicle?.vehicleType || ''}`;
+    if (point?.type === "vehicle" || point?.vehicle) {
+      return point?.description || `Engin ${point?.vehicle?.vehicleType || ""}`;
     }
 
     const equipmentName =
@@ -77,7 +78,7 @@ export function EventDetails({
   };
 
   const getPointIcon = (point) => {
-    if (point?.type === 'vehicle' || point?.vehicle) {
+    if (point?.type === "vehicle" || point?.vehicle) {
       return Car;
     }
     return Fence;
@@ -236,9 +237,7 @@ export function EventDetails({
                     }`}
                     onClick={onToggleEditZoneGeometry}
                   >
-                    {isEditingZoneGeometry
-                      ? "Quitter l'édition"
-                      : "Edit"}
+                    {isEditingZoneGeometry ? "Quitter l'édition" : "Edit"}
                   </button>
                   {hasUnsavedZoneChanges && (
                     <p className="text-xs text-red-600">
@@ -303,7 +302,8 @@ export function EventDetails({
                 ) : (
                   eventPoints.map((point) => {
                     const IconComponent = getPointIcon(point);
-                    const isVehicle = point?.type === 'vehicle' || point?.vehicle;
+                    const isVehicle =
+                      point?.type === "vehicle" || point?.vehicle;
 
                     return (
                       <button
@@ -383,128 +383,17 @@ export function EventDetails({
 
         <div className="border rounded-lg border-gray-200">
           <button
-            className="w-full px-3 py-2 flex items-center justify-between text-left"
-            onClick={() => toggleSection("persons")}
+            className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-gray-50 transition-colors"
+            onClick={onNavigateToEventTeams}
           >
             <div className="flex items-center gap-2">
               <Users size={14} className="text-gray-600" />
               <span className="text-sm font-semibold text-gray-800">
-                Équipe ({eventPersons.length})
+                Équipes ({eventTeams.length})
               </span>
             </div>
-            {expandedSections.persons ? (
-              <ChevronDown size={14} />
-            ) : (
-              <ChevronRight size={14} />
-            )}
+            <ChevronRight size={14} className="text-gray-400" />
           </button>
-
-          {expandedSections.persons && (
-            <div className="px-3 pb-3 space-y-2">
-              {/* Assigned persons list */}
-              {eventPersons.length === 0 ? (
-                <p className="text-xs text-gray-500 text-center py-2">
-                  Aucune personne assignée
-                </p>
-              ) : (
-                <div className="space-y-1 max-h-32 overflow-y-auto panel-scrollbar pr-1">
-                  {eventPersons.map((person) => (
-                    <div
-                      key={person.id}
-                      className="px-2 py-1.5 text-xs bg-white border border-gray-200 rounded-lg flex items-center justify-between"
-                    >
-                      <span className="text-gray-700 truncate flex-1">
-                        {person.firstName} {person.lastName}
-                      </span>
-                      <button
-                        onClick={() => onTogglePerson(person.id)}
-                        className="ml-2 p-0.5 text-gray-400 hover:text-red-600 hover:bg-gray-50 rounded flex-shrink-0"
-                        title="Retirer"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Add person button */}
-              <button
-                onClick={() => {
-                  setShowPersonSelector(!showPersonSelector);
-                  if (!showPersonSelector) {
-                    setPersonSearchQuery("");
-                  }
-                }}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100 flex items-center justify-center gap-2"
-              >
-                <Plus size={14} />
-                {showPersonSelector ? "Fermer" : "Gérer les personnes"}
-              </button>
-
-              {/* Person selector with search */}
-              {showPersonSelector && (
-                <div className="border border-gray-200 rounded-lg bg-gray-50 overflow-hidden">
-                  {/* Search input */}
-                  <div className="p-2 border-b border-gray-200">
-                    <input
-                      type="text"
-                      value={personSearchQuery}
-                      onChange={(e) => setPersonSearchQuery(e.target.value)}
-                      placeholder="Rechercher une personne..."
-                      className="w-full px-2 py-1.5 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-gray-400 focus:border-gray-400 outline-none"
-                    />
-                  </div>
-
-                  {/* Person list */}
-                  {allPersons.length === 0 ? (
-                    <div className="p-2 text-xs text-gray-400 text-center">
-                      Aucune personne disponible
-                    </div>
-                  ) : (
-                    <div className="p-2 max-h-48 overflow-y-auto panel-scrollbar">
-                      <div className="space-y-0.5">
-                        {allPersons
-                          .filter((person) => {
-                            if (!personSearchQuery) return true;
-                            const query = personSearchQuery.toLowerCase();
-                            const fullName =
-                              `${person.firstName} ${person.lastName}`.toLowerCase();
-                            const email = person.email?.toLowerCase() || "";
-                            return (
-                              fullName.includes(query) || email.includes(query)
-                            );
-                          })
-                          .map((person) => (
-                            <label
-                              key={person.id}
-                              className="flex items-center gap-2 px-2 py-1.5 text-xs cursor-pointer hover:bg-gray-100 rounded"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={eventPersons.some(
-                                  (p) => p.id === person.id
-                                )}
-                                onChange={() => onTogglePerson(person.id)}
-                                className="rounded text-gray-600"
-                              />
-                              <span className="text-gray-700 flex-1 truncate">
-                                {person.firstName} {person.lastName}
-                              </span>
-                              {person.email && (
-                                <span className="text-gray-400 text-[10px] truncate max-w-[100px]">
-                                  {person.email}
-                                </span>
-                              )}
-                            </label>
-                          ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
     </div>

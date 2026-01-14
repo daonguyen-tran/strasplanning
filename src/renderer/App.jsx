@@ -1,4 +1,4 @@
-﻿import "leaflet/dist/leaflet.css";
+import "leaflet/dist/leaflet.css";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { QrCode } from "lucide-react";
 import StaticOfflineMap from "./components/map/StaticOfflineMap";
@@ -6,7 +6,10 @@ import Search from "./components/search/Search";
 import ExportPDFExcelButton from "./components/controls/ExportPDFExcelButton";
 import ToggleEquipmentNamesButton from "./components/controls/ToggleEquipmentNamesButton";
 import PointDetailsPanel from "./components/panels/PointDetailsPanel";
-import { Notification, useNotification } from "./components/feedback/Notification";
+import {
+  Notification,
+  useNotification,
+} from "./components/feedback/Notification";
 import EventSidebar from "./components/panels/EventSidebar";
 import ChronologicalListModal from "./components/modals/ChronologicalListModal";
 import DrawingTypeSelectionModal from "./components/modals/DrawingTypeSelectionModal";
@@ -29,7 +32,7 @@ import LogoutButton from "./components/controls/LogoutButton";
 
 const DEFAULT_PANEL_WIDTH = 320;
 
-function AppContent({ setIsExporting = () => { } }) {
+function AppContent({ setIsExporting = () => {} }) {
   // Panel width state for resizable panel
   const [panelWidth, setPanelWidth] = useState(DEFAULT_PANEL_WIDTH);
 
@@ -37,16 +40,16 @@ function AppContent({ setIsExporting = () => { } }) {
   const [isEditMode, setIsEditMode] = useState(false);
 
   // Placement mode: 'equipment' for classic equipment, 'vehicle' for security vehicles
-  const [placementMode, setPlacementMode] = useState('equipment');
+  const [placementMode, setPlacementMode] = useState("equipment");
 
   // Toggle equipment and vehicles visibility on map
   const [showEquipmentNames, setShowEquipmentNames] = useState(true);
 
   // Modals
   const [showChronologicalModal, setShowChronologicalModal] = useState(false);
-  const [chronoListType, setChronoListType] = useState('installation');
+  const [chronoListType, setChronoListType] = useState("installation");
   const [showDrawingTypeModal, setShowDrawingTypeModal] = useState(false);
-  const [selectedDrawingType, setSelectedDrawingType] = useState('ZONE');
+  const [selectedDrawingType, setSelectedDrawingType] = useState("ZONE");
   const [showZoneModal, setShowZoneModal] = useState(false);
   const [tempZoneCoords, setTempZoneCoords] = useState(null);
   const [showZoneEditModal, setShowZoneEditModal] = useState(false);
@@ -61,7 +64,16 @@ function AppContent({ setIsExporting = () => { } }) {
   const { notification, showNotification } = useNotification();
 
   // Event context
-  const { selectedEvent, eventZones, eventEquipments, eventVehicles, selectEvent, refreshEventEquipments, refreshEventVehicles } = useEventContext();
+  const {
+    selectedEvent,
+    eventZones,
+    eventEquipments,
+    eventVehicles,
+    eventTeams,
+    selectEvent,
+    refreshEventEquipments,
+    refreshEventVehicles,
+  } = useEventContext();
 
   // Zone management hook
   const zoneManagement = useZoneManagement(showNotification);
@@ -88,7 +100,6 @@ function AppContent({ setIsExporting = () => { } }) {
     triggerMapRefresh,
   } = useMapState();
 
-
   // Panel state for point details
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
@@ -109,12 +120,14 @@ function AppContent({ setIsExporting = () => { } }) {
     const loadEventPoints = async () => {
       if (selectedEvent) {
         try {
-          const result = await window.electronAPI.event.getPoints(selectedEvent.id);
+          const result = await window.electronAPI.event.getPoints(
+            selectedEvent.id
+          );
           if (result.success) {
             setEventPoints(result.data);
           }
         } catch (error) {
-          console.error('Error loading event points:', error);
+          console.error("Error loading event points:", error);
         }
       } else {
         setEventPoints([]);
@@ -124,23 +137,38 @@ function AppContent({ setIsExporting = () => { } }) {
   }, [selectedEvent]);
 
   // Polyligne drawing helpers for equipment placement
-  const equipmentDrawingLength = useMemo(() => calculatePolylineLength(equipmentDrawing.points), [equipmentDrawing.points]);
+  const equipmentDrawingLength = useMemo(
+    () => calculatePolylineLength(equipmentDrawing.points),
+    [equipmentDrawing.points]
+  );
 
-  const startEquipmentDrawing = useCallback((marker, existingPoints = []) => {
-    if (!selectedEvent) {
-      showNotification("Veuillez d'abord sélectionner un évènement", "warning");
-      return;
-    }
+  const startEquipmentDrawing = useCallback(
+    (marker, existingPoints = []) => {
+      if (!selectedEvent) {
+        showNotification(
+          "Veuillez d'abord sélectionner un évènement",
+          "warning"
+        );
+        return;
+      }
 
-    const markerId = marker?.customData?.markerId || marker?.customData?.dbPointId || `draw-${Date.now()}`;
-    setEquipmentDrawing({
-      isActive: true,
-      isLocked: false,
-      points: existingPoints.length > 0 ? existingPoints : [],
-      markerId,
-    });
-    showNotification("Mode polyligne active - cliquez sur la carte pour tracer", "info");
-  }, [selectedEvent, showNotification]);
+      const markerId =
+        marker?.customData?.markerId ||
+        marker?.customData?.dbPointId ||
+        `draw-${Date.now()}`;
+      setEquipmentDrawing({
+        isActive: true,
+        isLocked: false,
+        points: existingPoints.length > 0 ? existingPoints : [],
+        markerId,
+      });
+      showNotification(
+        "Mode polyligne active - cliquez sur la carte pour tracer",
+        "info"
+      );
+    },
+    [selectedEvent, showNotification]
+  );
 
   const cancelEquipmentDrawing = useCallback(() => {
     setEquipmentDrawing({
@@ -195,9 +223,9 @@ function AppContent({ setIsExporting = () => { } }) {
         equipmentId: null,
         lengthOptionId: null,
       },
-      setOpacity: () => { },
-      setIcon: () => { },
-      setLatLng: () => { },
+      setOpacity: () => {},
+      setIcon: () => {},
+      setLatLng: () => {},
     };
 
     setEquipmentDrawing({
@@ -207,7 +235,10 @@ function AppContent({ setIsExporting = () => { } }) {
       markerId: equipmentDrawing.markerId,
     });
     setSelectedMarker(markerData);
-    showNotification("Dessin valide. Completer les infos puis enregistrer.", "info");
+    showNotification(
+      "Dessin valide. Completer les infos puis enregistrer.",
+      "info"
+    );
   }, [equipmentDrawing.points, equipmentDrawing.markerId, showNotification]);
 
   const handleEquipmentDrawingClick = useCallback((latlng) => {
@@ -223,52 +254,64 @@ function AppContent({ setIsExporting = () => { } }) {
   // Stop drawing if we lose the marker context
   useEffect(() => {
     if (!equipmentDrawing.isActive) return;
-    const currentId = selectedMarker?.customData?.markerId || selectedMarker?.customData?.dbPointId;
+    const currentId =
+      selectedMarker?.customData?.markerId ||
+      selectedMarker?.customData?.dbPointId;
     // Allow free drawing (markerId prefixed by draw-) without selected marker
     if (!selectedMarker && equipmentDrawing.markerId?.startsWith("draw-")) {
       return;
     }
-    if (!selectedMarker || (equipmentDrawing.markerId && equipmentDrawing.markerId !== currentId)) {
+    if (
+      !selectedMarker ||
+      (equipmentDrawing.markerId && equipmentDrawing.markerId !== currentId)
+    ) {
       setEquipmentDrawing({
-      isActive: true,
-      isLocked: true,
-      points: equipmentDrawing.points,
-      markerId: equipmentDrawing.markerId,
-    });
+        isActive: true,
+        isLocked: true,
+        points: equipmentDrawing.points,
+        markerId: equipmentDrawing.markerId,
+      });
     }
   }, [selectedMarker, equipmentDrawing.isActive, equipmentDrawing.markerId]);
 
   // Handle successful transfer from mobile
-  const handleTransferSuccess = useCallback(async (importedPoints) => {
-    showNotification(`${importedPoints?.length || 0} points importÃ©s avec succÃ¨s`, "success");
+  const handleTransferSuccess = useCallback(
+    async (importedPoints) => {
+      showNotification(
+        `${importedPoints?.length || 0} points importÃ©s avec succÃ¨s`,
+        "success"
+      );
 
-    // Refresh data
-    if (selectedEvent) {
-      await refreshEventEquipments();
-    }
+      // Refresh data
+      if (selectedEvent) {
+        await refreshEventEquipments();
+      }
 
-    triggerMapRefresh();
+      triggerMapRefresh();
 
-    if (window.refreshEventPoints) {
-      window.refreshEventPoints();
-    }
-  }, [selectedEvent, refreshEventEquipments, showNotification, triggerMapRefresh]);
+      if (window.refreshEventPoints) {
+        window.refreshEventPoints();
+      }
+    },
+    [selectedEvent, refreshEventEquipments, showNotification, triggerMapRefresh]
+  );
 
   // Listen for pending POIs to open transfer modal
   useEffect(() => {
     if (!window.electronAPI) return;
 
     const handlePendingPOIs = (data) => {
-      console.log('App received pending POIs, opening modal');
+      console.log("App received pending POIs, opening modal");
       setShowTransferModal(true);
     };
 
+    let cleanup;
     if (window.electronAPI.onPendingPOIs) {
-      window.electronAPI.onPendingPOIs(handlePendingPOIs);
+      cleanup = window.electronAPI.onPendingPOIs(handlePendingPOIs);
     }
 
     return () => {
-      // Cleanup if API supports it
+      if (cleanup) cleanup();
     };
   }, []);
 
@@ -280,7 +323,10 @@ function AppContent({ setIsExporting = () => { } }) {
       await exportPDFRef.current();
     } catch (error) {
       console.error("Export PDF error:", error);
-      showNotification(MESSAGES.EXPORT.PDF_UNAVAILABLE || "Export PDF indisponible", "error");
+      showNotification(
+        MESSAGES.EXPORT.PDF_UNAVAILABLE || "Export PDF indisponible",
+        "error"
+      );
     } finally {
       setIsExporting(false);
     }
@@ -337,7 +383,10 @@ function AppContent({ setIsExporting = () => { } }) {
   const handleMarkerSave = async (marker, formData) => {
     try {
       if (!selectedEvent) {
-        showNotification("Veuillez d'abord sÃ©lectionner un Ã©vÃ©nement", "warning");
+        showNotification(
+          "Veuillez d'abord sÃ©lectionner un Ã©vÃ©nement",
+          "warning"
+        );
         return;
       }
 
@@ -347,7 +396,7 @@ function AppContent({ setIsExporting = () => { } }) {
       }
 
       // Detect if it's a vehicle or equipment
-      const isVehicle = marker.customData?.type === 'vehicle';
+      const isVehicle = marker.customData?.type === "vehicle";
 
       if (isVehicle) {
         // For vehicles, store vehicle-specific data
@@ -365,6 +414,8 @@ function AppContent({ setIsExporting = () => { } }) {
       }
 
       marker.customData.group = formData.group || null;
+      marker.customData.installTeamId = formData.installTeamId || null;
+      marker.customData.removeTeamId = formData.removeTeamId || null;
       marker.customData.saved = true;
 
       const coords = marker.customData.coords;
@@ -376,9 +427,9 @@ function AppContent({ setIsExporting = () => { } }) {
       const geometry =
         formData.polyline && formData.polyline.length >= 2
           ? {
-            type: "LineString",
-            coordinates: formData.polyline.map((p) => [p.lng, p.lat]),
-          }
+              type: "LineString",
+              coordinates: formData.polyline.map((p) => [p.lng, p.lat]),
+            }
           : null;
       const drawnLength =
         formData.drawnLength ||
@@ -408,15 +459,26 @@ function AppContent({ setIsExporting = () => { } }) {
       // Handle vehicle placement
       if (isVehicle) {
         if (!selectedEvent) {
-          showNotification("Veuillez sélectionner un événement avant de placer un véhicule.", "error");
+          showNotification(
+            "Veuillez sélectionner un événement avant de placer un véhicule.",
+            "error"
+          );
           return;
         }
 
         // Calculate vehicle geometry (polygon for the rectangle)
-        const vehicleGeometry = marker._rectangle ? {
-          type: "Polygon",
-          coordinates: [marker._rectangle.getLatLngs()[0].map(latlng => [latlng.lng, latlng.lat])]
-        } : null;
+        const vehicleGeometry = marker._rectangle
+          ? {
+              type: "Polygon",
+              coordinates: [
+                marker._rectangle
+                  .getLatLngs()[0]
+                  .map((latlng) => [latlng.lng, latlng.lat]),
+              ],
+            }
+          : null;
+
+        let vehiclePlacementId = marker.customData.dbVehicleId;
 
         if (marker.customData.dbVehicleId) {
           // Update existing vehicle
@@ -434,7 +496,10 @@ function AppContent({ setIsExporting = () => { } }) {
           });
 
           if (!updateResult || !updateResult.success) {
-            showNotification("Erreur lors de la mise à jour du véhicule.", "error");
+            showNotification(
+              "Erreur lors de la mise à jour du véhicule.",
+              "error"
+            );
             console.error("Update vehicle failed:", updateResult);
             return;
           }
@@ -459,12 +524,93 @@ function AppContent({ setIsExporting = () => { } }) {
             return;
           }
 
-          marker.customData.dbVehicleId = addResult.data.id;
+          vehiclePlacementId = addResult.data.id;
+          marker.customData.dbVehicleId = vehiclePlacementId;
+        }
+
+        // Manage vehicle actions (create/update/delete) for both new and existing vehicles
+        if (vehiclePlacementId) {
+          // Update marker customData with team IDs
+          marker.customData.installTeamId = formData.installTeamId || null;
+          marker.customData.removeTeamId = formData.removeTeamId || null;
+
+          // Delete existing actions first (to handle team changes)
+          try {
+            const existingActions = await api.equipmentAction.getAll();
+            if (existingActions.success) {
+              const actionsToDelete = existingActions.data.filter(
+                (a) => a.vehiclePlacementId === vehiclePlacementId
+              );
+              for (const action of actionsToDelete) {
+                await api.equipmentAction.delete(action.id);
+              }
+            }
+          } catch (error) {
+            console.error("Error deleting old vehicle actions:", error);
+          }
+
+          // Create POSE action if installation team is selected
+          if (formData.installTeamId) {
+            try {
+              const poseResult = await api.equipmentAction.create({
+                vehiclePlacementId: parseInt(vehiclePlacementId, 10),
+                teamId: parseInt(formData.installTeamId, 10),
+                actionType: "POSE",
+                scheduledDateTime: formData.installationDateTime || null,
+              });
+
+              if (!poseResult || !poseResult.success) {
+                console.error(
+                  "Failed to create POSE action for vehicle:",
+                  poseResult
+                );
+                showNotification(
+                  "Attention: L'action de pose du véhicule n'a pas pu être créée.",
+                  "warning"
+                );
+              }
+            } catch (actionError) {
+              console.error(
+                "Error creating POSE action for vehicle:",
+                actionError
+              );
+            }
+          }
+
+          // Create DEPOSE action if removal team is selected
+          if (formData.removeTeamId) {
+            try {
+              const deposeResult = await api.equipmentAction.create({
+                vehiclePlacementId: parseInt(vehiclePlacementId, 10),
+                teamId: parseInt(formData.removeTeamId, 10),
+                actionType: "DEPOSE",
+                scheduledDateTime: formData.removalDateTime || null,
+              });
+
+              if (!deposeResult || !deposeResult.success) {
+                console.error(
+                  "Failed to create DEPOSE action for vehicle:",
+                  deposeResult
+                );
+                showNotification(
+                  "Attention: L'action de dépose du véhicule n'a pas pu être créée.",
+                  "warning"
+                );
+              }
+            } catch (actionError) {
+              console.error(
+                "Error creating DEPOSE action for vehicle:",
+                actionError
+              );
+            }
+          }
         }
       }
 
       // Only create equipment if it's not a vehicle
       if (!isVehicle && formData.equipmentId) {
+        let pointEquipmentId = marker.customData.dbPointEquipmentId;
+
         if (marker.customData.dbPointEquipmentId) {
           const updateResult = await api.mapPoint.updateEquipment({
             id: parseInt(marker.customData.dbPointEquipmentId, 10),
@@ -507,7 +653,74 @@ function AppContent({ setIsExporting = () => { } }) {
             return;
           }
 
-          marker.customData.dbPointEquipmentId = addResult.data.id;
+          pointEquipmentId = addResult.data.id;
+          marker.customData.dbPointEquipmentId = pointEquipmentId;
+        }
+
+        // Manage equipment actions (create/update/delete) for both new and existing equipment
+        if (pointEquipmentId) {
+          // Update marker customData with team IDs
+          marker.customData.installTeamId = formData.installTeamId || null;
+          marker.customData.removeTeamId = formData.removeTeamId || null;
+
+          // Delete existing actions first (to handle team changes)
+          try {
+            const existingActions = await api.equipmentAction.getAll();
+            if (existingActions.success) {
+              const actionsToDelete = existingActions.data.filter(
+                (a) => a.pointEquipmentId === pointEquipmentId
+              );
+              for (const action of actionsToDelete) {
+                await api.equipmentAction.delete(action.id);
+              }
+            }
+          } catch (error) {
+            console.error("Error deleting old actions:", error);
+          }
+
+          // Create POSE action if installation team is selected
+          if (formData.installTeamId) {
+            try {
+              const poseResult = await api.equipmentAction.create({
+                pointEquipmentId: parseInt(pointEquipmentId, 10),
+                teamId: parseInt(formData.installTeamId, 10),
+                actionType: "POSE",
+                scheduledDateTime: formData.installationDateTime || null,
+              });
+
+              if (!poseResult || !poseResult.success) {
+                console.error("Failed to create POSE action:", poseResult);
+                showNotification(
+                  "Attention: L'action de pose n'a pas pu être créée.",
+                  "warning"
+                );
+              }
+            } catch (actionError) {
+              console.error("Error creating POSE action:", actionError);
+            }
+          }
+
+          // Create DEPOSE action if removal team is selected
+          if (formData.removeTeamId) {
+            try {
+              const deposeResult = await api.equipmentAction.create({
+                pointEquipmentId: parseInt(pointEquipmentId, 10),
+                teamId: parseInt(formData.removeTeamId, 10),
+                actionType: "DEPOSE",
+                scheduledDateTime: formData.removalDateTime || null,
+              });
+
+              if (!deposeResult || !deposeResult.success) {
+                console.error("Failed to create DEPOSE action:", deposeResult);
+                showNotification(
+                  "Attention: L'action de dépose n'a pas pu être créée.",
+                  "warning"
+                );
+              }
+            } catch (actionError) {
+              console.error("Error creating DEPOSE action:", actionError);
+            }
+          }
         }
       }
 
@@ -558,9 +771,9 @@ function AppContent({ setIsExporting = () => { } }) {
       await zoneManagement.createZone(zoneData);
       setShowZoneModal(false);
       setTempZoneCoords(null);
-      setSelectedDrawingType('ZONE');
+      setSelectedDrawingType("ZONE");
     } catch (error) {
-      console.error('Error saving zone:', error);
+      console.error("Error saving zone:", error);
       showNotification("Erreur lors de la sauvegarde de la zone", "error");
     }
   };
@@ -580,7 +793,7 @@ function AppContent({ setIsExporting = () => { } }) {
       await zoneManagement.updateZone(updatedZone);
       setShowZoneEditModal(false);
     } catch (error) {
-      console.error('Error updating zone:', error);
+      console.error("Error updating zone:", error);
       showNotification("Erreur lors de la modification de la zone", "error");
     }
   };
@@ -591,7 +804,7 @@ function AppContent({ setIsExporting = () => { } }) {
       setShowZoneEditModal(false);
       zoneManagement.selectZone(null);
     } catch (error) {
-      console.error('Error deleting zone:', error);
+      console.error("Error deleting zone:", error);
       showNotification("Erreur lors de la suppression de la zone", "error");
     }
   };
@@ -604,7 +817,10 @@ function AppContent({ setIsExporting = () => { } }) {
   // Chronological list handlers
   const handleOpenChronological = (type) => {
     if (!selectedEvent) {
-      showNotification("Veuillez d'abord sÃ©lectionner un Ã©vÃ©nement", "warning");
+      showNotification(
+        "Veuillez d'abord sÃ©lectionner un Ã©vÃ©nement",
+        "warning"
+      );
       return;
     }
     setChronoListType(type);
@@ -612,37 +828,43 @@ function AppContent({ setIsExporting = () => { } }) {
   };
 
   // Navigate to a point on the map with zoom animation
-  const handleNavigateToPoint = useCallback((point, shouldHighlight = true) => {
-    if (point && point.lat && point.lng) {
-      // Highlight the marker if requested
-      if (shouldHighlight) {
-        const markerId = point.id ? `db-${point.id}` : null;
-        setHighlightedMarkerId(markerId);
-      }
+  const handleNavigateToPoint = useCallback(
+    (point, shouldHighlight = true) => {
+      if (point && point.lat && point.lng) {
+        // Highlight the marker if requested
+        if (shouldHighlight) {
+          const markerId = point.id ? `db-${point.id}` : null;
+          setHighlightedMarkerId(markerId);
+        }
 
-      handleSelectLocation({
-        lat: point.lat,
-        lng: point.lng,
-        name: point.description || `Point ${point.id}`,
-        permanent: false,
-        skipMarker: true, // Don't create a temporary marker when navigating to existing points
-      });
-    }
-  }, [handleSelectLocation]);
+        handleSelectLocation({
+          lat: point.lat,
+          lng: point.lng,
+          name: point.description || `Point ${point.id}`,
+          permanent: false,
+          skipMarker: true, // Don't create a temporary marker when navigating to existing points
+        });
+      }
+    },
+    [handleSelectLocation]
+  );
 
   // Select a point from the chronological list
-  const handleSelectPointFromChronological = useCallback((mapPoint) => {
-    if (mapPoint && mapPoint.lat && mapPoint.lng) {
-      // Close the modal first
-      setShowChronologicalModal(false);
+  const handleSelectPointFromChronological = useCallback(
+    (mapPoint) => {
+      if (mapPoint && mapPoint.lat && mapPoint.lng) {
+        // Close the modal first
+        setShowChronologicalModal(false);
 
-      // Navigate to the point with highlighting (shouldHighlight = true by default)
-      handleNavigateToPoint(mapPoint, true);
+        // Navigate to the point with highlighting (shouldHighlight = true by default)
+        handleNavigateToPoint(mapPoint, true);
 
-      // Don't set selectedMarker - this prevents opening the panel
-      // User can click on the point to open the panel if needed
-    }
-  }, [handleNavigateToPoint]);
+        // Don't set selectedMarker - this prevents opening the panel
+        // User can click on the point to open the panel if needed
+      }
+    },
+    [handleNavigateToPoint]
+  );
 
   // Toggle edit mode - disable when no event selected
   const handleToggleEditMode = () => {
@@ -650,7 +872,7 @@ function AppContent({ setIsExporting = () => { } }) {
       showNotification("Veuillez d'abord sélectionner un évènement", "warning");
       return;
     }
-    
+
     // Si on désactive le mode édition
     if (isEditMode) {
       setIsEditMode(false);
@@ -665,17 +887,17 @@ function AppContent({ setIsExporting = () => { } }) {
   const handlePlacementModeSelect = (mode) => {
     setPlacementMode(mode);
     setIsEditMode(true);
-    
+
     // Only start equipment drawing for equipment mode, not for vehicle mode
-    if (mode === 'equipment') {
+    if (mode === "equipment") {
       startEquipmentDrawing(null, []);
     }
 
     setSelectedMarker(null);
     setHighlightedMarkerId(null);
     showNotification(
-      mode === 'equipment' 
-        ? "Mode placement d'équipement activé" 
+      mode === "equipment"
+        ? "Mode placement d'équipement activé"
         : "Mode placement de véhicule activé",
       "info"
     );
@@ -684,20 +906,22 @@ function AppContent({ setIsExporting = () => { } }) {
   // Keyboard handler for zone editing (Delete key to remove vertex)
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if ((e.key === 'Delete' || e.key === 'Backspace') &&
+      if (
+        (e.key === "Delete" || e.key === "Backspace") &&
         zoneManagement.isEditingZone &&
-        zoneManagement.selectedVertexIndex !== null) {
+        zoneManagement.selectedVertexIndex !== null
+      ) {
         e.preventDefault();
         zoneManagement.deleteSelectedVertex();
       }
       // Escape to cancel editing
-      if (e.key === 'Escape' && zoneManagement.isEditingZone) {
+      if (e.key === "Escape" && zoneManagement.isEditingZone) {
         zoneManagement.cancelEditing();
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [zoneManagement]);
 
   // Loading state
@@ -751,119 +975,143 @@ function AppContent({ setIsExporting = () => { } }) {
           selectedVertexIndex={zoneManagement.selectedVertexIndex}
           onNavigateToPoint={handleNavigateToPoint}
           panelWidth={panelWidth}
-      onPanelWidthChange={setPanelWidth}
-    />
-  </div>
-
-        {/* Map Area */}
-  <div className="flex-1 relative">
-    {/* Search */}
-    <div className="absolute top-4 left-4 z-[1000] flex items-center gap-3">
-      <Search
-        onSelectLocation={handleSelectLocation}
-        onPreviewLocation={handlePreviewLocation}
-        onCancelPreview={handleCancelPreview}
-      />
-    </div>
-
-    {/* Toolbar - top right */}
-    <div
-      className="absolute top-4 right-4 z-[1000] flex gap-2"
-      style={{
-        right: selectedMarker ? `calc(380px + 16px)` : "16px",
-        transition: "right 0.3s ease",
-      }}
-    >
-      <ToggleEquipmentNamesButton
-        showNames={showEquipmentNames}
-        onToggle={() => setShowEquipmentNames(!showEquipmentNames)}
-      />
-      <QrCodeButton onClick={() => setShowTransferModal(true)} />
-      <ExportPDFExcelButton
-        onExportPDF={triggerExportPDF}
-        onExportExcel={triggerExportExcel}
-      />
-      <LogoutButton />
-    </div>
-
-    {equipmentDrawing.isActive && !equipmentDrawing.isLocked && (
-      <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-[1000] flex flex-col items-center gap-2">
-        <div className="pointer-events-auto bg-white border shadow-lg rounded-full px-4 py-2 flex items-center gap-3">
-          <span className="text-sm text-gray-800">
-            {equipmentDrawing.points.length} point(s)
-            {equipmentDrawingLength ? ` · ${equipmentDrawingLength.toFixed(1)} m` : ""}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleInlineValidateDrawing}
-              className="px-3 py-1.5 text-sm font-semibold rounded-full bg-blue-600 text-white hover:bg-blue-700"
-              disabled={equipmentDrawing.points.length < 2}
-            >
-              Valider le dessin
-            </button>
-            <button
-              onClick={resetEquipmentDrawing}
-              className="px-3 py-1.5 text-sm font-semibold rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200"
-            >
-              Reinitialiser
-            </button>
-            <button
-              onClick={stopEquipmentDrawing}
-              className="px-3 py-1.5 text-sm font-semibold rounded-full bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
-            >
-              Quitter
-            </button>
-          </div>
-        </div>
+          onPanelWidthChange={setPanelWidth}
+        />
       </div>
-    )}
 
-    {/* Map */}
-    <StaticOfflineMap
-      selectedLocation={selectedLocation}
-      previewLocation={previewLocation}
-      onRestoreView={restoreViewRef}
-      onExportRef={exportPDFRef}
-      refreshTrigger={mapRefreshTrigger}
-      onMarkerSelect={(marker) => {
-        setSelectedMarker(marker);
-        setHighlightedMarkerId(null); // Clear highlight when selecting via click
-      }}
-      onEquipmentUpdate={setEquipmentOptions}
-      onMarkerDelete={handleMarkerDelete}
-      selectedMarkerId={selectedMarker?.customData?.markerId || highlightedMarkerId}
-      isDrawingMode={zoneManagement.isDrawingMode}
-      drawingPoints={zoneManagement.drawingPoints}
-      drawingType={zoneManagement.drawingType}
-      onMapClick={zoneManagement.isDrawingMode ? zoneManagement.addDrawingPoint : undefined}
-      isEquipmentDrawingMode={equipmentDrawing.isActive && !equipmentDrawing.isLocked}
-      equipmentDrawing={equipmentDrawing}
-      onEquipmentDrawingClick={handleEquipmentDrawingClick}
-      onStartPolyline={startEquipmentDrawing}
-      onStartDrawingZone={(type) => handleStartDrawing(type)}
-      eventZones={eventZones}
-      eventEquipments={eventEquipments}
-      eventVehicles={eventVehicles}
-      selectedEvent={selectedEvent}
-      selectedZone={zoneManagement.selectedZone}
-      onZoneClick={handleZoneClick}
-      isEditingZone={zoneManagement.isEditingZone}
-      canPlaceMarkers={isEditMode && !!selectedEvent}
-      placementMode={placementMode}
-      showEquipmentNames={showEquipmentNames}
-      // Zone geometry editing props
-      editingPoints={zoneManagement.editingPoints}
-      selectedVertexIndex={zoneManagement.selectedVertexIndex}
-      onMoveVertex={zoneManagement.moveVertex}
-      onAddVertex={zoneManagement.addVertex}
-      onSelectVertex={zoneManagement.setSelectedVertexIndex}
-    />
-  </div>{selectedMarker && (
+      {/* Map Area */}
+      <div className="flex-1 relative">
+        {/* Search */}
+        <div className="absolute top-4 left-4 z-[1000] flex items-center gap-3">
+          <Search
+            onSelectLocation={handleSelectLocation}
+            onPreviewLocation={handlePreviewLocation}
+            onCancelPreview={handleCancelPreview}
+          />
+        </div>
+
+        {/* Toolbar - top right */}
+        <div
+          className="absolute top-4 right-4 z-[1000] flex gap-2"
+          style={{
+            right: selectedMarker ? `calc(380px + 16px)` : "16px",
+            transition: "right 0.3s ease",
+          }}
+        >
+          {selectedEvent && (
+            <button
+              onClick={handleToggleEditMode}
+              className={`px-5 py-2 text-sm font-semibold rounded-3xl border shadow-sm transition ${
+                isEditMode
+                  ? "bg-gray-900 text-white border-gray-900"
+                  : "bg-white text-gray-800 border-gray-200 hover:bg-gray-50"
+              }`}
+            >
+              {isEditMode ? "Desactiver l'edition" : "Activer l'edition"}
+            </button>
+          )}
+          <ToggleEquipmentNamesButton
+            showNames={showEquipmentNames}
+            onToggle={() => setShowEquipmentNames(!showEquipmentNames)}
+          />
+          <QrCodeButton onClick={() => setShowTransferModal(true)} />
+          <ExportPDFExcelButton
+            onExportPDF={triggerExportPDF}
+            onExportExcel={triggerExportExcel}
+          />
+          <LogoutButton />
+        </div>
+
+        {equipmentDrawing.isActive && !equipmentDrawing.isLocked && (
+          <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-[1000] flex flex-col items-center gap-2">
+            <div className="pointer-events-auto bg-white border shadow-lg rounded-full px-4 py-2 flex items-center gap-3">
+              <span className="text-sm text-gray-800">
+                {equipmentDrawing.points.length} point(s)
+                {equipmentDrawingLength
+                  ? ` · ${equipmentDrawingLength.toFixed(1)} m`
+                  : ""}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleInlineValidateDrawing}
+                  className="px-3 py-1.5 text-sm font-semibold rounded-full bg-blue-600 text-white hover:bg-blue-700"
+                  disabled={equipmentDrawing.points.length < 2}
+                >
+                  Valider le dessin
+                </button>
+                <button
+                  onClick={resetEquipmentDrawing}
+                  className="px-3 py-1.5 text-sm font-semibold rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200"
+                >
+                  Reinitialiser
+                </button>
+                <button
+                  onClick={stopEquipmentDrawing}
+                  className="px-3 py-1.5 text-sm font-semibold rounded-full bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
+                >
+                  Quitter
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Map */}
+        <StaticOfflineMap
+          selectedLocation={selectedLocation}
+          previewLocation={previewLocation}
+          onRestoreView={restoreViewRef}
+          onExportRef={exportPDFRef}
+          refreshTrigger={mapRefreshTrigger}
+          onMarkerSelect={(marker) => {
+            setSelectedMarker(marker);
+            setHighlightedMarkerId(null); // Clear highlight when selecting via click
+          }}
+          onEquipmentUpdate={setEquipmentOptions}
+          onMarkerDelete={handleMarkerDelete}
+          selectedMarkerId={
+            selectedMarker?.customData?.markerId || highlightedMarkerId
+          }
+          isDrawingMode={zoneManagement.isDrawingMode}
+          drawingPoints={zoneManagement.drawingPoints}
+          drawingType={zoneManagement.drawingType}
+          onMapClick={
+            zoneManagement.isDrawingMode
+              ? zoneManagement.addDrawingPoint
+              : undefined
+          }
+          isEquipmentDrawingMode={
+            equipmentDrawing.isActive && !equipmentDrawing.isLocked
+          }
+          equipmentDrawing={equipmentDrawing}
+          onEquipmentDrawingClick={handleEquipmentDrawingClick}
+          onStartPolyline={startEquipmentDrawing}
+          onStartDrawingZone={(type) => handleStartDrawing(type)}
+          eventZones={eventZones}
+          eventEquipments={eventEquipments}
+          eventVehicles={eventVehicles}
+          selectedEvent={selectedEvent}
+          selectedZone={zoneManagement.selectedZone}
+          onZoneClick={handleZoneClick}
+          isEditingZone={zoneManagement.isEditingZone}
+          canPlaceMarkers={isEditMode && !!selectedEvent}
+          placementMode={placementMode}
+          showEquipmentNames={showEquipmentNames}
+          // Zone geometry editing props
+          editingPoints={zoneManagement.editingPoints}
+          selectedVertexIndex={zoneManagement.selectedVertexIndex}
+          onMoveVertex={zoneManagement.moveVertex}
+          onAddVertex={zoneManagement.addVertex}
+          onSelectVertex={zoneManagement.setSelectedVertexIndex}
+        />
+      </div>
+      {selectedMarker && (
         <PointDetailsPanel
           marker={selectedMarker}
           equipmentOptions={equipmentOptions}
           selectedEvent={selectedEvent}
           eventZones={eventZones}
+          eventTeams={eventTeams}
           eventPoints={eventPoints}
           equipmentDrawing={equipmentDrawing}
           drawingLength={equipmentDrawingLength}
@@ -875,7 +1123,7 @@ function AppContent({ setIsExporting = () => { } }) {
             setSelectedMarker(null);
             setHighlightedMarkerId(null);
           }}
-          onEdit={() => { }}
+          onEdit={() => {}}
           onDelete={handleMarkerDelete}
           onSave={handleMarkerSave}
         />
@@ -940,7 +1188,6 @@ function AppContent({ setIsExporting = () => { } }) {
       <Notification
         notification={notification}
         onClose={() => showNotification(null)}
-
       />
     </div>
   );
@@ -955,10 +1202,11 @@ function QrCodeButton({ onClick }) {
       onClick={onClick}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className={`transition-all duration-300 ${isHovered ? "w-32" : "w-10"
-        } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500`}
+      className={`transition-all duration-300 ${
+        isHovered ? "w-32" : "w-10"
+      } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500`}
       title="Connecter mobile"
-      style={{ overflow: 'hidden' }}
+      style={{ overflow: "hidden" }}
     >
       <QrCode size={20} className="flex-shrink-0" />
       {isHovered && (
@@ -989,6 +1237,3 @@ function App() {
 }
 
 export default App;
-
-
-

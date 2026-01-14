@@ -1,18 +1,24 @@
-import React, { useState, useEffect } from 'react';
-import { X, Smartphone, Wifi, Calendar, Plus } from 'lucide-react';
-import { useElectronApi } from '../../hooks/useElectronApi';
-import api from '../../services/api';
-import QRCode from 'qrcode';
+import React, { useState, useEffect, useRef } from "react";
+import { X, Smartphone, Wifi, Calendar, Plus } from "lucide-react";
+import { useElectronApi } from "../../hooks/useElectronApi";
+import api from "../../services/api";
+import QRCode from "qrcode";
 
 export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
   const importPoiApi = useElectronApi(api.poi.importMultiple);
   const [pendingPOIs, setPendingPOIs] = useState([]);
   const [isImporting, setIsImporting] = useState(false);
-  const [qrCodeUrl, setQrCodeUrl] = useState('');
+  const [qrCodeUrl, setQrCodeUrl] = useState("");
   const [connectionInfo, setConnectionInfo] = useState(null);
   const [events, setEvents] = useState([]);
   const [selectedEventId, setSelectedEventId] = useState(null);
   const [showEventSelection, setShowEventSelection] = useState(false);
+
+  // Use refs for callbacks to avoid re-subscribing on every render
+  const onImportSuccessRef = useRef(onImportSuccess);
+  useEffect(() => {
+    onImportSuccessRef.current = onImportSuccess;
+  }, [onImportSuccess]);
 
   // Load events
   useEffect(() => {
@@ -28,7 +34,7 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
             }
           }
         } catch (error) {
-          console.error('Error loading events:', error);
+          console.error("Error loading events:", error);
         }
       }
     };
@@ -38,39 +44,43 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
     }
   }, [isOpen]);
 
-  // Listen for incoming POIs from socket server
+  // Listen for incoming POIs from socket server - only subscribe once on mount
   useEffect(() => {
     if (!window.electronAPI) return;
 
     // Listen for pending POIs requiring event selection
     const handlePendingPOIs = (data) => {
-      console.log('Received pending POIs:', data);
+      console.log("Received pending POIs:", data);
       setPendingPOIs(data.pois || []);
       setShowEventSelection(true);
     };
 
+    let cleanupPendingPOIs;
     if (window.electronAPI.onPendingPOIs) {
-      window.electronAPI.onPendingPOIs(handlePendingPOIs);
+      cleanupPendingPOIs = window.electronAPI.onPendingPOIs(handlePendingPOIs);
     }
 
     // Listen for successful import from socket server
     const handleImportResult = (result) => {
       if (result.success) {
-        if (onImportSuccess) {
-          onImportSuccess(result.data || []);
+        if (onImportSuccessRef.current) {
+          onImportSuccessRef.current(result.data || []);
         }
         // Don't close modal automatically - let user see the result
       }
     };
 
+    let cleanupImportResult;
     if (window.electronAPI.onImportResult) {
-      window.electronAPI.onImportResult(handleImportResult);
+      cleanupImportResult =
+        window.electronAPI.onImportResult(handleImportResult);
     }
 
     return () => {
-      // Cleanup if needed
+      if (cleanupPendingPOIs) cleanupPendingPOIs();
+      if (cleanupImportResult) cleanupImportResult();
     };
-  }, [onClose, onImportSuccess]);
+  }, []); // Empty dependency array - subscribe only once
 
   useEffect(() => {
     if (isOpen) {
@@ -79,10 +89,10 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
   }, [isOpen]);
 
   const loadConnectionInfo = async () => {
-    console.log('Loading connection info...');
+    console.log("Loading connection info...");
     try {
       const result = await api.sync.getConnectionInfo();
-      console.log('Connection info result:', result);
+      console.log("Connection info result:", result);
       if (result.success) {
         const info = result.data;
         setConnectionInfo(info);
@@ -90,21 +100,21 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
           ip: info.ip,
           port: info.port,
           projectName: info.projectName,
-          projectId: info.projectId
+          projectId: info.projectId,
         });
-        console.log('Connection string:', connectionString);
+        console.log("Connection string:", connectionString);
 
         try {
           const url = await QRCode.toDataURL(connectionString);
           setQrCodeUrl(url);
         } catch (e) {
-          console.error('QR Generation failed:', e);
+          console.error("QR Generation failed:", e);
         }
       } else {
-        console.error('Failed to get connection info:', result.error);
+        console.error("Failed to get connection info:", result.error);
       }
     } catch (error) {
-      console.error('Failed to load connection info:', error);
+      console.error("Failed to load connection info:", error);
     }
   };
 
@@ -114,10 +124,19 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
     setIsImporting(true);
     try {
       // Confirm import with selected event
-      const result = await window.electronAPI.confirmPOIImport(selectedEventId, pendingPOIs);
+      const result = await window.electronAPI.confirmPOIImport(
+        selectedEventId,
+        pendingPOIs
+      );
 
       if (result.success) {
-        alert(`${result.count} point(s) importé(s) avec succès${result.skippedDuplicates > 0 ? ` (${result.skippedDuplicates} doublons ignorés)` : ''}`);
+        alert(
+          `${result.count} point(s) importé(s) avec succès${
+            result.skippedDuplicates > 0
+              ? ` (${result.skippedDuplicates} doublons ignorés)`
+              : ""
+          }`
+        );
         setPendingPOIs([]);
         setShowEventSelection(false);
         if (onImportSuccess) {
@@ -176,7 +195,8 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
           {!showEventSelection ? (
             <div className="text-center">
               <p className="text-sm text-gray-500 mb-4">
-                Scannez ce QR code depuis l'application mobile pour vous connecter
+                Scannez ce QR code depuis l'application mobile pour vous
+                connecter
               </p>
 
               {connectionInfo && (
@@ -218,7 +238,8 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
                 </div>
 
                 <p className="text-xs text-gray-500 mb-3">
-                  Choisissez l'événement auquel associer les {pendingPOIs.length} point(s) reçu(s)
+                  Choisissez l'événement auquel associer les{" "}
+                  {pendingPOIs.length} point(s) reçu(s)
                 </p>
 
                 {events.length > 0 ? (
@@ -227,15 +248,16 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
                       <button
                         key={event.id}
                         onClick={() => setSelectedEventId(event.id)}
-                        className={`w-full text-left p-3 rounded-lg border transition-colors ${selectedEventId === event.id
-                          ? 'border-black bg-gray-100 text-black'
-                          : 'border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100'
-                          }`}
+                        className={`w-full text-left p-3 rounded-lg border transition-colors ${
+                          selectedEventId === event.id
+                            ? "border-black bg-gray-100 text-black"
+                            : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
+                        }`}
                       >
                         <p className="text-sm font-medium">{event.name}</p>
                         {event.date && (
                           <p className="text-xs text-gray-500 mt-0.5">
-                            {new Date(event.date).toLocaleDateString('fr-FR')}
+                            {new Date(event.date).toLocaleDateString("fr-FR")}
                           </p>
                         )}
                       </button>
@@ -243,7 +265,8 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
                   </div>
                 ) : (
                   <p className="text-sm text-gray-600 mb-3 p-3 bg-gray-50 rounded-lg">
-                    Aucun événement disponible. Veuillez en créer un depuis le panneau d'événements.
+                    Aucun événement disponible. Veuillez en créer un depuis le
+                    panneau d'événements.
                   </p>
                 )}
               </div>
@@ -263,7 +286,7 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
                         {index + 1}
                       </span>
                       <span className="text-gray-700 truncate flex-1">
-                        {poi.equipmentType || 'Équipement'}
+                        {poi.equipmentType || "Équipement"}
                       </span>
                     </div>
                   ))}
@@ -284,15 +307,19 @@ export const TransferModal = ({ isOpen, onClose, onImportSuccess }) => {
             onClick={handleCancel}
             className="flex-1 px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
           >
-            {showEventSelection ? 'Annuler' : 'Fermer'}
+            {showEventSelection ? "Annuler" : "Fermer"}
           </button>
           {showEventSelection && (
             <button
               onClick={handleImport}
-              disabled={isImporting || !selectedEventId || pendingPOIs.length === 0}
+              disabled={
+                isImporting || !selectedEventId || pendingPOIs.length === 0
+              }
               className="flex-1 px-4 py-2 text-sm font-medium text-white bg-black rounded-lg hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
-              {isImporting ? 'Importation...' : `Importer ${pendingPOIs.length} point(s)`}
+              {isImporting
+                ? "Importation..."
+                : `Importer ${pendingPOIs.length} point(s)`}
             </button>
           )}
         </div>

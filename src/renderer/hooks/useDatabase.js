@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useRef } from "react";
 import { useElectronApi } from "./useElectronApi";
 import api from "../services/api";
 
@@ -13,35 +13,47 @@ export function useDatabase(showNotification, onMapRefresh) {
   const readSampleApi = useElectronApi(api.sync.readSample);
   const importSampleApi = useElectronApi(api.sync.importSample);
 
+  // Use refs to avoid re-subscribing listeners on every render
+  const showNotificationRef = useRef(showNotification);
+  const onMapRefreshRef = useRef(onMapRefresh);
+  const testsApiRef = useRef(testsApi);
+
+  useEffect(() => {
+    showNotificationRef.current = showNotification;
+    onMapRefreshRef.current = onMapRefresh;
+    testsApiRef.current = testsApi;
+  }, [showNotification, onMapRefresh, testsApi]);
+
   // Charger les tests au montage
   useEffect(() => {
     testsApi.execute();
   }, [testsApi]);
 
-  // Écouter les résultats d'import depuis le serveur socket
+  // Écouter les résultats d'import depuis le serveur socket - only subscribe once
   useEffect(() => {
     if (window.electronAPI && window.electronAPI.onImportResult) {
       const handleImportResult = (result) => {
         if (result.success) {
-          showNotification(
+          showNotificationRef.current(
             `Import réussi : ${result.count} POI${
               result.count > 1 ? "s" : ""
             } importé${result.count > 1 ? "s" : ""}`,
             "success"
           );
-          testsApi.execute();
-          onMapRefresh();
+          testsApiRef.current.execute();
+          onMapRefreshRef.current();
         } else {
-          showNotification(
+          showNotificationRef.current(
             `Erreur d'import : ${result.error || "Erreur inconnue"}`,
             "error"
           );
         }
       };
 
-      window.electronAPI.onImportResult(handleImportResult);
+      const cleanup = window.electronAPI.onImportResult(handleImportResult);
+      return cleanup;
     }
-  }, [showNotification, onMapRefresh, testsApi]);
+  }, []); // Empty dependency array - subscribe only once
 
   const handleCreateTest = useCallback(async () => {
     const result = await createTestApi.execute("test-" + Date.now());
