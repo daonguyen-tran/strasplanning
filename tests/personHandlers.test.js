@@ -30,7 +30,7 @@ describe('personHandlers', () => {
         update: jest.fn(),
         delete: jest.fn(),
       },
-      eventPerson: {
+      teamMember: {
         deleteMany: jest.fn(),
       },
     };
@@ -69,9 +69,9 @@ describe('personHandlers', () => {
           lastName: 'Doe',
           email: 'john@test.com',
           phone: '123456',
-          events: [
+          teams: [
             {
-              event: { id: 1, name: 'Event 1' },
+              team: { id: 1, number: '1', name: 'Team Alpha' },
             },
           ],
         },
@@ -82,12 +82,12 @@ describe('personHandlers', () => {
       const result = await handlers['person:getAll']();
 
       expect(result.success).toBe(true);
-      expect(result.data[0].events).toEqual([{ id: 1, name: 'Event 1' }]);
+      expect(result.data[0].teams).toEqual([{ id: 1, number: '1', name: 'Team Alpha' }]);
       expect(mockPrisma.person.findMany).toHaveBeenCalledWith({
         include: {
-          events: {
+          teams: {
             include: {
-              event: true,
+              team: true,
             },
           },
         },
@@ -300,13 +300,13 @@ describe('personHandlers', () => {
     const mockEvent = {};
 
     it('should delete person successfully', async () => {
-      mockPrisma.eventPerson.deleteMany.mockResolvedValue({ count: 1 });
+      mockPrisma.teamMember.deleteMany.mockResolvedValue({ count: 1 });
       mockPrisma.person.delete.mockResolvedValue({});
 
       const result = await handlers['person:delete'](mockEvent, 1);
 
       expect(result).toEqual({ success: true });
-      expect(mockPrisma.eventPerson.deleteMany).toHaveBeenCalledWith({
+      expect(mockPrisma.teamMember.deleteMany).toHaveBeenCalledWith({
         where: { personId: 1 },
       });
       expect(mockPrisma.person.delete).toHaveBeenCalledWith({
@@ -315,7 +315,7 @@ describe('personHandlers', () => {
     });
 
     it('should return error when deletion fails', async () => {
-      mockPrisma.eventPerson.deleteMany.mockResolvedValue({ count: 0 });
+      mockPrisma.teamMember.deleteMany.mockResolvedValue({ count: 0 });
       mockPrisma.person.delete.mockRejectedValue(new Error('Delete failed'));
 
       const result = await handlers['person:delete'](mockEvent, 1);
@@ -342,9 +342,9 @@ describe('personHandlers', () => {
         lastName: 'Doe',
         email: 'john@test.com',
         phone: '123456',
-        events: [
+        teams: [
           {
-            event: { id: 1, name: 'Event 1' },
+            team: { id: 1, number: '1', name: 'Team Alpha' },
           },
         ],
       };
@@ -354,13 +354,13 @@ describe('personHandlers', () => {
       const result = await handlers['person:getById'](mockEvent, 1);
 
       expect(result.success).toBe(true);
-      expect(result.data.events).toEqual([{ id: 1, name: 'Event 1' }]);
+      expect(result.data.teams).toEqual([{ id: 1, number: '1', name: 'Team Alpha' }]);
       expect(mockPrisma.person.findUnique).toHaveBeenCalledWith({
         where: { id: 1 },
         include: {
-          events: {
+          teams: {
             include: {
-              event: true,
+              team: true,
             },
           },
         },

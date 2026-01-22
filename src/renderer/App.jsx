@@ -14,6 +14,9 @@ import EventSidebar from "./components/panels/EventSidebar";
 import ChronologicalListModal from "./components/modals/ChronologicalListModal";
 import DrawingTypeSelectionModal from "./components/modals/DrawingTypeSelectionModal";
 import ZoneDrawingModal from "./components/modals/ZoneDrawingModal";
+import CourseDrawingModal from "./components/modals/CourseDrawingModal";
+import CourseEditModal from "./components/modals/CourseEditModal";
+import CourseDetailsModal from "./components/modals/CourseDetailsModal";
 import ZoneEditModal from "./components/modals/ZoneEditModal";
 import { TransferModal } from "./components/modals/TransferModal";
 import JsonPreviewModal from "./components/modals/JsonPreviewModal";
@@ -29,10 +32,15 @@ import { MESSAGES } from "./utils/constants";
 import { calculatePolylineLength } from "./utils/geometry";
 import api from "./services/api";
 import LogoutButton from "./components/controls/LogoutButton";
+import { StepByStepOverlay } from "./components/ui/StepByStepOverlay";
 
-const DEFAULT_PANEL_WIDTH = 320;
+// Désactiver toutes les popups alert et confirm
+window.alert = () => {};
+window.confirm = () => true;
 
-function AppContent({ setIsExporting = () => {} }) {
+const DEFAULT_PANEL_WIDTH = 360;
+
+function AppContent({ setIsExporting = () => { } }) {
   // Panel width state for resizable panel
   const [panelWidth, setPanelWidth] = useState(DEFAULT_PANEL_WIDTH);
 
@@ -51,11 +59,23 @@ function AppContent({ setIsExporting = () => {} }) {
   const [showDrawingTypeModal, setShowDrawingTypeModal] = useState(false);
   const [selectedDrawingType, setSelectedDrawingType] = useState("ZONE");
   const [showZoneModal, setShowZoneModal] = useState(false);
+  const [showCourseModal, setShowCourseModal] = useState(false);
+  const [showCourseEditModal, setShowCourseEditModal] = useState(false);
+  const [showCourseDetailsModal, setShowCourseDetailsModal] = useState(false);
+  const [selectedCourse, setSelectedCourse] = useState(null);
+  const [courseMarkerType, setCourseMarkerType] = useState(null); // 'start' or 'end'
   const [tempZoneCoords, setTempZoneCoords] = useState(null);
   const [showZoneEditModal, setShowZoneEditModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showModal, setShowModal] = useState(false); // For JsonPreview
   const [showPlacementModeModal, setShowPlacementModeModal] = useState(false);
+
+  // Step-by-step mode state
+  const [stepByStepMode, setStepByStepMode] = useState({
+    active: false,
+    actions: [],
+    currentIndex: 0,
+  });
 
   // Event points for order calculation
   const [eventPoints, setEventPoints] = useState([]);
@@ -115,6 +135,9 @@ function AppContent({ setIsExporting = () => {} }) {
     markerId: null,
   });
 
+  // Event courses state
+  const [eventCourses, setEventCourses] = useState([]);
+
   // Load event points when event changes
   useEffect(() => {
     const loadEventPoints = async () => {
@@ -133,7 +156,26 @@ function AppContent({ setIsExporting = () => {} }) {
         setEventPoints([]);
       }
     };
+
+    const loadEventCourses = async () => {
+      if (selectedEvent && window.electronAPI?.course) {
+        try {
+          const result = await window.electronAPI.course.getByEvent(
+            selectedEvent.id
+          );
+          if (result.success) {
+            setEventCourses(result.data);
+          }
+        } catch (error) {
+          console.error("Error loading event courses:", error);
+        }
+      } else {
+        setEventCourses([]);
+      }
+    };
+
     loadEventPoints();
+    loadEventCourses();
   }, [selectedEvent]);
 
   // Polyligne drawing helpers for equipment placement
@@ -145,10 +187,10 @@ function AppContent({ setIsExporting = () => {} }) {
   const startEquipmentDrawing = useCallback(
     (marker, existingPoints = []) => {
       if (!selectedEvent) {
-        showNotification(
-          "Veuillez d'abord sélectionner un évènement",
-          "warning"
-        );
+        // showNotification(
+        //   "Veuillez d'abord sélectionner un évènement",
+        //   "warning"
+        // );
         return;
       }
 
@@ -162,10 +204,10 @@ function AppContent({ setIsExporting = () => {} }) {
         points: existingPoints.length > 0 ? existingPoints : [],
         markerId,
       });
-      showNotification(
-        "Mode polyligne active - cliquez sur la carte pour tracer",
-        "info"
-      );
+      // showNotification(
+      //   "Mode polyligne active - cliquez sur la carte pour tracer",
+      //   "info"
+      // );
     },
     [selectedEvent, showNotification]
   );
@@ -205,7 +247,7 @@ function AppContent({ setIsExporting = () => {} }) {
 
   const handleInlineValidateDrawing = useCallback(() => {
     if (!equipmentDrawing.points || equipmentDrawing.points.length < 2) {
-      showNotification("Ajoutez au moins 2 points au tracé", "warning");
+      // showNotification("Ajoutez au moins 2 points au tracé", "warning");
       return;
     }
     const markerId = equipmentDrawing.markerId || `draw-${Date.now()}`;
@@ -223,9 +265,9 @@ function AppContent({ setIsExporting = () => {} }) {
         equipmentId: null,
         lengthOptionId: null,
       },
-      setOpacity: () => {},
-      setIcon: () => {},
-      setLatLng: () => {},
+      setOpacity: () => { },
+      setIcon: () => { },
+      setLatLng: () => { },
     };
 
     setEquipmentDrawing({
@@ -235,10 +277,10 @@ function AppContent({ setIsExporting = () => {} }) {
       markerId: equipmentDrawing.markerId,
     });
     setSelectedMarker(markerData);
-    showNotification(
-      "Dessin valide. Completer les infos puis enregistrer.",
-      "info"
-    );
+    // showNotification(
+    //   "Dessin valide. Completer les infos puis enregistrer.",
+    //   "info"
+    // );
   }, [equipmentDrawing.points, equipmentDrawing.markerId, showNotification]);
 
   const handleEquipmentDrawingClick = useCallback((latlng) => {
@@ -323,10 +365,10 @@ function AppContent({ setIsExporting = () => {} }) {
       await exportPDFRef.current();
     } catch (error) {
       console.error("Export PDF error:", error);
-      showNotification(
-        MESSAGES.EXPORT.PDF_UNAVAILABLE || "Export PDF indisponible",
-        "error"
-      );
+      // showNotification(
+      //   MESSAGES.EXPORT.PDF_UNAVAILABLE || "Export PDF indisponible",
+      //   "error"
+      // );
     } finally {
       setIsExporting(false);
     }
@@ -342,7 +384,7 @@ function AppContent({ setIsExporting = () => {} }) {
       );
 
       if (result.success) {
-        showNotification(MESSAGES.EXPORT.EXCEL_SUCCESS, "success");
+        // showNotification(MESSAGES.EXPORT.EXCEL_SUCCESS, "success");
       }
     } finally {
       setIsExporting(false);
@@ -354,29 +396,51 @@ function AppContent({ setIsExporting = () => {} }) {
     try {
       // Handle vehicle deletion (vehicles use polygons)
       if (marker._isVehicle && marker._rectangle) {
+        // Hide and remove rotation handle first
+        if (marker._hideRotationHandle) {
+          marker._hideRotationHandle();
+        }
+        // Also remove the rotation handle directly if it exists
+        if (marker._rotationHandle && marker._rectangle._map) {
+          marker._rectangle._map.removeLayer(marker._rotationHandle);
+          marker._rotationHandle = null;
+        }
         const map = marker._rectangle._map;
         if (map) {
           map.removeLayer(marker._rectangle);
         }
+
+        // Delete the vehicle from database
+        if (marker.customData?.dbVehicleId && api?.vehicle) {
+          const result = await api.vehicle.remove(marker.customData.dbVehicleId);
+          if (result?.success) {
+            await refreshEventVehicles();
+          }
+        }
       } else if (marker && marker._map) {
         // Standard marker deletion
         marker._map.removeLayer(marker);
+
+        // Delete equipment from database if it has dbPointEquipmentId
+        if (marker.customData?.dbPointEquipmentId && api?.mapPoint) {
+          const result = await api.mapPoint.removeEquipment(marker.customData.dbPointEquipmentId);
+          if (result?.success) {
+            await refreshEventEquipments();
+          }
+        }
       }
 
-      if (marker.customData?.dbPointId && api?.mapPoint) {
+      // Only delete the MapPoint if it was requested explicitly (no equipment/vehicle on it)
+      if (marker.customData?.dbPointId && !marker.customData?.dbVehicleId && !marker.customData?.dbPointEquipmentId && api?.mapPoint) {
         const result = await api.mapPoint.delete(marker.customData.dbPointId);
         if (result?.success) {
-          showNotification("Point supprimé avec succès.", "success");
           await refreshEventEquipments();
-        } else {
-          showNotification("Erreur lors de la suppression.", "error");
+          await refreshEventVehicles();
         }
-      } else {
-        showNotification("Point supprimé de la carte.", "info");
       }
     } catch (error) {
       console.error("Error deleting marker:", error);
-      showNotification(`Erreur: ${error.message}`, "error");
+      // showNotification(`Erreur: ${error.message}`, "error");
     }
   };
 
@@ -427,9 +491,9 @@ function AppContent({ setIsExporting = () => {} }) {
       const geometry =
         formData.polyline && formData.polyline.length >= 2
           ? {
-              type: "LineString",
-              coordinates: formData.polyline.map((p) => [p.lng, p.lat]),
-            }
+            type: "LineString",
+            coordinates: formData.polyline.map((p) => [p.lng, p.lat]),
+          }
           : null;
       const drawnLength =
         formData.drawnLength ||
@@ -469,13 +533,13 @@ function AppContent({ setIsExporting = () => {} }) {
         // Calculate vehicle geometry (polygon for the rectangle)
         const vehicleGeometry = marker._rectangle
           ? {
-              type: "Polygon",
-              coordinates: [
-                marker._rectangle
-                  .getLatLngs()[0]
-                  .map((latlng) => [latlng.lng, latlng.lat]),
-              ],
-            }
+            type: "Polygon",
+            coordinates: [
+              marker._rectangle
+                .getLatLngs()[0]
+                .map((latlng) => [latlng.lng, latlng.lat]),
+            ],
+          }
           : null;
 
         let vehiclePlacementId = marker.customData.dbVehicleId;
@@ -762,7 +826,11 @@ function AppContent({ setIsExporting = () => {} }) {
     const result = zoneManagement.finishDrawing();
     if (result) {
       setTempZoneCoords(result);
-      setShowZoneModal(true);
+      if (result.type === 'PATH') {
+        setShowCourseModal(true);
+      } else {
+        setShowZoneModal(true);
+      }
     }
   };
 
@@ -776,6 +844,143 @@ function AppContent({ setIsExporting = () => {} }) {
       console.error("Error saving zone:", error);
       showNotification("Erreur lors de la sauvegarde de la zone", "error");
     }
+  };
+
+  const handleSaveCourse = async (courseData) => {
+    if (!selectedEvent) {
+      showNotification("Aucun événement sélectionné", "error");
+      return;
+    }
+
+    try {
+      // Create LineString GeoJSON from coordinates
+      const geoJson = {
+        type: "LineString",
+        coordinates: courseData.coordinates.map(c => [c.lng, c.lat])
+      };
+
+      const result = await window.electronAPI.course.create({
+        name: courseData.name,
+        color: courseData.color,
+        startTime: courseData.startTime,
+        minSpeed: courseData.minSpeed,
+        maxSpeed: courseData.maxSpeed,
+        geoJsonData: JSON.stringify(geoJson),
+        eventId: selectedEvent.id
+      });
+
+      if (result.success) {
+        showNotification(`Parcours "${courseData.name}" créé avec succès`, "success");
+        
+        // Reload courses in App.jsx
+        const coursesResult = await window.electronAPI.course.getByEvent(selectedEvent.id);
+        if (coursesResult.success) {
+          setEventCourses(coursesResult.data);
+        }
+        
+        // Refresh courses in EventSidebar
+        if (window.refreshEventCourses) {
+          window.refreshEventCourses();
+        }
+        
+        setShowCourseModal(false);
+        setTempZoneCoords(null);
+        setSelectedDrawingType("ZONE");
+        zoneManagement.cancelDrawing();
+      } else {
+        throw new Error(result.error || "Erreur lors de la création du parcours");
+      }
+    } catch (error) {
+      console.error("Error saving course:", error);
+      showNotification(error.message || "Erreur lors de la sauvegarde du parcours", "error");
+    }
+  };
+
+  const handleEditCourse = (course) => {
+    setSelectedCourse(course);
+    setShowCourseEditModal(true);
+  };
+
+  const handleUpdateCourse = async (courseData) => {
+    if (!selectedEvent) {
+      showNotification("Aucun événement sélectionné", "error");
+      return;
+    }
+
+    try {
+      const result = await window.electronAPI.course.update(courseData.id, {
+        name: courseData.name,
+        color: courseData.color,
+        startTime: courseData.startTime,
+        minSpeed: courseData.minSpeed,
+        maxSpeed: courseData.maxSpeed,
+      });
+
+      if (result.success) {
+        showNotification(`Parcours "${courseData.name}" modifié avec succès`, "success");
+        
+        // Reload courses in App.jsx
+        const coursesResult = await window.electronAPI.course.getByEvent(selectedEvent.id);
+        if (coursesResult.success) {
+          setEventCourses(coursesResult.data);
+          
+          // Update selectedCourse if CourseDetailsModal is open
+          if (showCourseDetailsModal && selectedCourse) {
+            const updatedCourse = coursesResult.data.find(c => c.id === selectedCourse.id);
+            if (updatedCourse) {
+              setSelectedCourse(updatedCourse);
+            }
+          }
+        }
+        
+        // Refresh courses in EventSidebar
+        if (window.refreshEventCourses) {
+          window.refreshEventCourses();
+        }
+      } else {
+        throw new Error(result.error || "Erreur lors de la modification du parcours");
+      }
+    } catch (error) {
+      console.error("Error updating course:", error);
+      showNotification(error.message || "Erreur lors de la modification du parcours", "error");
+    }
+  };
+
+  const handleDeleteCourse = async (courseId) => {
+    if (!selectedEvent) {
+      showNotification("Aucun événement sélectionné", "error");
+      return;
+    }
+
+    try {
+      const result = await window.electronAPI.course.delete(courseId);
+
+      if (result.success) {
+        showNotification("Parcours supprimé avec succès", "success");
+        
+        // Reload courses in App.jsx
+        const coursesResult = await window.electronAPI.course.getByEvent(selectedEvent.id);
+        if (coursesResult.success) {
+          setEventCourses(coursesResult.data);
+        }
+        
+        // Refresh courses in EventSidebar
+        if (window.refreshEventCourses) {
+          window.refreshEventCourses();
+        }
+      } else {
+        throw new Error(result.error || "Erreur lors de la suppression du parcours");
+      }
+    } catch (error) {
+      console.error("Error deleting course:", error);
+      showNotification(error.message || "Erreur lors de la suppression du parcours", "error");
+    }
+  };
+
+  const handleCourseMarkerClick = (course, markerType) => {
+    setSelectedCourse(course);
+    setCourseMarkerType(markerType);
+    setShowCourseDetailsModal(true);
   };
 
   const handleZoneSelect = (zone) => {
@@ -866,6 +1071,93 @@ function AppContent({ setIsExporting = () => {} }) {
     [handleNavigateToPoint]
   );
 
+  // Step-by-step mode handlers
+  const handleStartStepByStep = useCallback(async () => {
+    if (!selectedEvent) {
+      showNotification("Veuillez d'abord sélectionner un évènement", "warning");
+      return;
+    }
+
+    try {
+      const result = await window.electronAPI.event.getStepByStepActions(
+        selectedEvent.id
+      );
+      if (result.success && result.data.length > 0) {
+        setStepByStepMode({
+          active: true,
+          actions: result.data,
+          currentIndex: 0,
+        });
+        // Navigate to first action
+        navigateToStepAction(result.data[0]);
+      } else {
+        showNotification(
+          "Aucune action chronologique trouvée pour cet événement",
+          "warning"
+        );
+      }
+    } catch (error) {
+      console.error("Error loading step-by-step actions:", error);
+      showNotification(
+        "Erreur lors du chargement des actions",
+        "error"
+      );
+    }
+  }, [selectedEvent, showNotification]);
+
+  const navigateToStepAction = useCallback(
+    (action) => {
+      if (!action || !action.location) return;
+
+      const { lat, lng } = action.location;
+
+      // Determine adaptive zoom level based on item type
+      let zoomLevel = 17; // Default zoom
+      if (action.itemType === "vehicle") {
+        zoomLevel = 16; // Slightly more zoomed out for vehicles
+      } else if (action.itemType === "equipment") {
+        zoomLevel = 18; // More zoomed in for equipment
+      }
+
+      // Navigate to the action location with adaptive zoom
+      handleSelectLocation({
+        lat,
+        lng,
+        name: action.item.name,
+        permanent: false,
+        skipMarker: true,
+        zoom: zoomLevel,
+      });
+    },
+    [handleSelectLocation]
+  );
+
+  const handleStepByStepNext = useCallback(() => {
+    setStepByStepMode((prev) => {
+      if (prev.currentIndex >= prev.actions.length - 1) return prev;
+      const newIndex = prev.currentIndex + 1;
+      navigateToStepAction(prev.actions[newIndex]);
+      return { ...prev, currentIndex: newIndex };
+    });
+  }, [navigateToStepAction]);
+
+  const handleStepByStepPrevious = useCallback(() => {
+    setStepByStepMode((prev) => {
+      if (prev.currentIndex <= 0) return prev;
+      const newIndex = prev.currentIndex - 1;
+      navigateToStepAction(prev.actions[newIndex]);
+      return { ...prev, currentIndex: newIndex };
+    });
+  }, [navigateToStepAction]);
+
+  const handleStepByStepClose = useCallback(() => {
+    setStepByStepMode({
+      active: false,
+      actions: [],
+      currentIndex: 0,
+    });
+  }, []);
+
   // Toggle edit mode - disable when no event selected
   const handleToggleEditMode = () => {
     if (!selectedEvent) {
@@ -902,6 +1194,36 @@ function AppContent({ setIsExporting = () => {} }) {
       "info"
     );
   };
+
+  // Auto-close step-by-step mode on other actions
+  useEffect(() => {
+    if (stepByStepMode.active) {
+      // Close when opening chronological modal
+      if (showChronologicalModal) {
+        handleStepByStepClose();
+      }
+      // Close when entering edit mode
+      if (isEditMode) {
+        handleStepByStepClose();
+      }
+      // Close when drawing zones
+      if (zoneManagement.isDrawingMode || zoneManagement.isEditingZone) {
+        handleStepByStepClose();
+      }
+      // Close when changing events
+      if (selectedEvent?.id !== stepByStepMode.eventId && stepByStepMode.eventId) {
+        handleStepByStepClose();
+      }
+    }
+  }, [
+    showChronologicalModal,
+    isEditMode,
+    zoneManagement.isDrawingMode,
+    zoneManagement.isEditingZone,
+    selectedEvent,
+    stepByStepMode.active,
+    stepByStepMode.eventId,
+  ]);
 
   // Keyboard handler for zone editing (Delete key to remove vertex)
   useEffect(() => {
@@ -969,11 +1291,17 @@ function AppContent({ setIsExporting = () => {} }) {
           onZoneSelect={handleZoneSelect}
           onZoneEdit={handleZoneEdit}
           onZoneDelete={handleDeleteZone}
+          onCourseEdit={handleEditCourse}
+          onCourseDelete={handleDeleteCourse}
+          onCourseClick={handleCourseMarkerClick}
           isEditingZoneGeometry={zoneManagement.isEditingZone}
           onToggleEditZoneGeometry={zoneManagement.toggleZoneEditing}
           hasUnsavedZoneChanges={zoneManagement.hasUnsavedChanges}
           selectedVertexIndex={zoneManagement.selectedVertexIndex}
           onNavigateToPoint={handleNavigateToPoint}
+          onStartStepByStep={handleStartStepByStep}
+          isStepByStepActive={stepByStepMode.active}
+          onStopStepByStep={handleStepByStepClose}
           panelWidth={panelWidth}
           onPanelWidthChange={setPanelWidth}
         />
@@ -982,7 +1310,7 @@ function AppContent({ setIsExporting = () => {} }) {
       {/* Map Area */}
       <div className="flex-1 relative">
         {/* Search */}
-        <div className="absolute top-4 left-4 z-[1000] flex items-center gap-3">
+        <div className="absolute top-2.5 left-16 z-[1000] flex items-center gap-3">
           <Search
             onSelectLocation={handleSelectLocation}
             onPreviewLocation={handlePreviewLocation}
@@ -992,24 +1320,12 @@ function AppContent({ setIsExporting = () => {} }) {
 
         {/* Toolbar - top right */}
         <div
-          className="absolute top-4 right-4 z-[1000] flex gap-2"
+          className="absolute top-2.5 right-4 z-[1000] flex gap-2"
           style={{
             right: selectedMarker ? `calc(380px + 16px)` : "16px",
             transition: "right 0.3s ease",
           }}
         >
-          {selectedEvent && (
-            <button
-              onClick={handleToggleEditMode}
-              className={`px-5 py-2 text-sm font-semibold rounded-3xl border shadow-sm transition ${
-                isEditMode
-                  ? "bg-gray-900 text-white border-gray-900"
-                  : "bg-white text-gray-800 border-gray-200 hover:bg-gray-50"
-              }`}
-            >
-              {isEditMode ? "Desactiver l'edition" : "Activer l'edition"}
-            </button>
-          )}
           <ToggleEquipmentNamesButton
             showNames={showEquipmentNames}
             onToggle={() => setShowEquipmentNames(!showEquipmentNames)}
@@ -1072,6 +1388,7 @@ function AppContent({ setIsExporting = () => {} }) {
           selectedMarkerId={
             selectedMarker?.customData?.markerId || highlightedMarkerId
           }
+          isPanelOpen={!!selectedMarker}
           isDrawingMode={zoneManagement.isDrawingMode}
           drawingPoints={zoneManagement.drawingPoints}
           drawingType={zoneManagement.drawingType}
@@ -1089,6 +1406,8 @@ function AppContent({ setIsExporting = () => {} }) {
           onStartDrawingZone={(type) => handleStartDrawing(type)}
           eventZones={eventZones}
           eventEquipments={eventEquipments}
+          eventCourses={eventCourses}
+          onCourseMarkerClick={handleCourseMarkerClick}
           eventVehicles={eventVehicles}
           selectedEvent={selectedEvent}
           selectedZone={zoneManagement.selectedZone}
@@ -1120,10 +1439,14 @@ function AppContent({ setIsExporting = () => {} }) {
           onFinalizePolyline={finalizeEquipmentDrawing}
           onResetPolyline={resetEquipmentDrawing}
           onClose={() => {
+            // Hide rotation handle if it's a vehicle
+            if (selectedMarker?._isVehicle && selectedMarker._hideRotationHandle) {
+              selectedMarker._hideRotationHandle();
+            }
             setSelectedMarker(null);
             setHighlightedMarkerId(null);
           }}
-          onEdit={() => {}}
+          onEdit={() => { }}
           onDelete={handleMarkerDelete}
           onSave={handleMarkerSave}
         />
@@ -1163,6 +1486,39 @@ function AppContent({ setIsExporting = () => {} }) {
         initialType={tempZoneCoords?.type}
       />
 
+      <CourseDrawingModal
+        isOpen={showCourseModal}
+        onClose={() => {
+          setShowCourseModal(false);
+          setTempZoneCoords(null);
+        }}
+        onSave={handleSaveCourse}
+        coordinates={tempZoneCoords?.points}
+        selectedEvent={selectedEvent}
+      />
+
+      <CourseEditModal
+        isOpen={showCourseEditModal}
+        onClose={() => {
+          setShowCourseEditModal(false);
+          setSelectedCourse(null);
+        }}
+        course={selectedCourse}
+        onSave={handleUpdateCourse}
+        onDelete={handleDeleteCourse}
+      />
+
+      <CourseDetailsModal
+        isOpen={showCourseDetailsModal}
+        onClose={() => {
+          setShowCourseDetailsModal(false);
+          setSelectedCourse(null);
+          setCourseMarkerType(null);
+        }}
+        course={selectedCourse}
+        markerType={courseMarkerType}
+      />
+
       <ZoneEditModal
         isOpen={showZoneEditModal}
         onClose={() => {
@@ -1184,6 +1540,18 @@ function AppContent({ setIsExporting = () => {} }) {
         onImportSuccess={handleTransferSuccess}
       />
 
+      {/* Step-by-step overlay */}
+      {stepByStepMode.active && (
+        <StepByStepOverlay
+          currentStep={stepByStepMode.currentIndex}
+          totalSteps={stepByStepMode.actions.length}
+          currentAction={stepByStepMode.actions[stepByStepMode.currentIndex]}
+          onNext={handleStepByStepNext}
+          onPrevious={handleStepByStepPrevious}
+          onClose={handleStepByStepClose}
+        />
+      )}
+
       {/* Notifications */}
       <Notification
         notification={notification}
@@ -1202,9 +1570,8 @@ function QrCodeButton({ onClick }) {
       onClick={onClick}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className={`transition-all duration-300 ${
-        isHovered ? "w-32" : "w-10"
-      } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500`}
+      className={`transition-all duration-300 ${isHovered ? "w-32" : "w-10"
+        } px-2 py-2 border border-gray-300 rounded-3xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white flex items-center justify-center h-10 text-gray-500`}
       title="Connecter mobile"
       style={{ overflow: "hidden" }}
     >

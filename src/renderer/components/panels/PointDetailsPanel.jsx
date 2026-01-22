@@ -100,12 +100,18 @@ export default function PointDetailsPanel({
 
   // Initialize form data with marker data or defaults from selected event
   const [formData, setFormData] = useState(() => {
-    // Convert dates to ISO string format for datetime-local input
+    // Convert dates to local datetime string format for datetime-local input
     const formatDateForInput = (date) => {
       if (!date) return "";
       const d = typeof date === "string" ? new Date(date) : date;
       if (isNaN(d.getTime())) return "";
-      return d.toISOString().slice(0, 16);
+      // Use local time instead of UTC for datetime-local input
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      const hours = String(d.getHours()).padStart(2, "0");
+      const minutes = String(d.getMinutes()).padStart(2, "0");
+      return `${year}-${month}-${day}T${hours}:${minutes}`;
     };
 
     // Get marker dates if they exist and are not empty
@@ -128,16 +134,22 @@ export default function PointDetailsPanel({
       defaultRemoval = formatDateForInput(endDate);
     }
 
-    // Use marker dates if valid, otherwise use calculated defaults
-    const installationDate =
-      markerInstallation && markerInstallation.length > 0
-        ? formatDateForInput(markerInstallation)
-        : defaultInstallation;
+    // Helper to check if a date value is valid (works for both Date objects and strings)
+    const isValidDateValue = (value) => {
+      if (!value) return false;
+      if (value instanceof Date) return !isNaN(value.getTime());
+      if (typeof value === "string") return value.length > 0;
+      return false;
+    };
 
-    const removalDate =
-      markerRemoval && markerRemoval.length > 0
-        ? formatDateForInput(markerRemoval)
-        : defaultRemoval;
+    // Use marker dates if valid, otherwise use calculated defaults
+    const installationDate = isValidDateValue(markerInstallation)
+      ? formatDateForInput(markerInstallation)
+      : defaultInstallation;
+
+    const removalDate = isValidDateValue(markerRemoval)
+      ? formatDateForInput(markerRemoval)
+      : defaultRemoval;
 
     // Calculate default order based on existing points
     const defaultOrder = calculateNextOrder(eventPoints, null);
@@ -267,7 +279,8 @@ export default function PointDetailsPanel({
           )
         )
       : null;
-  const allowMapInteraction = Boolean(equipmentDrawing?.isActive);
+  // Allow map interaction for vehicles (rotation) or when drawing equipment polylines
+  const allowMapInteraction = isVehicle || Boolean(equipmentDrawing?.isActive);
   // Hide default pin when working on polyline-friendly equipment
   useEffect(() => {
     if (supportsPolyline && marker?.setOpacity) {
@@ -286,6 +299,100 @@ export default function PointDetailsPanel({
   const radioGroupName = `panel-length-${
     marker?.customData?.markerId || "default"
   }`;
+
+  // Reset formData when marker changes (switching between different markers)
+  useEffect(() => {
+    const formatDateForInput = (date) => {
+      if (!date) return "";
+      const d = typeof date === "string" ? new Date(date) : date;
+      if (isNaN(d.getTime())) return "";
+      return d.toISOString().slice(0, 16);
+    };
+
+    const markerInstallation = marker?.customData?.installationDateTime;
+    const markerRemoval = marker?.customData?.removalDateTime;
+
+    let defaultInstallation = "";
+    let defaultRemoval = "";
+
+    if (selectedEvent?.startDate) {
+      const startDate = new Date(selectedEvent.startDate);
+      startDate.setHours(startDate.getHours() + 1);
+      defaultInstallation = formatDateForInput(startDate);
+    }
+
+    if (selectedEvent?.endDate) {
+      const endDate = new Date(selectedEvent.endDate);
+      endDate.setHours(endDate.getHours() - 1);
+      defaultRemoval = formatDateForInput(endDate);
+    }
+
+    const installationDate =
+      markerInstallation && markerInstallation.length > 0
+        ? formatDateForInput(markerInstallation)
+        : defaultInstallation;
+
+    const removalDate =
+      markerRemoval && markerRemoval.length > 0
+        ? formatDateForInput(markerRemoval)
+        : defaultRemoval;
+
+    const defaultOrder = calculateNextOrder(eventPoints, null);
+    const markerOrder = marker?.customData?.order;
+    const order =
+      typeof markerOrder === "number" && markerOrder > 0
+        ? markerOrder
+        : defaultOrder;
+
+    const markerGroup = marker?.customData?.group;
+    let defaultGroup = markerGroup || "";
+
+    if (!marker?.customData?.saved && !markerGroup) {
+      const detected = findZoneContainingPoint(coords, eventZones);
+      if (detected) {
+        defaultGroup = detected.name || detected.id?.toString() || "";
+      }
+    }
+
+    setFormData({
+      equipmentId: marker?.customData?.equipmentId || "",
+      lengthOptionId: marker?.customData?.lengthOptionId || "",
+      quantity: marker?.customData?.quantity || 1,
+      installationDateTime: installationDate,
+      removalDateTime: removalDate,
+      description: marker?.customData?.description || "",
+      group: defaultGroup,
+      zoneId: marker?.customData?.zoneId || null,
+      order: order,
+      completed: marker?.customData?.completed || false,
+      polyline: normalizePolyline(marker?.customData?.polyline || []),
+      drawnLength: marker?.customData?.drawnLength || null,
+      rotation: marker?.customData?.rotation || 0,
+      vehicleType: marker?.customData?.vehicleType || "8m",
+      vehicleLength: marker?.customData?.vehicleLength || 8,
+      vehicleWidth: marker?.customData?.vehicleWidth || 2.5,
+      installTeamId: marker?.customData?.installTeamId
+        ? String(marker.customData.installTeamId)
+        : "",
+      removeTeamId: marker?.customData?.removeTeamId
+        ? String(marker.customData.removeTeamId)
+        : "",
+    });
+  }, [marker?.customData?.markerId]); // Re-run when marker ID changes
+
+  // Synchronize rotation from marker to formData for vehicles
+  useEffect(() => {
+    if (isVehicle && marker?.customData) {
+      const interval = setInterval(() => {
+        const currentRotation = marker.customData.rotation || 0;
+        if (currentRotation !== formData.rotation) {
+          setFormData((prev) => ({ ...prev, rotation: currentRotation }));
+        }
+      }, 100); // Check every 100ms
+
+      return () => clearInterval(interval);
+    }
+  }, [isVehicle, marker, formData.rotation]);
 
   // Validation des dates à chaque changement
   useEffect(() => {
@@ -444,6 +551,10 @@ export default function PointDetailsPanel({
   const handleCancelEdit = () => {
     // If marker is not saved, delete it (user cancelled creation)
     if (!marker?.customData?.saved) {
+      // Cancel polyline drawing if active
+      if (onCancelPolyline) {
+        onCancelPolyline();
+      }
       if (onDelete) {
         onDelete(marker);
       }
@@ -610,13 +721,23 @@ export default function PointDetailsPanel({
           style={{ zIndex: 10 }}
         >
           <h2 className="text-lg font-semibold text-gray-800">
-            {marker?.customData?.saved ? "Détails du point" : "Nouveau point"}
+            {marker?.customData?.saved
+              ? isVehicle
+                ? "Détail de l'engin"
+                : "Détail de la barrière"
+              : isVehicle
+              ? "Nouvel engin"
+              : "Nouvelle barrière"}
           </h2>
           <button
             onClick={() => {
               // If marker is not saved and user closes, delete it
               if (!marker?.customData?.saved && onDelete) {
                 onDelete(marker);
+              }
+              // Cancel polyline drawing if in progress
+              if (equipmentDrawing && onCancelPolyline) {
+                onCancelPolyline();
               }
               onClose();
             }}
@@ -632,7 +753,7 @@ export default function PointDetailsPanel({
               {isVehicle ? (
                 <SectionCard
                   title="Véhicule de sécurité"
-                  actions={<Pill>🚗 Véhicule</Pill>}
+                  actions={<Pill>Véhicule</Pill>}
                 >
                   <InfoRow
                     label="Type d'engin"
@@ -848,88 +969,19 @@ export default function PointDetailsPanel({
               {/* Vehicle-specific fields */}
               {isVehicle ? (
                 <>
-                  <div className="mb-4 p-4 bg-orange-50 border-2 border-orange-200 rounded-xl">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-12 h-12 bg-orange-600 rounded-full flex items-center justify-center">
-                        <span className="text-2xl">🚗</span>
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-bold text-orange-900">
-                          Véhicule de sécurité
-                        </h3>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Rotation controls */}
-                  <div className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-xl">
-                    <label className="block text-xs font-bold text-gray-900 uppercase tracking-wider mb-2">
-                      Orientation du véhicule
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="muted"
-                        onClick={() => {
-                          const newRotation = (formData.rotation || 0) - 15;
-                          setFormData({ ...formData, rotation: newRotation });
-                          if (marker?.rotate) {
-                            marker.rotate(newRotation);
-                          }
-                        }}
-                        leftIcon={RotateCcw}
-                        className="flex-1"
-                      >
-                        -15°
-                      </Button>
-                      <div className="px-4 py-2 bg-white border border-blue-300 rounded-lg text-center min-w-[80px]">
-                        <span className="text-sm font-bold text-blue-900">
-                          {Math.round(formData.rotation || 0)}°
-                        </span>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="muted"
-                        onClick={() => {
-                          const newRotation = (formData.rotation || 0) + 15;
-                          setFormData({ ...formData, rotation: newRotation });
-                          if (marker?.rotate) {
-                            marker.rotate(newRotation);
-                          }
-                        }}
-                        leftIcon={RotateCw}
-                        className="flex-1"
-                      >
-                        +15°
-                      </Button>
-                    </div>
-                    <div className="flex gap-2 mt-2">
-                      <Button
-                        size="sm"
-                        variant="muted"
-                        onClick={() => {
-                          setFormData({ ...formData, rotation: 0 });
-                          if (marker?.rotate) {
-                            marker.rotate(0);
-                          }
-                        }}
-                        className="flex-1 text-xs"
-                      >
-                        0° (Nord)
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="muted"
-                        onClick={() => {
-                          setFormData({ ...formData, rotation: 90 });
-                          if (marker?.rotate) {
-                            marker.rotate(90);
-                          }
-                        }}
-                        className="flex-1 text-xs"
-                      >
-                        90° (Est)
-                      </Button>
+                  <div className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                    <div className="text-xs text-gray-700">
+                      <p className="font-semibold mb-1">
+                        Pour manipuler le véhicule :
+                      </p>
+                      <p>
+                        • <strong>Cliquer-glisser</strong> le véhicule pour
+                        déplacer
+                      </p>
+                      <p>
+                        • <strong>Cliquer-glisser la poignée bleue</strong> 🔵
+                        pour tourner
+                      </p>
                     </div>
                   </div>
 
@@ -1111,72 +1163,10 @@ export default function PointDetailsPanel({
                 </>
               )}
 
-              {/* Common fields for both vehicles and equipment */}
-              <div className="">
-                <Input
-                  label="Quantité"
-                  type="number"
-                  min="1"
-                  value={formData.quantity}
-                  onChange={handleQuantityChange}
-                  maxLength={6}
-                />
-              </div>
-
               <div className="mb-6 border-t border-gray-200 pt-4">
                 <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
                   Détails supplémentaires
                 </h3>
-
-                <div className="mb-4">
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                    Groupe / Zone
-                  </label>
-                  <div className="relative flex items-center">
-                    <select
-                      value={formData.group}
-                      onChange={(e) =>
-                        setFormData({ ...formData, group: e.target.value })
-                      }
-                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition focus:border-gray-500 focus:ring-2 focus:ring-gray-200 disabled:opacity-60 disabled:cursor-not-allowed appearance-none"
-                    >
-                      <option value="">Aucune zone</option>
-                      {eventZones.map((zone) => (
-                        <option key={zone.id} value={zone.name || zone.id}>
-                          {zone.name || `Zone ${zone.id}`}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      size={16}
-                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"
-                    />
-                  </div>
-                  {detectedZone &&
-                    formData.group !==
-                      (detectedZone.name || detectedZone.id?.toString()) && (
-                      <p className="mt-1 text-xs text-gray-500 flex items-center gap-1">
-                        <Info
-                          size={16}
-                          className="text-gray-500 flex-shrink-0"
-                        />
-                        Ce point est situé dans la zone "
-                        {detectedZone.name || `Zone ${detectedZone.id}`}"
-                      </p>
-                    )}
-                </div>
-
-                <div className="mb-4">
-                  <Input
-                    label="Ordre"
-                    type="number"
-                    value={formData.order}
-                    onChange={(e) =>
-                      setFormData({ ...formData, order: e.target.value })
-                    }
-                    maxLength={6}
-                  />
-                </div>
 
                 <div className="mb-4">
                   <Input
@@ -1189,24 +1179,6 @@ export default function PointDetailsPanel({
                     }
                     maxLength={500}
                   />
-                </div>
-
-                <div className="mb-4 flex items-center">
-                  <input
-                    type="checkbox"
-                    id="completed-check"
-                    checked={formData.completed}
-                    onChange={(e) =>
-                      setFormData({ ...formData, completed: e.target.checked })
-                    }
-                    className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500 border-gray-300"
-                  />
-                  <label
-                    htmlFor="completed-check"
-                    className="ml-2 text-sm text-gray-700 font-medium"
-                  >
-                    Marquer comme terminé
-                  </label>
                 </div>
               </div>
 

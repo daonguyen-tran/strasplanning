@@ -45,11 +45,11 @@ export function EventTeamsPage({
   const [modalSortField, setModalSortField] = useState("number"); // 'number' or 'name'
   const [modalSortOrder, setModalSortOrder] = useState("asc");
 
-  // Get teams NOT assigned to the event (available to add)
+  // Get teams NOT assigned to ANY event (available to add)
   const availableTeams = useMemo(() => {
-    const assignedIds = new Set(eventTeams.map((t) => t.id));
-    return allTeams.filter((team) => !assignedIds.has(team.id));
-  }, [allTeams, eventTeams]);
+    // Only include teams that have no events assigned
+    return allTeams.filter((team) => !team.events || team.events.length === 0);
+  }, [allTeams]);
 
   // Filter and sort assigned teams
   const filteredAndSortedTeams = useMemo(() => {

@@ -290,13 +290,21 @@ export const useZoneManagement = (showNotification) => {
   }, [selectedEvent, eventZones, refreshEventZones, showNotification]);
 
   /**
-   * Sélectionne une zone
+   * Sélectionne une zone (ou la désélectionne si déjà sélectionnée)
    */
   const selectZone = useCallback((zone) => {
     if (isDrawingMode) return;
     
+    // Si on clique sur la zone déjà sélectionnée, la désélectionner
+    if (selectedZone && zone?.id === selectedZone?.id) {
+      setSelectedZone(null);
+      setIsEditingZone(false);
+      setSelectedVertexIndex(null);
+      return;
+    }
+    
     // Si on change de zone et qu'il y a des modifications non sauvegardées
-    if (selectedZone && zone?.id !== selectedZone.id && hasUnsavedChanges) {
+    if (selectedZone && zone?.id !== selectedZone?.id && hasUnsavedChanges) {
       if (!window.confirm("Vous avez des modifications non sauvegardées. Voulez-vous les abandonner ?")) {
         return;
       }

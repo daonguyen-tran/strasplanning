@@ -13,6 +13,7 @@ import {
   ArrowUp01,
   ArrowDown01,
   Search,
+  FileText,
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 import {
@@ -20,12 +21,15 @@ import {
   formatLastName,
   formatFullName,
 } from "../../../utils/formatters";
+import { TeamSchedulePdfModal } from "./TeamSchedulePdfModal";
+import { Notification } from "../../ui/Notification";
 
 const ITEMS_PER_PAGE = 5;
 
 export function TeamsPersonnelTab({
   teams = [],
   persons = [],
+  events = [],
   teamsLoading = false,
   personsLoading = false,
   onOpenTeamModal,
@@ -44,6 +48,8 @@ export function TeamsPersonnelTab({
   const [teamsSortOrder, setTeamsSortOrder] = useState("asc"); // 'asc' or 'desc'
   const [teamsSearchQuery, setTeamsSearchQuery] = useState("");
   const [personsSearchQuery, setPersonsSearchQuery] = useState("");
+  const [showPdfModal, setShowPdfModal] = useState(false);
+  const [notification, setNotification] = useState(null);
 
   const toggleSection = (section) => {
     setExpandedSection(expandedSection === section ? null : section);
@@ -141,6 +147,31 @@ export function TeamsPersonnelTab({
     setPersonsPage(0);
   };
 
+  // Handle PDF generation
+  const handleGeneratePdf = async (params) => {
+    try {
+      const result = await window.electronAPI.team.generateSchedulePdf(params);
+      if (result.success) {
+        setNotification({
+          type: "success",
+          message: "Planning généré avec succès !",
+        });
+        setShowPdfModal(false);
+      } else {
+        setNotification({
+          type: "error",
+          message: `Erreur: ${result.error}`,
+        });
+      }
+    } catch (error) {
+      console.error("Error generating PDF:", error);
+      setNotification({
+        type: "error",
+        message: "Erreur lors de la génération du PDF",
+      });
+    }
+  };
+
   const PaginationControls = ({ currentPage, totalPages, onPageChange }) => {
     if (totalPages <= 1) return null;
     return (
@@ -171,22 +202,33 @@ export function TeamsPersonnelTab({
       <div className="p-3 space-y-3">
         {/* Section Équipes */}
         <div className="border border-gray-200 rounded-lg overflow-hidden bg-white">
-          <button
-            onClick={() => toggleSection("teams")}
-            className="w-full flex items-center justify-between p-3 hover:bg-gray-50 transition-colors"
-          >
+          <div className="flex items-center justify-between p-3 hover:bg-gray-50 transition-colors">
+            <button
+              onClick={() => toggleSection("teams")}
+              className="flex-1 flex items-center gap-2"
+            >
+              <div className="flex items-center gap-2">
+                <UsersIcon size={16} className="text-gray-600" />
+                <span className="font-semibold text-sm text-gray-800">
+                  Équipes ({teams.length})
+                </span>
+              </div>
+            </button>
             <div className="flex items-center gap-2">
-              <UsersIcon size={16} className="text-gray-600" />
-              <span className="font-semibold text-sm text-gray-800">
-                Équipes ({teams.length})
-              </span>
+              <button
+                onClick={() => setShowPdfModal(true)}
+                className="p-1.5 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                title="Générer planning PDF"
+              >
+                <FileText size={16} />
+              </button>
+              {expandedSection === "teams" ? (
+                <ChevronDown size={16} className="text-gray-400" />
+              ) : (
+                <ChevronRight size={16} className="text-gray-400" />
+              )}
             </div>
-            {expandedSection === "teams" ? (
-              <ChevronDown size={16} className="text-gray-400" />
-            ) : (
-              <ChevronRight size={16} className="text-gray-400" />
-            )}
-          </button>
+          </div>
 
           {expandedSection === "teams" && (
             <div className="p-3 border-t border-gray-200">
@@ -472,6 +514,25 @@ export function TeamsPersonnelTab({
           )}
         </div>
       </div>
+
+      {/* PDF Generation Modal */}
+      {showPdfModal && (
+        <TeamSchedulePdfModal
+          teams={teams}
+          events={events}
+          onClose={() => setShowPdfModal(false)}
+          onGenerate={handleGeneratePdf}
+        />
+      )}
+
+      {/* Notification */}
+      {notification && (
+        <Notification
+          type={notification.type}
+          message={notification.message}
+          onClose={() => setNotification(null)}
+        />
+      )}
     </div>
   );
 }

@@ -99,6 +99,7 @@ const StaticOfflineMap = ({
   onEquipmentUpdate,
   onMarkerDelete,
   selectedMarkerId,
+  isPanelOpen = false,
   isDrawingMode = false,
   drawingPoints = [],
   drawingType = 'ZONE',
@@ -110,6 +111,8 @@ const StaticOfflineMap = ({
   onStartDrawingZone, // Fonction pour démarrer le dessin de zone/parcours avec type
   eventZones = [],
   eventEquipments = [],
+  eventCourses = [],
+  onCourseMarkerClick, // Fonction appelée lors du clic sur un marqueur de parcours
   selectedEvent = null,
   selectedZone = null,
   onZoneClick,
@@ -155,6 +158,12 @@ const StaticOfflineMap = ({
   // Store zone polygons and their edit handlers
   const zoneLayersRef = useRef({});
   const previousViewRef = useRef(null);
+  
+  // Ref pour editingPoints pour éviter les problèmes de closure dans les event listeners
+  const editingPointsRef = useRef([]);
+  
+  // Ref pour tracker si un drag est en cours (évite de recréer les markers pendant le drag)
+  const isDraggingVertexRef = useRef(false);
 
   // store click-created markers
   const clickMarkersRef = useRef([]);
@@ -256,6 +265,7 @@ const StaticOfflineMap = ({
   // Adjust equipment label size based on zoom level
   const updateEquipmentTooltipVisibility = useCallback(
     (zoomLevel) => {
+      // Gérer les tooltips des polylignes d'équipements
       equipmentLinesRef.current.forEach((line) => {
         const tooltip = line.getTooltip?.();
         const el = tooltip?.getElement?.();
@@ -276,6 +286,7 @@ const StaticOfflineMap = ({
           } else {
             el.style.display = "block";
             el.style.pointerEvents = "auto";
+            el.style.cursor = "pointer"; // Assurer que le curseur est toujours pointer
 
             // Ajuster la taille et l'opacité en fonction du zoom
             // Zoom 13-14: très petit et transparent
@@ -302,6 +313,26 @@ const StaticOfflineMap = ({
 
             el.style.fontSize = fontSize;
             el.style.opacity = opacity;
+          }
+        }
+      });
+
+      // Gérer les tooltips des marqueurs d'équipements et des véhicules
+      clickMarkersRef.current.forEach((marker) => {
+        // Pour les véhicules, le tooltip est sur le rectangle
+        const tooltipTarget = marker._isVehicle && marker._rectangle ? marker._rectangle : marker;
+        const tooltip = tooltipTarget.getTooltip?.();
+        const el = tooltip?.getElement?.();
+        
+        if (el) {
+          if (!showEquipmentNames) {
+            el.style.opacity = 0;
+            el.style.display = "none";
+            el.style.pointerEvents = "none";
+          } else {
+            el.style.display = "block";
+            el.style.pointerEvents = "auto";
+            el.style.opacity = 1;
           }
         }
       });
@@ -489,10 +520,10 @@ const StaticOfflineMap = ({
         const result = await window.electronAPI.savePDF(pdfBase64, fileName);
         if (result.success) {
           console.log("PDF exporté avec succès:", result.path);
-          alert(`PDF exporté avec succès!\nEmplacement: ${result.path}`);
+          // alert(`PDF exporté avec succès!\nEmplacement: ${result.path}`);
         } else {
           console.error("Erreur lors de la sauvegarde:", result.error);
-          alert(`Erreur lors de l'export: ${result.error}`);
+          // alert(`Erreur lors de l'export: ${result.error}`);
         }
       } else {
         // Fallback si l'API Electron n'est pas disponible
@@ -659,6 +690,11 @@ const StaticOfflineMap = ({
                   id: eq.point.id,
                   lat: eq.point.lat,
                   lng: eq.point.lng,
+                  description: eq.point.description,
+                  group: eq.point.group,
+                  order: eq.point.order,
+                  completed: eq.point.completed,
+                  photos: eq.point.photos || [],
                   equipments: [],
                 });
               }
@@ -680,6 +716,11 @@ const StaticOfflineMap = ({
                 id: vehicle.point.id,
                 lat: vehicle.point.lat,
                 lng: vehicle.point.lng,
+                description: vehicle.point.description,
+                group: vehicle.point.group,
+                order: vehicle.point.order,
+                completed: vehicle.point.completed,
+                photos: vehicle.point.photos || [],
                 vehicleData: {
                   id: vehicle.id,
                   type: "vehicle",
@@ -792,15 +833,34 @@ const StaticOfflineMap = ({
                   group: point.group || "",
                   order: point.order || 0,
                   completed: point.completed || false,
+                  photos: point.photos || [],
                   installationDateTime: vehicleData.installationDateTime,
                   removalDateTime: vehicleData.removalDateTime,
                   installTeamId: vehicleData.installTeamId || null,
                   removeTeamId: vehicleData.removeTeamId || null,
                 },
-                getLatLng: () => ({ lat: point.lat, lng: point.lng }),
+                getLatLng: () => vehicleMarker.customData.coords,
                 setOpacity: () => { },
                 setIcon: () => { },
-                setLatLng: () => { },
+                setLatLng: (newLatLng) => {
+                  vehicleMarker.customData.coords = { lat: newLatLng.lat, lng: newLatLng.lng };
+                  const rotation = vehicleMarker.customData.rotation || 0;
+                  const length = vehicleMarker.customData.vehicleLength || initialLength;
+                  const width = vehicleMarker.customData.vehicleWidth || initialWidth;
+                  const newPoints = createVehiclePolygon(
+                    newLatLng.lat,
+                    newLatLng.lng,
+                    rotation,
+                    length,
+                    width
+                  );
+                  vehicleRect.setLatLngs(newPoints);
+                  // Force tooltip to update position
+                  if (vehicleRect.getTooltip()) {
+                    vehicleRect.closeTooltip();
+                    vehicleRect.openTooltip();
+                  }
+                },
                 on: (event, handler) => vehicleRect.on(event, handler),
                 off: (event, handler) => vehicleRect.off(event, handler),
                 rotate: (newRotation) => {
@@ -809,9 +869,10 @@ const StaticOfflineMap = ({
                     vehicleMarker.customData.vehicleLength || initialLength;
                   const width =
                     vehicleMarker.customData.vehicleWidth || initialWidth;
+                  const coords = vehicleMarker.customData.coords;
                   const newPoints = createVehiclePolygon(
-                    point.lat,
-                    point.lng,
+                    coords.lat,
+                    coords.lng,
                     newRotation,
                     length,
                     width
@@ -822,9 +883,10 @@ const StaticOfflineMap = ({
                   vehicleMarker.customData.vehicleLength = newLength;
                   vehicleMarker.customData.vehicleWidth = newWidth;
                   const rotation = vehicleMarker.customData.rotation || 0;
+                  const coords = vehicleMarker.customData.coords;
                   const newPoints = createVehiclePolygon(
-                    point.lat,
-                    point.lng,
+                    coords.lat,
+                    coords.lng,
                     rotation,
                     newLength,
                     newWidth
@@ -845,11 +907,136 @@ const StaticOfflineMap = ({
                   permanent: true,
                   direction: "center",
                   className: "vehicle-label",
+                  interactive: true,
                 }
               );
 
+              // Create rotation handle (visible only when selected)
+              const createRotationHandle = () => {
+                const coords = vehicleMarker.customData.coords;
+                const rotation = vehicleMarker.customData.rotation || 0;
+                const length = vehicleMarker.customData.vehicleLength || initialLength;
+                
+                // Position handle at the front of the vehicle
+                const handleDistance = (length / 2 + 1.5) / 111000; // 1.5m past the front
+                const rad = (rotation * Math.PI) / 180;
+                const handleLat = coords.lat + handleDistance * Math.cos(rad);
+                const handleLng = coords.lng + handleDistance * Math.sin(rad) / Math.cos((coords.lat * Math.PI) / 180);
+                
+                return L.circleMarker([handleLat, handleLng], {
+                  radius: 8,
+                  fillColor: '#3b82f6',
+                  fillOpacity: 0.9,
+                  color: '#ffffff',
+                  weight: 2,
+                  className: 'rotation-handle',
+                }).addTo(map);
+              };
+
+              let rotationHandle = null;
+              vehicleMarker._rotationHandle = null;
+              vehicleMarker._showRotationHandle = () => {
+                // Always remove old handle first to prevent duplicates
+                if (rotationHandle) {
+                  map.removeLayer(rotationHandle);
+                  rotationHandle = null;
+                }
+                rotationHandle = createRotationHandle();
+                vehicleMarker._rotationHandle = rotationHandle;
+              };
+              vehicleMarker._hideRotationHandle = () => {
+                if (rotationHandle) {
+                  map.removeLayer(rotationHandle);
+                  rotationHandle = null;
+                  vehicleMarker._rotationHandle = null;
+                }
+              };
+              vehicleMarker._updateRotationHandle = () => {
+                if (rotationHandle) {
+                  const coords = vehicleMarker.customData.coords;
+                  const rotation = vehicleMarker.customData.rotation || 0;
+                  const length = vehicleMarker.customData.vehicleLength || initialLength;
+                  const handleDistance = (length / 2 + 1.5) / 111000;
+                  const rad = (rotation * Math.PI) / 180;
+                  const handleLat = coords.lat + handleDistance * Math.cos(rad);
+                  const handleLng = coords.lng + handleDistance * Math.sin(rad) / Math.cos((coords.lat * Math.PI) / 180);
+                  rotationHandle.setLatLng([handleLat, handleLng]);
+                }
+              };
+
+              // Enable dragging and rotation
+              let isDragging = false;
+              let isRotating = false;
+              let dragStartLatLng = null;
+
+              // Handle rotation via rotation handle
+              const setupRotationHandle = (handle) => {
+                handle.on('mousedown', (e) => {
+                  isRotating = true;
+                  map.dragging.disable();
+                  L.DomEvent.stopPropagation(e);
+                });
+              };
+
+              // Vehicle body dragging
+              vehicleRect.on("mousedown", (e) => {
+                if (!isRotating) {
+                  isDragging = true;
+                  dragStartLatLng = e.latlng;
+                  map.dragging.disable();
+                  L.DomEvent.stopPropagation(e);
+                }
+              });
+
+              map.on("mousemove", (e) => {
+                if (isDragging && dragStartLatLng && !isRotating) {
+                  const deltaLat = e.latlng.lat - dragStartLatLng.lat;
+                  const deltaLng = e.latlng.lng - dragStartLatLng.lng;
+                  
+                  const currentCoords = vehicleMarker.customData.coords;
+                  const newLat = currentCoords.lat + deltaLat;
+                  const newLng = currentCoords.lng + deltaLng;
+                  
+                  vehicleMarker.setLatLng({ lat: newLat, lng: newLng });
+                  vehicleMarker._updateRotationHandle();
+                  dragStartLatLng = e.latlng;
+                } else if (isRotating) {
+                  // Calculate angle from vehicle center to mouse
+                  const coords = vehicleMarker.customData.coords;
+                  const deltaLat = e.latlng.lat - coords.lat;
+                  const deltaLng = (e.latlng.lng - coords.lng) * Math.cos((coords.lat * Math.PI) / 180);
+                  const angleRad = Math.atan2(deltaLng, deltaLat);
+                  const angleDeg = (angleRad * 180) / Math.PI;
+                  
+                  vehicleMarker.rotate(angleDeg);
+                  vehicleMarker.customData.rotation = angleDeg;
+                  vehicleMarker._updateRotationHandle();
+                }
+              });
+
+              map.on("mouseup", () => {
+                if (isDragging) {
+                  isDragging = false;
+                  dragStartLatLng = null;
+                  map.dragging.enable();
+                }
+                if (isRotating) {
+                  isRotating = false;
+                  map.dragging.enable();
+                }
+              });
+
+              // Setup rotation handle events when it's created
+              const originalShowHandle = vehicleMarker._showRotationHandle;
+              vehicleMarker._showRotationHandle = () => {
+                originalShowHandle();
+                if (vehicleMarker._rotationHandle) {
+                  setupRotationHandle(vehicleMarker._rotationHandle);
+                }
+              };
+
               vehicleRect.on("click", () => {
-                if (onMarkerSelect) {
+                if (!isDragging && !isRotating && onMarkerSelect) {
                   onMarkerSelect(vehicleMarker);
                 }
               });
@@ -947,10 +1134,35 @@ const StaticOfflineMap = ({
                 offset: [0, 8],
                 className: "equipment-polyline",
               });
+              
               const zoomLevel = map?.getZoom?.();
               if (typeof zoomLevel === "number") {
                 updateEquipmentTooltipVisibility(zoomLevel);
               }
+              
+              // Rendre le tooltip cliquable après qu'il soit visible
+              setTimeout(() => {
+                const tooltip = line.getTooltip();
+                if (tooltip) {
+                  const tooltipEl = tooltip.getElement();
+                  if (tooltipEl && !tooltipEl.dataset.clickable) {
+                    tooltipEl.dataset.clickable = 'true';
+                    tooltipEl.style.cursor = 'pointer';
+                    tooltipEl.style.pointerEvents = 'auto';
+                    tooltipEl.addEventListener('click', (e) => {
+                      e.stopPropagation();
+                      const marker = clickMarkersRef.current.find(
+                        (m) =>
+                          m.customData?.dbPointEquipmentId === eq.id ||
+                          m.customData?.dbPointId === eq.pointId
+                      );
+                      if (marker && onMarkerSelect) {
+                        onMarkerSelect(marker);
+                      }
+                    });
+                  }
+                }
+              }, 100);
               line.on("click", () => {
                 const marker = clickMarkersRef.current.find(
                   (m) =>
@@ -1033,6 +1245,11 @@ const StaticOfflineMap = ({
                   id: eq.point.id,
                   lat: eq.point.lat,
                   lng: eq.point.lng,
+                  description: eq.point.description,
+                  group: eq.point.group,
+                  order: eq.point.order,
+                  completed: eq.point.completed,
+                  photos: eq.point.photos || [],
                   equipments: [],
                 });
               }
@@ -1053,6 +1270,11 @@ const StaticOfflineMap = ({
                 id: vehicle.point.id,
                 lat: vehicle.point.lat,
                 lng: vehicle.point.lng,
+                description: vehicle.point.description,
+                group: vehicle.point.group,
+                order: vehicle.point.order,
+                completed: vehicle.point.completed,
+                photos: vehicle.point.photos || [],
                 vehicleData: {
                   id: vehicle.id,
                   type: "vehicle",
@@ -1167,15 +1389,34 @@ const StaticOfflineMap = ({
                     group: point.group || "",
                     order: point.order || 0,
                     completed: point.completed || false,
+                    photos: point.photos || [],
                     installationDateTime: vehicleData.installationDateTime,
                     removalDateTime: vehicleData.removalDateTime,
                     installTeamId: vehicleData.installTeamId || null,
                     removeTeamId: vehicleData.removeTeamId || null,
                   },
-                  getLatLng: () => ({ lat: point.lat, lng: point.lng }),
+                  getLatLng: () => vehicleMarker.customData.coords,
                   setOpacity: () => { },
                   setIcon: () => { },
-                  setLatLng: () => { },
+                  setLatLng: (newLatLng) => {
+                    vehicleMarker.customData.coords = { lat: newLatLng.lat, lng: newLatLng.lng };
+                    const rotation = vehicleMarker.customData.rotation || 0;
+                    const length = vehicleMarker.customData.vehicleLength || initialLength;
+                    const width = vehicleMarker.customData.vehicleWidth || initialWidth;
+                    const newPoints = createVehiclePolygon(
+                      newLatLng.lat,
+                      newLatLng.lng,
+                      rotation,
+                      length,
+                      width
+                    );
+                    vehicleRect.setLatLngs(newPoints);
+                    // Force tooltip to update position
+                    if (vehicleRect.getTooltip()) {
+                      vehicleRect.closeTooltip();
+                      vehicleRect.openTooltip();
+                    }
+                  },
                   on: (event, handler) => vehicleRect.on(event, handler),
                   off: (event, handler) => vehicleRect.off(event, handler),
                   rotate: (newRotation) => {
@@ -1184,9 +1425,10 @@ const StaticOfflineMap = ({
                       vehicleMarker.customData.vehicleLength || initialLength;
                     const width =
                       vehicleMarker.customData.vehicleWidth || initialWidth;
+                    const coords = vehicleMarker.customData.coords;
                     const newPoints = createVehiclePolygon(
-                      point.lat,
-                      point.lng,
+                      coords.lat,
+                      coords.lng,
                       newRotation,
                       length,
                       width
@@ -1197,9 +1439,10 @@ const StaticOfflineMap = ({
                     vehicleMarker.customData.vehicleLength = newLength;
                     vehicleMarker.customData.vehicleWidth = newWidth;
                     const rotation = vehicleMarker.customData.rotation || 0;
+                    const coords = vehicleMarker.customData.coords;
                     const newPoints = createVehiclePolygon(
-                      point.lat,
-                      point.lng,
+                      coords.lat,
+                      coords.lng,
                       rotation,
                       newLength,
                       newWidth
@@ -1220,71 +1463,282 @@ const StaticOfflineMap = ({
                     permanent: true,
                     direction: "center",
                     className: "vehicle-label",
+                    interactive: true,
                   }
                 );
 
+                // Create rotation handle (visible only when selected)
+                const createRotationHandle = () => {
+                  const coords = vehicleMarker.customData.coords;
+                  const rotation = vehicleMarker.customData.rotation || 0;
+                  const length = vehicleMarker.customData.vehicleLength || initialLength;
+                  
+                  const handleDistance = (length / 2 + 1.5) / 111000;
+                  const rad = (rotation * Math.PI) / 180;
+                  const handleLat = coords.lat + handleDistance * Math.cos(rad);
+                  const handleLng = coords.lng + handleDistance * Math.sin(rad) / Math.cos((coords.lat * Math.PI) / 180);
+                  
+                  return L.circleMarker([handleLat, handleLng], {
+                    radius: 8,
+                    fillColor: '#3b82f6',
+                    fillOpacity: 0.9,
+                    color: '#ffffff',
+                    weight: 2,
+                    className: 'rotation-handle',
+                  }).addTo(map);
+                };
+
+                let rotationHandle = null;
+                vehicleMarker._rotationHandle = null;
+                vehicleMarker._showRotationHandle = () => {
+                  // Always remove old handle first to prevent duplicates
+                  if (rotationHandle) {
+                    map.removeLayer(rotationHandle);
+                    rotationHandle = null;
+                  }
+                  rotationHandle = createRotationHandle();
+                  vehicleMarker._rotationHandle = rotationHandle;
+                };
+                vehicleMarker._hideRotationHandle = () => {
+                  if (rotationHandle) {
+                    map.removeLayer(rotationHandle);
+                    rotationHandle = null;
+                    vehicleMarker._rotationHandle = null;
+                  }
+                };
+                vehicleMarker._updateRotationHandle = () => {
+                  if (rotationHandle) {
+                    const coords = vehicleMarker.customData.coords;
+                    const rotation = vehicleMarker.customData.rotation || 0;
+                    const length = vehicleMarker.customData.vehicleLength || initialLength;
+                    const handleDistance = (length / 2 + 1.5) / 111000;
+                    const rad = (rotation * Math.PI) / 180;
+                    const handleLat = coords.lat + handleDistance * Math.cos(rad);
+                    const handleLng = coords.lng + handleDistance * Math.sin(rad) / Math.cos((coords.lat * Math.PI) / 180);
+                    rotationHandle.setLatLng([handleLat, handleLng]);
+                  }
+                };
+
+                let isDragging = false;
+                let isRotating = false;
+                let dragStartLatLng = null;
+
+                const setupRotationHandle = (handle) => {
+                  handle.on('mousedown', (e) => {
+                    isRotating = true;
+                    map.dragging.disable();
+                    L.DomEvent.stopPropagation(e);
+                  });
+                };
+
+                vehicleRect.on("mousedown", (e) => {
+                  if (!isRotating) {
+                    isDragging = true;
+                    dragStartLatLng = e.latlng;
+                    map.dragging.disable();
+                    L.DomEvent.stopPropagation(e);
+                  }
+                });
+
+                map.on("mousemove", (e) => {
+                  if (isDragging && dragStartLatLng && !isRotating) {
+                    const deltaLat = e.latlng.lat - dragStartLatLng.lat;
+                    const deltaLng = e.latlng.lng - dragStartLatLng.lng;
+                    
+                    const currentCoords = vehicleMarker.customData.coords;
+                    const newLat = currentCoords.lat + deltaLat;
+                    const newLng = currentCoords.lng + deltaLng;
+                    
+                    vehicleMarker.setLatLng({ lat: newLat, lng: newLng });
+                    vehicleMarker._updateRotationHandle();
+                    dragStartLatLng = e.latlng;
+                  } else if (isRotating) {
+                    const coords = vehicleMarker.customData.coords;
+                    const deltaLat = e.latlng.lat - coords.lat;
+                    const deltaLng = (e.latlng.lng - coords.lng) * Math.cos((coords.lat * Math.PI) / 180);
+                    const angleRad = Math.atan2(deltaLng, deltaLat);
+                    const angleDeg = (angleRad * 180) / Math.PI;
+                    
+                    vehicleMarker.rotate(angleDeg);
+                    vehicleMarker.customData.rotation = angleDeg;
+                    vehicleMarker._updateRotationHandle();
+                  }
+                });
+
+                map.on("mouseup", () => {
+                  if (isDragging) {
+                    isDragging = false;
+                    dragStartLatLng = null;
+                    map.dragging.enable();
+                  }
+                  if (isRotating) {
+                    isRotating = false;
+                    map.dragging.enable();
+                  }
+                });
+
+                const originalShowHandle = vehicleMarker._showRotationHandle;
+                vehicleMarker._showRotationHandle = () => {
+                  originalShowHandle();
+                  if (vehicleMarker._rotationHandle) {
+                    setupRotationHandle(vehicleMarker._rotationHandle);
+                  }
+                };
+
                 vehicleRect.on("click", () => {
-                  if (onMarkerSelect) {
+                  if (!isDragging && !isRotating && onMarkerSelect) {
                     onMarkerSelect(vehicleMarker);
                   }
                 });
 
                 clickMarkersRef.current.push(vehicleMarker);
               } else {
-                // Create standard marker for equipment
-                const marker = L.marker([point.lat, point.lng], {
-                  draggable: true,
-                  icon: defaultIconRef.current,
-                }).addTo(map);
-                const markerId = point.id
-                  ? `db-${point.id}`
-                  : `marker-${index}`;
-
-                marker.customData = {
-                  markerId,
-                  dbPointId: point.id,
-                  coords: { lat: point.lat, lng: point.lng },
-                  saved: true,
-                  description: point.description || "",
-                  group: point.group || "",
-                  order: point.order || 0,
-                  completed: point.completed || false,
-                  photos: point.photos || [],
-                };
+                // Extract polyline data if available
+                let polylinePoints = [];
+                let equipData = null;
 
                 if (point.equipments && point.equipments.length > 0) {
-                  const equip = point.equipments[0];
-                  marker.customData.dbPointEquipmentId = equip.id;
-                  marker.customData.equipmentId = equip.equipmentId;
-                  marker.customData.lengthOptionId = equip.lengthOptionId;
-                  marker.customData.quantity = equip.quantity;
-                  marker.customData.installationDateTime =
-                    equip.installationDateTime;
-                  marker.customData.removalDateTime = equip.removalDateTime;
-                  const polylinePoints = parseGeometryLatLngs(
-                    equip.geometryGeoJson || equip.geometry || equip.geoJsonData
+                  equipData = point.equipments[0];
+                  polylinePoints = parseGeometryLatLngs(
+                    equipData.geometryGeoJson || equipData.geometry || equipData.geoJsonData
                   );
-                  marker.customData.polyline = polylinePoints || [];
-                  marker.customData.drawnLength = equip.drawnLength || null;
                 }
 
-                marker.on("dragend", () => {
-                  marker.customData.coords = marker.getLatLng();
-                  // Update position in database
-                  if (marker.customData.dbPointId && api.mapPoint.update) {
-                    const coords = marker.getLatLng();
-                    console.log("Point moved to:", coords);
-                  }
-                });
+                // Check if this is a polyline equipment (has at least 2 points)
+                const isPolylineEquipment = polylinePoints && polylinePoints.length >= 2;
 
-                // Click to open panel
-                marker.on("click", () => {
-                  if (onMarkerSelect) {
-                    onMarkerSelect(marker);
-                  }
-                });
+                if (isPolylineEquipment) {
+                  // Draw polyline instead of marker
+                  const line = L.polyline(toLeafletLatLngs(polylinePoints), {
+                    ...defaultLineStyle,
+                    isEquipmentLine: true,
+                  }).addTo(map);
 
-                clickMarkersRef.current.push(marker);
+                  const tooltipText = `${equipData?.equipment?.name || "Équipement"}${
+                    equipData?.drawnLength
+                      ? ` (${Number(equipData.drawnLength).toFixed(1)} m)`
+                      : ""
+                  }`;
+                  
+                  line.bindTooltip(renderEquipmentLabel(tooltipText), {
+                    permanent: true,
+                    direction: "bottom",
+                    offset: [0, 8],
+                    className: "equipment-polyline",
+                  });
+
+                  const zoomLevel = map?.getZoom?.();
+                  if (typeof zoomLevel === "number") {
+                    updateEquipmentTooltipVisibility(zoomLevel);
+                  }
+
+                  // Create invisible marker for data management (not displayed on map)
+                  const marker = L.marker([point.lat, point.lng], {
+                    opacity: 0,
+                    icon: L.divIcon({ className: 'hidden-marker' })
+                  });
+
+                  const markerId = point.id ? `db-${point.id}` : `marker-${index}`;
+                  marker.customData = {
+                    markerId,
+                    dbPointId: point.id,
+                    coords: { lat: point.lat, lng: point.lng },
+                    saved: true,
+                    description: point.description || "",
+                    group: point.group || "",
+                    order: point.order || 0,
+                    completed: point.completed || false,
+                    photos: point.photos || [],
+                    dbPointEquipmentId: equipData?.id,
+                    equipmentId: equipData?.equipmentId,
+                    lengthOptionId: equipData?.lengthOptionId,
+                    quantity: equipData?.quantity,
+                    installationDateTime: equipData?.installationDateTime,
+                    removalDateTime: equipData?.removalDateTime,
+                    polyline: polylinePoints,
+                    drawnLength: equipData?.drawnLength || null,
+                  };
+
+                  // Make polyline clickable
+                  line.on("click", () => {
+                    if (onMarkerSelect) {
+                      onMarkerSelect(marker);
+                    }
+                  });
+
+                  // Make tooltip clickable
+                  setTimeout(() => {
+                    const tooltip = line.getTooltip();
+                    if (tooltip) {
+                      const tooltipEl = tooltip.getElement();
+                      if (tooltipEl && !tooltipEl.dataset.clickable) {
+                        tooltipEl.dataset.clickable = 'true';
+                        tooltipEl.style.cursor = 'pointer';
+                        tooltipEl.style.pointerEvents = 'auto';
+                        tooltipEl.addEventListener('click', (e) => {
+                          e.stopPropagation();
+                          if (onMarkerSelect) {
+                            onMarkerSelect(marker);
+                          }
+                        });
+                      }
+                    }
+                  }, 100);
+
+                  equipmentLinesRef.current.push(line);
+                  if (equipData?.id) {
+                    equipmentLineMapRef.current[equipData.id] = line;
+                  }
+                  clickMarkersRef.current.push(marker);
+
+                  console.log(`[Map] Created polyline for point ${point.id} with ${polylinePoints.length} coordinates`);
+                } else {
+                  // Create standard marker for point equipment (no polyline)
+                  const marker = L.marker([point.lat, point.lng], {
+                    draggable: true,
+                    icon: defaultIconRef.current,
+                  }).addTo(map);
+                  const markerId = point.id ? `db-${point.id}` : `marker-${index}`;
+
+                  marker.customData = {
+                    markerId,
+                    dbPointId: point.id,
+                    coords: { lat: point.lat, lng: point.lng },
+                    saved: true,
+                    description: point.description || "",
+                    group: point.group || "",
+                    order: point.order || 0,
+                    completed: point.completed || false,
+                    photos: point.photos || [],
+                  };
+
+                  if (equipData) {
+                    marker.customData.dbPointEquipmentId = equipData.id;
+                    marker.customData.equipmentId = equipData.equipmentId;
+                    marker.customData.lengthOptionId = equipData.lengthOptionId;
+                    marker.customData.quantity = equipData.quantity;
+                    marker.customData.installationDateTime = equipData.installationDateTime;
+                    marker.customData.removalDateTime = equipData.removalDateTime;
+                    marker.customData.polyline = [];
+                    marker.customData.drawnLength = equipData.drawnLength || null;
+                  }
+
+                  marker.on("dragend", () => {
+                    marker.customData.coords = marker.getLatLng();
+                    if (marker.customData.dbPointId && api.mapPoint.update) {
+                      const coords = marker.getLatLng();
+                      console.log("Point moved to:", coords);
+                    }
+                  });
+
+                  marker.on("click", () => {
+                    if (onMarkerSelect) {
+                      onMarkerSelect(marker);
+                    }
+                  });
+
+                  clickMarkersRef.current.push(marker);
+                }
               }
             });
 
@@ -1309,10 +1763,35 @@ const StaticOfflineMap = ({
                   offset: [0, 8],
                   className: "equipment-polyline",
                 });
+                
                 const zoomLevel = map?.getZoom?.();
                 if (typeof zoomLevel === "number") {
                   updateEquipmentTooltipVisibility(zoomLevel);
                 }
+                
+                // Rendre le tooltip cliquable après qu'il soit visible
+                setTimeout(() => {
+                  const tooltip = line.getTooltip();
+                  if (tooltip) {
+                    const tooltipEl = tooltip.getElement();
+                    if (tooltipEl && !tooltipEl.dataset.clickable) {
+                      tooltipEl.dataset.clickable = 'true';
+                      tooltipEl.style.cursor = 'pointer';
+                      tooltipEl.style.pointerEvents = 'auto';
+                      tooltipEl.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const marker = clickMarkersRef.current.find(
+                          (m) =>
+                            m.customData?.dbPointEquipmentId === eq.id ||
+                            m.customData?.dbPointId === eq.pointId
+                        );
+                        if (marker && onMarkerSelect) {
+                          onMarkerSelect(marker);
+                        }
+                      });
+                    }
+                  }
+                }, 100);
                 line.on("click", () => {
                   const marker = clickMarkersRef.current.find(
                     (m) =>
@@ -1539,48 +2018,6 @@ const StaticOfflineMap = ({
     updateEquipmentTooltipVisibility(map.getZoom());
   }, [showEquipmentNames, updateEquipmentTooltipVisibility]);
 
-  // Hide/show equipment markers, vehicles, and equipment lines when showEquipmentNames changes
-  useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-
-    // Handle equipment and vehicle markers visibility
-    clickMarkersRef.current.forEach((marker) => {
-      if (showEquipmentNames) {
-        // Show equipment markers
-        if (!marker._isVehicle && !map.hasLayer(marker)) {
-          marker.addTo(map);
-        }
-        // Show vehicle rectangles
-        if (marker._isVehicle && marker._rectangle && !map.hasLayer(marker._rectangle)) {
-          marker._rectangle.addTo(map);
-        }
-      } else {
-        // Hide equipment markers
-        if (!marker._isVehicle && map.hasLayer(marker)) {
-          map.removeLayer(marker);
-        }
-        // Hide vehicle rectangles
-        if (marker._isVehicle && marker._rectangle && map.hasLayer(marker._rectangle)) {
-          map.removeLayer(marker._rectangle);
-        }
-      }
-    });
-
-    // Handle equipment polylines visibility
-    Object.values(equipmentLineMapRef.current || {}).forEach((line) => {
-      if (showEquipmentNames) {
-        if (!map.hasLayer(line)) {
-          line.addTo(map);
-        }
-      } else {
-        if (map.hasLayer(line)) {
-          map.removeLayer(line);
-        }
-      }
-    });
-  }, [showEquipmentNames]);
-
   useEffect(() => {
     // Initialize map (only once) and wait for tile server port
     if (mapRef.current && !mapInstanceRef.current && tileServerPort) {
@@ -1621,6 +2058,12 @@ const StaticOfflineMap = ({
       });
 
       tileLayer.addTo(map);
+
+      // Create custom pane for zones with lower z-index to ensure markers are always clickable
+      if (!map.getPane('zonesPane')) {
+        const zonesPane = map.createPane('zonesPane');
+        zonesPane.style.zIndex = 350; // Below overlayPane (400) and markerPane (600)
+      }
 
       // Fit the map to the available bounds
       map.fitBounds(MAP_BOUNDS);
@@ -1839,10 +2282,28 @@ const StaticOfflineMap = ({
           vehicleLength: initialLength,
           vehicleWidth: initialWidth,
         },
-        getLatLng: () => ({ lat: latlng.lat, lng: latlng.lng }),
+        getLatLng: () => vehicleMarker.customData.coords,
         setOpacity: () => { },
         setIcon: () => { },
-        setLatLng: () => { },
+        setLatLng: (newLatLng) => {
+          vehicleMarker.customData.coords = { lat: newLatLng.lat, lng: newLatLng.lng };
+          const rotation = vehicleMarker.customData.rotation || 0;
+          const length = vehicleMarker.customData.vehicleLength || initialLength;
+          const width = vehicleMarker.customData.vehicleWidth || initialWidth;
+          const newPoints = createVehiclePolygon(
+            newLatLng.lat,
+            newLatLng.lng,
+            rotation,
+            length,
+            width
+          );
+          vehicleRect.setLatLngs(newPoints);
+          // Force tooltip to update position
+          if (vehicleRect.getTooltip()) {
+            vehicleRect.closeTooltip();
+            vehicleRect.openTooltip();
+          }
+        },
         on: (event, handler) => vehicleRect.on(event, handler),
         off: (event, handler) => vehicleRect.off(event, handler),
         rotate: (newRotation) => {
@@ -1850,9 +2311,10 @@ const StaticOfflineMap = ({
           const length =
             vehicleMarker.customData.vehicleLength || initialLength;
           const width = vehicleMarker.customData.vehicleWidth || initialWidth;
+          const coords = vehicleMarker.customData.coords;
           const newPoints = createVehiclePolygon(
-            latlng.lat,
-            latlng.lng,
+            coords.lat,
+            coords.lng,
             newRotation,
             length,
             width
@@ -1863,9 +2325,10 @@ const StaticOfflineMap = ({
           vehicleMarker.customData.vehicleLength = newLength;
           vehicleMarker.customData.vehicleWidth = newWidth;
           const rotation = vehicleMarker.customData.rotation || 0;
+          const coords = vehicleMarker.customData.coords;
           const newPoints = createVehiclePolygon(
-            latlng.lat,
-            latlng.lng,
+            coords.lat,
+            coords.lng,
             rotation,
             newLength,
             newWidth
@@ -1884,10 +2347,129 @@ const StaticOfflineMap = ({
         permanent: true,
         direction: "center",
         className: "vehicle-label",
+        interactive: true,
       });
 
+      // Create rotation handle (visible only when selected)
+      const createRotationHandle = () => {
+        const coords = vehicleMarker.customData.coords;
+        const rotation = vehicleMarker.customData.rotation || 0;
+        const length = vehicleMarker.customData.vehicleLength || initialLength;
+        
+        const handleDistance = (length / 2 + 1.5) / 111000;
+        const rad = (rotation * Math.PI) / 180;
+        const handleLat = coords.lat + handleDistance * Math.cos(rad);
+        const handleLng = coords.lng + handleDistance * Math.sin(rad) / Math.cos((coords.lat * Math.PI) / 180);
+        
+        return L.circleMarker([handleLat, handleLng], {
+          radius: 8,
+          fillColor: '#3b82f6',
+          fillOpacity: 0.9,
+          color: '#ffffff',
+          weight: 2,
+          className: 'rotation-handle',
+        }).addTo(map);
+      };
+
+      let rotationHandle = null;
+      vehicleMarker._rotationHandle = null;
+      vehicleMarker._showRotationHandle = () => {
+        // Always remove old handle first to prevent duplicates
+        if (rotationHandle) {
+          map.removeLayer(rotationHandle);
+          rotationHandle = null;
+        }
+        rotationHandle = createRotationHandle();
+        vehicleMarker._rotationHandle = rotationHandle;
+      };
+      vehicleMarker._hideRotationHandle = () => {
+        if (rotationHandle) {
+          map.removeLayer(rotationHandle);
+          rotationHandle = null;
+          vehicleMarker._rotationHandle = null;
+        }
+      };
+      vehicleMarker._updateRotationHandle = () => {
+        if (rotationHandle) {
+          const coords = vehicleMarker.customData.coords;
+          const rotation = vehicleMarker.customData.rotation || 0;
+          const length = vehicleMarker.customData.vehicleLength || initialLength;
+          const handleDistance = (length / 2 + 1.5) / 111000;
+          const rad = (rotation * Math.PI) / 180;
+          const handleLat = coords.lat + handleDistance * Math.cos(rad);
+          const handleLng = coords.lng + handleDistance * Math.sin(rad) / Math.cos((coords.lat * Math.PI) / 180);
+          rotationHandle.setLatLng([handleLat, handleLng]);
+        }
+      };
+
+      let isDragging = false;
+      let isRotating = false;
+      let dragStartLatLng = null;
+
+      const setupRotationHandle = (handle) => {
+        handle.on('mousedown', (e) => {
+          isRotating = true;
+          map.dragging.disable();
+          L.DomEvent.stopPropagation(e);
+        });
+      };
+
+      vehicleRect.on("mousedown", (e) => {
+        if (!isRotating) {
+          isDragging = true;
+          dragStartLatLng = e.latlng;
+          map.dragging.disable();
+          L.DomEvent.stopPropagation(e);
+        }
+      });
+
+      map.on("mousemove", (e) => {
+        if (isDragging && dragStartLatLng && !isRotating) {
+          const deltaLat = e.latlng.lat - dragStartLatLng.lat;
+          const deltaLng = e.latlng.lng - dragStartLatLng.lng;
+          
+          const currentCoords = vehicleMarker.customData.coords;
+          const newLat = currentCoords.lat + deltaLat;
+          const newLng = currentCoords.lng + deltaLng;
+          
+          vehicleMarker.setLatLng({ lat: newLat, lng: newLng });
+          vehicleMarker._updateRotationHandle();
+          dragStartLatLng = e.latlng;
+        } else if (isRotating) {
+          const coords = vehicleMarker.customData.coords;
+          const deltaLat = e.latlng.lat - coords.lat;
+          const deltaLng = (e.latlng.lng - coords.lng) * Math.cos((coords.lat * Math.PI) / 180);
+          const angleRad = Math.atan2(deltaLng, deltaLat);
+          const angleDeg = (angleRad * 180) / Math.PI;
+          
+          vehicleMarker.rotate(angleDeg);
+          vehicleMarker.customData.rotation = angleDeg;
+          vehicleMarker._updateRotationHandle();
+        }
+      });
+
+      map.on("mouseup", () => {
+        if (isDragging) {
+          isDragging = false;
+          dragStartLatLng = null;
+          map.dragging.enable();
+        }
+        if (isRotating) {
+          isRotating = false;
+          map.dragging.enable();
+        }
+      });
+
+      const originalShowHandle = vehicleMarker._showRotationHandle;
+      vehicleMarker._showRotationHandle = () => {
+        originalShowHandle();
+        if (vehicleMarker._rotationHandle) {
+          setupRotationHandle(vehicleMarker._rotationHandle);
+        }
+      };
+
       vehicleRect.on("click", () => {
-        if (onMarkerSelect) {
+        if (!isDragging && !isRotating && onMarkerSelect) {
           onMarkerSelect(vehicleMarker);
         }
       });
@@ -2000,7 +2582,7 @@ const StaticOfflineMap = ({
         if (marker.setIcon) {
           marker.setIcon(defaultIconRef.current);
         }
-        // Reset vehicle rectangle style
+        // Reset vehicle rectangle style and hide rotation handle
         if (marker._isVehicle && marker._rectangle?.setStyle) {
           marker._rectangle.setStyle({
             color: "#f97316",
@@ -2009,6 +2591,10 @@ const StaticOfflineMap = ({
             fillColor: "#fb923c",
             fillOpacity: 0.6,
           });
+          // Hide rotation handle when not selected
+          if (marker._hideRotationHandle) {
+            marker._hideRotationHandle();
+          }
         }
       });
       // Reset equipment line styles
@@ -2025,7 +2611,7 @@ const StaticOfflineMap = ({
       if (marker.customData?.markerId === selectedMarkerId) {
         // Highlight selected marker
         marker.setIcon(highlightIconRef.current);
-        // Highlight vehicle rectangle if it's a vehicle
+        // Highlight vehicle rectangle if it's a vehicle and show rotation handle
         if (marker._isVehicle && marker._rectangle?.setStyle) {
           marker._rectangle.setStyle({
             color: "#f97316",
@@ -2034,11 +2620,17 @@ const StaticOfflineMap = ({
             fillColor: "#fb923c",
             fillOpacity: 0.8,
           });
+          // Show rotation handle only when selected AND panel is open
+          if (marker._showRotationHandle && isPanelOpen) {
+            marker._showRotationHandle();
+          } else if (marker._hideRotationHandle && !isPanelOpen) {
+            marker._hideRotationHandle();
+          }
         }
       } else {
         // Reset other markers to default
         marker.setIcon(defaultIconRef.current);
-        // Reset vehicle rectangle style
+        // Reset vehicle rectangle style and hide rotation handle
         if (marker._isVehicle && marker._rectangle?.setStyle) {
           marker._rectangle.setStyle({
             color: "#f97316",
@@ -2047,6 +2639,10 @@ const StaticOfflineMap = ({
             fillColor: "#fb923c",
             fillOpacity: 0.6,
           });
+          // Hide rotation handle when not selected
+          if (marker._hideRotationHandle) {
+            marker._hideRotationHandle();
+          }
         }
       }
     });
@@ -2067,7 +2663,7 @@ const StaticOfflineMap = ({
         }
       }
     );
-  }, [selectedMarkerId]);
+  }, [selectedMarkerId, isPanelOpen]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -2272,6 +2868,9 @@ const StaticOfflineMap = ({
   // Display event zones
   useEffect(() => {
     if (!mapInstanceRef.current) return;
+    
+    // Ne pas recréer les layers si un drag est en cours
+    if (isDraggingVertexRef.current) return;
 
     const map = mapInstanceRef.current;
 
@@ -2337,6 +2936,12 @@ const StaticOfflineMap = ({
 
       const darkerColor = darkenColor(zoneColor);
 
+      // Créer le pane personnalisé s'il n'existe pas
+      if (map && !map.getPane('zonesPane')) {
+        const zonesPane = map.createPane('zonesPane');
+        zonesPane.style.zIndex = 350;
+      }
+
       // Créer un polygon ou polyline selon le type
       const shapeOptions = {
         color: isSelected ? "#C41E3A" : darkerColor,
@@ -2344,8 +2949,9 @@ const StaticOfflineMap = ({
         opacity: isSelected ? 1 : 0.95,
         isZoneLayer: true,
         zoneId: zone.id,
+        pane: 'zonesPane', // Utiliser le pane personnalisé avec z-index bas
         interactive: !isEquipmentDrawingMode && !isDrawingMode, // Désactiver l'interactivité en mode dessin
-        bubblingMouseEvents: !isEditingZone && !isEquipmentDrawingMode && !isDrawingMode,
+        bubblingMouseEvents: true, // Toujours permettre le bubbling pour faciliter la sélection des équipements
       };
 
       const shape = isPath 
@@ -2359,7 +2965,8 @@ const StaticOfflineMap = ({
       // Ajouter un gestionnaire de clic pour sélectionner la zone
       if (!isEditingZone && !isEquipmentDrawingMode && !isDrawingMode && onZoneClick) {
         shape.on('click', (e) => {
-          L.DomEvent.stopPropagation(e);
+          // Ne pas arrêter la propagation pour permettre la sélection des marqueurs
+          // L.DomEvent.stopPropagation(e);
           onZoneClick(zone);
         });
         
@@ -2427,38 +3034,41 @@ const StaticOfflineMap = ({
             vertexIndex: index,
           }).addTo(map);
 
-          // Clic pour sélectionner
-          marker.on("click", (e) => {
-            L.DomEvent.stopPropagation(e);
-            if (onSelectVertex) {
-              onSelectVertex(selectedVertexIndex === index ? null : index);
-            }
-          });
-
-          // Drag pour déplacer
+          // Drag pour déplacer (la sélection se fait au mouseup si pas de mouvement)
           let isDragging = false;
           let mouseMoveHandler = null;
           let mouseUpHandler = null;
+          let currentDragPosition = null;
+          let startDragPosition = null;
+          let hasMoved = false;
 
           marker.on("mousedown", (e) => {
             isDragging = true;
+            hasMoved = false;
+            isDraggingVertexRef.current = true; // Marquer qu'un drag est en cours
             map.dragging.disable();
             L.DomEvent.stopPropagation(e);
-
-            // Sélectionner ce sommet
-            if (onSelectVertex) {
-              onSelectVertex(index);
-            }
+            
+            // Stocker la position initiale du marker
+            startDragPosition = marker.getLatLng();
+            currentDragPosition = startDragPosition;
 
             mouseMoveHandler = (moveEvent) => {
               if (isDragging) {
-                marker.setLatLng(moveEvent.latlng);
-                // Mettre à jour le polygone visuellement
-                const updatedCoords = editingPoints.map((p, i) =>
-                  i === index
-                    ? [moveEvent.latlng.lat, moveEvent.latlng.lng]
-                    : [p.lat, p.lng]
-                );
+                // Marquer qu'on a bougé
+                hasMoved = true;
+                
+                // Mettre à jour la position courante
+                currentDragPosition = moveEvent.latlng;
+                marker.setLatLng(currentDragPosition);
+                
+                // Mettre à jour le polygone visuellement en utilisant la ref (valeur la plus récente)
+                const updatedCoords = editingPointsRef.current.map((p, i) => {
+                  if (i === index) {
+                    return [currentDragPosition.lat, currentDragPosition.lng];
+                  }
+                  return [p.lat, p.lng];
+                });
                 shape.setLatLngs(updatedCoords);
               }
             };
@@ -2471,10 +3081,25 @@ const StaticOfflineMap = ({
                 if (mouseMoveHandler) map.off("mousemove", mouseMoveHandler);
                 if (mouseUpHandler) map.off("mouseup", mouseUpHandler);
 
-                // Notifier le déplacement (local, pas de sauvegarde)
-                if (onMoveVertex) {
-                  onMoveVertex(index, upEvent.latlng);
+                // Si on a vraiment bougé le point, notifier le déplacement
+                if (hasMoved && onMoveVertex && currentDragPosition) {
+                  onMoveVertex(index, currentDragPosition);
+                  // Réinitialiser le flag après un court délai pour permettre au state de se mettre à jour
+                  setTimeout(() => {
+                    isDraggingVertexRef.current = false;
+                  }, 0);
                 }
+                // Si on n'a pas bougé (simple clic), sélectionner le vertex
+                else {
+                  isDraggingVertexRef.current = false; // Réinitialiser immédiatement si pas de mouvement
+                  if (onSelectVertex) {
+                    onSelectVertex(selectedVertexIndex === index ? null : index);
+                  }
+                }
+                
+                currentDragPosition = null;
+                startDragPosition = null;
+                hasMoved = false;
               }
             };
 
@@ -2499,12 +3124,143 @@ const StaticOfflineMap = ({
     selectedZone,
     isEditingZone,
     isDrawingMode,
-    editingPoints,
+    editingPoints, // Remis dans les dépendances
     selectedVertexIndex,
     onMoveVertex,
     onAddVertex,
     onSelectVertex,
   ]);
+
+  // Synchroniser la ref editingPoints avec la prop
+  useEffect(() => {
+    editingPointsRef.current = editingPoints;
+  }, [editingPoints]);
+
+  // ===== RENDER COURSES (PARCOURS) =====
+  useEffect(() => {
+    if (!mapInstanceRef.current || !eventCourses) return;
+    const map = mapInstanceRef.current;
+
+    // Clear existing course layers
+    if (map.courseLayers) {
+      map.courseLayers.forEach(layer => layer.remove());
+      map.courseLayers = [];
+    }
+    map.courseLayers = [];
+
+    // Add course polylines with start/end markers
+    eventCourses.forEach((course) => {
+      try {
+        const geoJson = course.geoJsonData ? JSON.parse(course.geoJsonData) : null;
+        if (!geoJson || geoJson.type !== 'LineString' || !geoJson.coordinates || geoJson.coordinates.length < 2) {
+          return;
+        }
+
+        const coords = geoJson.coordinates.map(c => [c[1], c[0]]);
+        const courseColor = course.color || '#3B82F6';
+
+        // Create polyline
+        const polyline = L.polyline(coords, {
+          color: courseColor,
+          weight: 4,
+          opacity: 0.8,
+        }).addTo(map);
+
+        map.courseLayers.push(polyline);
+
+        // Bind tooltip with course name
+        polyline.bindTooltip(course.name, {
+          permanent: false,
+          direction: 'center',
+          className: 'course-label',
+        });
+
+        // Add start marker (green)
+        const startPoint = coords[0];
+        const startMarker = L.marker(startPoint, {
+          icon: L.divIcon({
+            className: 'course-start-marker',
+            html: `<div style="background-color: #10B981; color: white; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: bold; border: 3px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); cursor: pointer;">▶</div>`,
+            iconSize: [28, 28],
+            iconAnchor: [14, 14],
+          }),
+        }).addTo(map);
+
+        // Make start marker clickable
+        startMarker.on('click', () => {
+          if (onCourseMarkerClick) {
+            onCourseMarkerClick(course, 'start');
+          }
+        });
+
+        map.courseLayers.push(startMarker);
+
+        // Add end marker (red)
+        const endPoint = coords[coords.length - 1];
+        const endMarker = L.marker(endPoint, {
+          icon: L.divIcon({
+            className: 'course-end-marker',
+            html: `<div style="background-color: #EF4444; color: white; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: bold; border: 3px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); cursor: pointer;">■</div>`,
+            iconSize: [28, 28],
+            iconAnchor: [14, 14],
+          }),
+        }).addTo(map);
+
+        // Make end marker clickable
+        endMarker.on('click', () => {
+          if (onCourseMarkerClick) {
+            onCourseMarkerClick(course, 'end');
+          }
+        });
+
+        map.courseLayers.push(endMarker);
+
+        // Bind tooltip for hover
+        const startTime = new Date(course.startTime).toLocaleTimeString('fr-FR', { 
+          hour: '2-digit', 
+          minute: '2-digit' 
+        });
+        const startTooltipContent = `${course.name} - Départ: ${startTime}`;
+        
+        // Calculate estimated end time for end marker tooltip
+        const haversine = (lat1, lon1, lat2, lon2) => {
+          const R = 6371; // Earth radius in km
+          const dLat = (lat2 - lat1) * Math.PI / 180;
+          const dLon = (lon2 - lon1) * Math.PI / 180;
+          const a = 
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+          const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          return R * c;
+        };
+        
+        let totalDistance = 0;
+        for (let i = 0; i < coords.length - 1; i++) {
+          totalDistance += haversine(coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1]);
+        }
+        
+        const maxDurationMinutes = Math.round((totalDistance / course.minSpeed) * 60);
+        const estimatedEndTime = new Date(new Date(course.startTime).getTime() + maxDurationMinutes * 60000);
+        const endTimeStr = estimatedEndTime.toLocaleTimeString('fr-FR', { 
+          hour: '2-digit', 
+          minute: '2-digit' 
+        });
+        const endTooltipContent = `${course.name} - Fin estimée: ${endTimeStr}`;
+        
+        startMarker.bindTooltip(startTooltipContent, { direction: 'top' });
+        endMarker.bindTooltip(endTooltipContent, { direction: 'top' });
+
+      } catch (error) {
+        console.error('Error rendering course:', course, error);
+      }
+    });
+  }, [eventCourses, onCourseMarkerClick]);
+
+  // Synchroniser la ref editingPoints avec la prop
+  useEffect(() => {
+    editingPointsRef.current = editingPoints;
+  }, [editingPoints]);
 
   // Zoom to selected zone when it changes
   useEffect(() => {
