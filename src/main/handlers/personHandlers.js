@@ -148,9 +148,9 @@ function registerPersonHandlers() {
       const person = await prisma.person.findUnique({
         where: { id: personId },
         include: {
-          events: {
+          teams: {
             include: {
-              event: true,
+              team: true,
             },
           },
         },
@@ -164,7 +164,7 @@ function registerPersonHandlers() {
         success: true,
         data: {
           ...person,
-          events: person.events.map((ep) => ep.event),
+          teams: person.teams.map((tm) => tm.team),
         },
       };
     } catch (error) {

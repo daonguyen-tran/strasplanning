@@ -120,7 +120,7 @@ export default function Search({ onSelectLocation, onPreviewLocation, onCancelPr
     }, []);
 
     return (
-        <div className="absolute top-4 left-16 z-[1000] w-80 flex flex-col gap-2 items-start">
+        <div className="w-80 flex flex-col gap-2 items-start">
             <style>{`
                 @keyframes slideInUp {
                     from {

@@ -23,10 +23,14 @@ export function EventsTab({
   onOpenChronological,
   eventPoints,
   eventZones,
+  eventCourses = [],
   selectedZone,
   onZoneSelect,
   onZoneEdit,
   onZoneDelete,
+  onCourseEdit,
+  onCourseDelete,
+  onCourseClick,
   onFinishDrawing,
   onCancelDrawing,
   isDrawingMode,
@@ -44,6 +48,9 @@ export function EventsTab({
   allTeams = [],
   onToggleTeam,
   onNavigateToEventTeams,
+  onStartStepByStep,
+  isStepByStepActive,
+  onStopStepByStep,
 }) {
   const [isBusy, setIsBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -230,10 +237,14 @@ export function EventsTab({
       expandedSections={expandedSections}
       setExpandedSections={setExpandedSections}
       eventZones={eventZones}
+      eventCourses={eventCourses}
       selectedZone={selectedZone}
       onZoneSelect={onZoneSelect}
       onZoneEdit={onZoneEdit}
       onZoneDelete={onZoneDelete}
+      onCourseEdit={onCourseEdit}
+      onCourseDelete={onCourseDelete}
+      onCourseClick={onCourseClick}
       eventPoints={eventPoints}
       attentionPoints={attentionPoints}
       onFinishDrawing={onFinishDrawing}
@@ -256,6 +267,9 @@ export function EventsTab({
       teamSearchQuery={teamSearchQuery}
       setTeamSearchQuery={setTeamSearchQuery}
       onNavigateToEventTeams={onNavigateToEventTeams}
+      onStartStepByStep={onStartStepByStep}
+      isStepByStepActive={isStepByStepActive}
+      onStopStepByStep={onStopStepByStep}
     />
   ) : (
     <div className="flex-1 overflow-y-auto panel-scrollbar">

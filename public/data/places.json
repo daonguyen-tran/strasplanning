@@ -224873,23 +224873,6 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "1 Rue de l'Engelbreit",
-        "address": "1 Rue de l'Engelbreit, 67200 Strasbourg",
-        "type": "adresse",
-        "commune": "Strasbourg",
-        "code_postal": "67200"
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          7.708085,
-          48.578773
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
         "name": "62 Rue Saint-Urbain",
         "address": "62 Rue Saint-Urbain, 67100 Strasbourg",
         "type": "adresse",
@@ -233501,8 +233484,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          7.766048,
-          48.549256
+          7.766064,
+          48.549255
         ]
       }
     },
@@ -300651,8 +300634,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          7.766057,
-          48.549333
+          7.766073,
+          48.549332
         ]
       }
     },
@@ -377747,7 +377730,7 @@
         "type": "Point",
         "coordinates": [
           7.794821,
-          48.603335
+          48.603332
         ]
       }
     },
@@ -399744,7 +399727,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          7.757269,
+          7.757285,
           48.544485
         ]
       }
@@ -454214,23 +454197,6 @@
         "coordinates": [
           7.771719,
           48.547728
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "name": "1c Rue de l'Engelbreit",
-        "address": "1c Rue de l'Engelbreit, 67200 Strasbourg",
-        "type": "adresse",
-        "commune": "Strasbourg",
-        "code_postal": "67200"
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          7.707923,
-          48.578747
         ]
       }
     },
@@ -513108,6 +513074,23 @@
     {
       "type": "Feature",
       "properties": {
+        "name": "7 Rue des Linottes",
+        "address": "7 Rue des Linottes, 67100 Strasbourg",
+        "type": "adresse",
+        "commune": "Strasbourg",
+        "code_postal": "67100"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.76162,
+          48.542224
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "name": "4 Rue Waldteufel",
         "address": "4 Rue Waldteufel, 67000 Strasbourg",
         "type": "adresse",
@@ -521013,23 +520996,6 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "70 Rue Virgile",
-        "address": "70 Rue Virgile, 67200 Strasbourg",
-        "type": "adresse",
-        "commune": "Strasbourg",
-        "code_postal": "67200"
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          7.696503,
-          48.581086
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
         "name": "60a Rue Himmerich",
         "address": "60a Rue Himmerich, 67000 Strasbourg",
         "type": "adresse",
@@ -527008,23 +526974,6 @@
         "coordinates": [
           7.718806,
           48.580403
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "name": "1b Rue de l'Engelbreit",
-        "address": "1b Rue de l'Engelbreit, 67200 Strasbourg",
-        "type": "adresse",
-        "commune": "Strasbourg",
-        "code_postal": "67200"
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          7.707412,
-          48.578645
         ]
       }
     },
@@ -558031,8 +557980,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          7.766041,
-          48.5492
+          7.766057,
+          48.549199
         ]
       }
     },
@@ -582417,23 +582366,6 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "1a Rue de l'Engelbreit",
-        "address": "1a Rue de l'Engelbreit, 67200 Strasbourg",
-        "type": "adresse",
-        "commune": "Strasbourg",
-        "code_postal": "67200"
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          7.707744,
-          48.578701
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
         "name": "11 Rue du Fossé des Tanneurs",
         "address": "11 Rue du Fossé des Tanneurs, 67000 Strasbourg",
         "type": "adresse",
@@ -586064,7 +585996,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          7.766031,
+          7.766047,
           48.549115
         ]
       }
@@ -892871,6 +892803,23 @@
     {
       "type": "Feature",
       "properties": {
+        "name": "5a Rue Thermo",
+        "address": "5a Rue Thermo, 67380 Lingolsheim",
+        "type": "adresse",
+        "commune": "Lingolsheim",
+        "code_postal": "67380"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.686712,
+          48.563302
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "name": "5 Rue Lamartine",
         "address": "5 Rue Lamartine, 67380 Lingolsheim",
         "type": "adresse",
@@ -908641,6 +908590,23 @@
         "coordinates": [
           7.68184,
           48.55885
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "5b Rue Thermo",
+        "address": "5b Rue Thermo, 67380 Lingolsheim",
+        "type": "adresse",
+        "commune": "Lingolsheim",
+        "code_postal": "67380"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.686591,
+          48.563238
         ]
       }
     },
@@ -1023253,8 +1023219,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          7.726787,
-          48.525252
+          7.726692,
+          48.525192
         ]
       }
     },
@@ -1029052,6 +1029018,23 @@
         "coordinates": [
           7.733635,
           48.534195
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "7a Rue des Champs",
+        "address": "7a Rue des Champs, 67400 Illkirch-Graffenstaden",
+        "type": "adresse",
+        "commune": "Illkirch-Graffenstaden",
+        "code_postal": "67400"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.71716,
+          48.524097
         ]
       }
     },
@@ -1078171,6 +1078154,23 @@
     {
       "type": "Feature",
       "properties": {
+        "name": "7 Route de Lyon",
+        "address": "7 Route de Lyon, 67118 Geispolsheim",
+        "type": "adresse",
+        "commune": "Geispolsheim",
+        "code_postal": "67118"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.700849,
+          48.516743
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "name": "3e Rue du Fort",
         "address": "3e Rue du Fort, 67118 Geispolsheim",
         "type": "adresse",
@@ -1082727,8 +1082727,8 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "20c Rue de Reims",
-        "address": "20c Rue de Reims, 67118 Geispolsheim",
+        "name": "20c Rue de Mulhouse",
+        "address": "20c Rue de Mulhouse, 67118 Geispolsheim",
         "type": "adresse",
         "commune": "Geispolsheim",
         "code_postal": "67118"
@@ -1083441,8 +1083441,8 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "20b Rue de Reims",
-        "address": "20b Rue de Reims, 67118 Geispolsheim",
+        "name": "20b Rue de Mulhouse",
+        "address": "20b Rue de Mulhouse, 67118 Geispolsheim",
         "type": "adresse",
         "commune": "Geispolsheim",
         "code_postal": "67118"
@@ -1093907,6 +1093907,23 @@
         "coordinates": [
           7.682116,
           48.520637
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "9 Route de Lyon",
+        "address": "9 Route de Lyon, 67118 Geispolsheim",
+        "type": "adresse",
+        "commune": "Geispolsheim",
+        "code_postal": "67118"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.700586,
+          48.516581
         ]
       }
     },
@@ -1104878,8 +1104895,8 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "20a Rue de Reims",
-        "address": "20a Rue de Reims, 67118 Geispolsheim",
+        "name": "20a Rue de Mulhouse",
+        "address": "20a Rue de Mulhouse, 67118 Geispolsheim",
         "type": "adresse",
         "commune": "Geispolsheim",
         "code_postal": "67118"
@@ -1189504,6 +1189521,23 @@
     {
       "type": "Feature",
       "properties": {
+        "name": "9a Rue Albert Schweitzer",
+        "address": "9a Rue Albert Schweitzer, 67550 Eckwersheim",
+        "type": "adresse",
+        "commune": "Eckwersheim",
+        "code_postal": "67550"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.696827,
+          48.681407
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "name": "13 Rue du Coq",
         "address": "13 Rue du Coq, 67201 Eckbolsheim",
         "type": "adresse",
@@ -1202135,6 +1202169,23 @@
     {
       "type": "Feature",
       "properties": {
+        "name": "18c Rue des Violettes",
+        "address": "18c Rue des Violettes, 67201 Eckbolsheim",
+        "type": "adresse",
+        "commune": "Eckbolsheim",
+        "code_postal": "67201"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.687547,
+          48.581139
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "name": "7 Impasse des Fleurs",
         "address": "7 Impasse des Fleurs, 67201 Eckbolsheim",
         "type": "adresse",
@@ -1202197,6 +1202248,23 @@
         "coordinates": [
           7.695157,
           48.576002
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "18d Rue des Violettes",
+        "address": "18d Rue des Violettes, 67201 Eckbolsheim",
+        "type": "adresse",
+        "commune": "Eckbolsheim",
+        "code_postal": "67201"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.687568,
+          48.581412
         ]
       }
     },
@@ -1208561,6 +1208629,40 @@
     {
       "type": "Feature",
       "properties": {
+        "name": "2b Rue des Lys",
+        "address": "2b Rue des Lys, 67201 Eckbolsheim",
+        "type": "adresse",
+        "commune": "Eckbolsheim",
+        "code_postal": "67201"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.687788,
+          48.581749
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "70 Avenue du Général de Gaulle",
+        "address": "70 Avenue du Général de Gaulle, 67201 Eckbolsheim",
+        "type": "adresse",
+        "commune": "Eckbolsheim",
+        "code_postal": "67201"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.687667,
+          48.580406
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "name": "37 Rue Chrétien Prieur",
         "address": "37 Rue Chrétien Prieur, 67201 Eckbolsheim",
         "type": "adresse",
@@ -1208844,6 +1208946,23 @@
         "coordinates": [
           7.695229,
           48.569421
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "18e Rue des Violettes",
+        "address": "18e Rue des Violettes, 67201 Eckbolsheim",
+        "type": "adresse",
+        "commune": "Eckbolsheim",
+        "code_postal": "67201"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.68785,
+          48.581527
         ]
       }
     },
@@ -1213406,6 +1213525,23 @@
     {
       "type": "Feature",
       "properties": {
+        "name": "18a Rue des Violettes",
+        "address": "18a Rue des Violettes, 67201 Eckbolsheim",
+        "type": "adresse",
+        "commune": "Eckbolsheim",
+        "code_postal": "67201"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.687785,
+          48.580653
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "name": "24 Avenue du Général de Gaulle",
         "address": "24 Avenue du Général de Gaulle, 67201 Eckbolsheim",
         "type": "adresse",
@@ -1214471,6 +1214607,23 @@
         "coordinates": [
           7.686447,
           48.578316
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "2a Rue des Lys",
+        "address": "2a Rue des Lys, 67201 Eckbolsheim",
+        "type": "adresse",
+        "commune": "Eckbolsheim",
+        "code_postal": "67201"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.687793,
+          48.581921
         ]
       }
     },
@@ -1218143,6 +1218296,23 @@
         "coordinates": [
           7.696945,
           48.569537
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "18b Rue des Violettes",
+        "address": "18b Rue des Violettes, 67201 Eckbolsheim",
+        "type": "adresse",
+        "commune": "Eckbolsheim",
+        "code_postal": "67201"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          7.68766,
+          48.580903
         ]
       }
     },

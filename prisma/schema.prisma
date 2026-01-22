@@ -238,6 +238,7 @@ model Event {
   equipments PointEquipment[]
   attentionPoints AttentionPoint[]
   vehicles   VehiclePlacement[]
+  courses    Course[]
 }
 
 model EventGeometry {
@@ -359,6 +360,24 @@ model AttentionPoint {
   lng         Float
   description String
   icon        String   @default("AlertTriangle") // Icon name
+  eventId     Int?
+  event       Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([eventId])
+}
+
+// ===== COURSES / PARCOURS =====
+
+model Course {
+  id          Int      @id @default(autoincrement())
+  name        String
+  color       String   @default("#3B82F6")
+  startTime   DateTime
+  minSpeed    Float    // Speed in km/h
+  maxSpeed    Float    // Speed in km/h
+  geoJsonData String   // LineString geometry for the course path
   eventId     Int?
   event       Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())

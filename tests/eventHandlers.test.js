@@ -37,7 +37,7 @@ describe('eventHandlers', () => {
         create: jest.fn(),
         deleteMany: jest.fn(),
       },
-      eventPerson: {
+      eventTeam: {
         deleteMany: jest.fn(),
         createMany: jest.fn(),
       },
@@ -66,13 +66,12 @@ describe('eventHandlers', () => {
         'event:create',
         'event:update',
         'event:delete',
-        'event:addMapPoint',
         'event:removeMapPoint',
         'event:getInstallationList',
         'event:getRemovalList',
         'event:getPoints',
-        'event:getPersons',
-        'event:setPersons',
+        'event:getTeams',
+        'event:setTeams',
       ];
 
       expectedHandlers.forEach((handler) => {
@@ -91,7 +90,7 @@ describe('eventHandlers', () => {
           endDate: new Date('2025-01-02'),
           geometries: [],
           points: [],
-          persons: [],
+          teams: [],
         },
       ];
       mockPrisma.event.findMany.mockResolvedValue(mockEvents);
@@ -117,9 +116,17 @@ describe('eventHandlers', () => {
               },
             },
           },
-          persons: {
+          teams: {
             include: {
-              person: true,
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -156,7 +163,8 @@ describe('eventHandlers', () => {
         startDate: new Date('2025-01-01'),
         geometries: [],
         equipments: [],
-        persons: [],
+        vehicles: [],
+        teams: [],
       };
       mockPrisma.event.findUnique.mockResolvedValue(mockEventData);
 
@@ -176,6 +184,19 @@ describe('eventHandlers', () => {
                   photos: true,
                 },
               },
+              actions: {
+                include: {
+                  team: {
+                    include: {
+                      members: {
+                        include: {
+                          person: true,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
             },
           },
           vehicles: {
@@ -185,11 +206,32 @@ describe('eventHandlers', () => {
                   photos: true,
                 },
               },
+              actions: {
+                include: {
+                  team: {
+                    include: {
+                      members: {
+                        include: {
+                          person: true,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
             },
           },
-          persons: {
+          teams: {
             include: {
-              person: true,
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -230,7 +272,7 @@ describe('eventHandlers', () => {
         startDate: new Date(eventData.startDate),
         endDate: new Date(eventData.endDate),
         geometries: [],
-        persons: [],
+        teams: [],
       };
 
       mockPrisma.event.create.mockResolvedValue(createdEvent);
@@ -256,7 +298,7 @@ describe('eventHandlers', () => {
         ],
       };
 
-      mockPrisma.event.create.mockResolvedValue({ id: 1, geometries: [], persons: [] });
+      mockPrisma.event.create.mockResolvedValue({ id: 1, geometries: [], teams: [] });
 
       await handlers['event:create'](mockEvent, eventData);
 
@@ -289,7 +331,7 @@ describe('eventHandlers', () => {
         id: 1,
         ...updateData,
         geometries: [],
-        persons: [],
+        teams: [],
         points: [],
       };
 
@@ -314,7 +356,7 @@ describe('eventHandlers', () => {
       };
 
       mockPrisma.eventGeometry.deleteMany.mockResolvedValue({ count: 1 });
-      mockPrisma.event.update.mockResolvedValue({ id: 1, geometries: [], persons: [], points: [] });
+      mockPrisma.event.update.mockResolvedValue({ id: 1, geometries: [], teams: [], points: [] });
 
       await handlers['event:update'](mockEvent, 1, updateData);
 
@@ -355,39 +397,47 @@ describe('eventHandlers', () => {
     });
   });
 
-  describe('event:setPersons', () => {
+  describe('event:setTeams', () => {
     const mockEvent = {};
 
-    it('should set event persons successfully', async () => {
-      const personIds = [1, 2, 3];
+    it('should set event teams successfully', async () => {
+      const teamIds = [1, 2, 3];
       const eventData = {
-        persons: [
-          { person: { id: 1, firstName: 'John', lastName: 'Doe' } },
-          { person: { id: 2, firstName: 'Jane', lastName: 'Smith' } },
+        teams: [
+          { 
+            team: { 
+              id: 1, 
+              number: '1', 
+              name: 'Team Alpha',
+              members: [
+                { person: { id: 1, firstName: 'John', lastName: 'Doe' } },
+              ]
+            } 
+          },
         ],
       };
 
-      mockPrisma.eventPerson.deleteMany.mockResolvedValue({ count: 0 });
-      mockPrisma.eventPerson.createMany.mockResolvedValue({ count: 3 });
+      mockPrisma.eventTeam.deleteMany.mockResolvedValue({ count: 0 });
+      mockPrisma.eventTeam.createMany.mockResolvedValue({ count: 3 });
       mockPrisma.event.findUnique.mockResolvedValue(eventData);
 
-      const result = await handlers['event:setPersons'](mockEvent, 1, personIds);
+      const result = await handlers['event:setTeams'](mockEvent, 1, teamIds);
 
       expect(result.success).toBe(true);
-      expect(mockPrisma.eventPerson.deleteMany).toHaveBeenCalledWith({
+      expect(mockPrisma.eventTeam.deleteMany).toHaveBeenCalledWith({
         where: { eventId: 1 },
       });
-      expect(mockPrisma.eventPerson.createMany).toHaveBeenCalled();
+      expect(mockPrisma.eventTeam.createMany).toHaveBeenCalled();
     });
 
-    it('should handle empty person list', async () => {
-      mockPrisma.eventPerson.deleteMany.mockResolvedValue({ count: 0 });
-      mockPrisma.event.findUnique.mockResolvedValue({ persons: [] });
+    it('should handle empty team list', async () => {
+      mockPrisma.eventTeam.deleteMany.mockResolvedValue({ count: 0 });
+      mockPrisma.event.findUnique.mockResolvedValue({ teams: [] });
 
-      const result = await handlers['event:setPersons'](mockEvent, 1, []);
+      const result = await handlers['event:setTeams'](mockEvent, 1, []);
 
       expect(result.success).toBe(true);
-      expect(mockPrisma.eventPerson.createMany).not.toHaveBeenCalled();
+      expect(mockPrisma.eventTeam.createMany).not.toHaveBeenCalled();
     });
   });
 });

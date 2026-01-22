@@ -16,6 +16,8 @@ import {
   AlertTriangle,
   Car,
   Fence,
+  Play,
+  Route,
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 
@@ -32,10 +34,14 @@ export function EventDetails({
   eventPoints = [],
   attentionPoints = [],
   eventZones,
+  eventCourses = [],
   selectedZone,
   onZoneSelect,
   onZoneEdit,
   onZoneDelete,
+  onCourseEdit,
+  onCourseDelete,
+  onCourseClick,
   onFinishDrawing,
   onCancelDrawing,
   isDrawingMode,
@@ -56,6 +62,9 @@ export function EventDetails({
   teamSearchQuery,
   setTeamSearchQuery,
   onNavigateToEventTeams,
+  onStartStepByStep,
+  isStepByStepActive,
+  onStopStepByStep,
 }) {
   const toggleSection = (key) => {
     setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -148,6 +157,27 @@ export function EventDetails({
             Liste de dépose
           </button>
         </div>
+
+        <button
+          onClick={() => isStepByStepActive ? onStopStepByStep?.() : onStartStepByStep?.()}
+          className={`w-full flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium rounded-lg ${
+            isStepByStepActive
+              ? "text-gray-700 bg-gray-100 border border-gray-200 hover:bg-gray-200"
+              : "text-white bg-gray-900 hover:bg-gray-800"
+          }`}
+        >
+          {isStepByStepActive ? (
+            <>
+              <X size={14} />
+              Quitter le mode pas à pas
+            </>
+          ) : (
+            <>
+              <Play size={14} />
+              Mode pas à pas
+            </>
+          )}
+        </button>
 
         <div className="border rounded-lg border-gray-200">
           <button
@@ -261,6 +291,89 @@ export function EventDetails({
                   >
                     Annuler
                   </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Parcours Section */}
+        <div className="border rounded-lg border-gray-200">
+          <button
+            className="w-full px-3 py-2 flex items-center justify-between text-left"
+            onClick={() => toggleSection("courses")}
+          >
+            <div className="flex items-center gap-2">
+              <Route size={14} className="text-gray-600" />
+              <span className="text-sm font-semibold text-gray-800">
+                Parcours ({eventCourses.length})
+              </span>
+            </div>
+            {expandedSections.courses ? (
+              <ChevronDown size={14} />
+            ) : (
+              <ChevronRight size={14} />
+            )}
+          </button>
+
+          {expandedSections.courses && (
+            <div className="px-3 pb-3 space-y-2">
+              {eventCourses.length === 0 ? (
+                <p className="text-xs text-gray-400 text-center py-2">
+                  Aucun parcours défini
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {eventCourses.map((course) => (
+                    <div
+                      key={course.id}
+                      className="p-2 bg-gray-50 rounded border border-gray-200 cursor-pointer hover:bg-gray-100 transition-colors"
+                      onClick={() => onCourseClick && onCourseClick(course, 'start')}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <div
+                          className="w-3 h-3 rounded-full flex-shrink-0"
+                          style={{
+                            backgroundColor: course.color || "#3B82F6",
+                          }}
+                        />
+                        <span className="text-sm font-medium text-gray-700 flex-1">
+                          {course.name}
+                        </span>
+                        <div className="flex gap-1">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCourseEdit(course);
+                            }}
+                            className="p-1 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                            title="Modifier le parcours"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCourseDelete(course.id);
+                            }}
+                            className="p-1 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                            title="Supprimer le parcours"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="text-xs text-gray-500 space-y-0.5 ml-5">
+                        <div className="flex items-center gap-1">
+                          <Clock size={10} />
+                          Départ: {new Date(course.startTime).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+                        </div>
+                        <div>
+                          Vitesse: {course.minSpeed} - {course.maxSpeed} km/h
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

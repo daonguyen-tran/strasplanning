@@ -78,6 +78,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
       ipcRenderer.invoke("event:getInstallationList", eventId),
     getRemovalList: (eventId) =>
       ipcRenderer.invoke("event:getRemovalList", eventId),
+    getStepByStepActions: (eventId) =>
+      ipcRenderer.invoke("event:getStepByStepActions", eventId),
   },
 
   // Person operations
@@ -102,6 +104,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
       ipcRenderer.invoke("team:addMember", teamId, personId),
     removeMember: (teamId, personId) =>
       ipcRenderer.invoke("team:removeMember", teamId, personId),
+    generateSchedulePdf: (params) =>
+      ipcRenderer.invoke("team:generateSchedulePdf", params),
   },
 
   // Equipment action operations
@@ -130,6 +134,17 @@ contextBridge.exposeInMainWorld("electronAPI", {
     create: (data) => ipcRenderer.invoke("attentionPoint:create", data),
     update: (data) => ipcRenderer.invoke("attentionPoint:update", data),
     delete: (id) => ipcRenderer.invoke("attentionPoint:delete", id),
+  },
+
+  // Course operations
+  course: {
+    getAll: () => ipcRenderer.invoke("course:getAll"),
+    getByEvent: (eventId) =>
+      ipcRenderer.invoke("course:getByEvent", eventId),
+    getById: (id) => ipcRenderer.invoke("course:getById", id),
+    create: (data) => ipcRenderer.invoke("course:create", data),
+    update: (id, data) => ipcRenderer.invoke("course:update", id, data),
+    delete: (id) => ipcRenderer.invoke("course:delete", id),
   },
 
   // Listen for import results - returns cleanup function

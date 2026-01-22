@@ -5,12 +5,14 @@ export function useNotification() {
   const [notification, setNotification] = useState(null);
 
   const showNotification = (message, type = 'success') => {
+    // Désactiver toutes les notifications
+    return;
     // Only show error, warning notifications - skip success toasts
-    if (type === 'success') {
-      return;
-    }
-    setNotification({ message, type });
-    setTimeout(() => setNotification(null), 4000);
+    // if (type === 'success') {
+    //   return;
+    // }
+    // setNotification({ message, type });
+    // setTimeout(() => setNotification(null), 4000);
   };
 
   return { notification, showNotification };

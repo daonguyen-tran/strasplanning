@@ -17,6 +17,7 @@ import {
   Navigation,
   Layers,
   Car,
+  Route,
 } from "lucide-react";
 import { useEventContext } from "../../contexts/EventContext";
 import { SidebarTabs } from "./event-sidebar/SidebarTabs";
@@ -42,7 +43,7 @@ import TeamModal from "../modals/TeamModal";
 
 const MIN_PANEL_WIDTH = 280;
 const MAX_PANEL_WIDTH = 600;
-const DEFAULT_PANEL_WIDTH = 320;
+const DEFAULT_PANEL_WIDTH = 400;
 
 export default function EventSidebar({
   onOpenChronological,
@@ -55,6 +56,10 @@ export default function EventSidebar({
   onZoneSelect,
   onZoneEdit,
   onZoneDelete,
+  // Course management
+  onCourseEdit,
+  onCourseDelete,
+  onCourseClick,
   // Zone geometry editing
   isEditingZoneGeometry,
   onToggleEditZoneGeometry,
@@ -62,12 +67,22 @@ export default function EventSidebar({
   selectedVertexIndex,
   // Point navigation
   onNavigateToPoint,
+  // Step-by-step mode
+  onStartStepByStep,
+  isStepByStepActive,
+  onStopStepByStep,
   // Panel width control
   panelWidth,
   onPanelWidthChange,
 }) {
-  const { selectedEvent, eventZones, selectEvent, refreshEventZones } =
-    useEventContext();
+  const {
+    selectedEvent,
+    eventZones,
+    selectEvent,
+    refreshEventZones,
+    eventTeams,
+    refreshEventTeams,
+  } = useEventContext();
 
   // Panel tabs
   const [activeTab, setActiveTab] = useState("events"); // 'events' or 'personnel'
@@ -87,6 +102,7 @@ export default function EventSidebar({
     points: false,
     teams: false,
     lists: false,
+    courses: true,
   });
 
   // Sub-page navigation
@@ -98,9 +114,12 @@ export default function EventSidebar({
 
   // Event points and event teams
   const [eventPoints, setEventPoints] = useState([]);
-  const [eventTeams, setEventTeams] = useState([]);
+  // eventTeams is now from context
   const [allTeams, setAllTeams] = useState([]);
   const [showTeamSelector, setShowTeamSelector] = useState(false);
+
+  // Event courses
+  const [eventCourses, setEventCourses] = useState([]);
 
   // Form state for events
   const [formData, setFormData] = useState({
@@ -187,10 +206,11 @@ export default function EventSidebar({
   useEffect(() => {
     if (selectedEvent) {
       loadEventPoints();
-      loadEventTeams();
+      loadEventCourses();
+      refreshEventTeams();
     } else {
       setEventPoints([]);
-      setEventTeams([]);
+      setEventCourses([]);
     }
     // Reset sub-page navigation only when event ID actually changes (not on refresh)
     if (selectedEvent?.id !== previousEventId) {
@@ -252,11 +272,25 @@ export default function EventSidebar({
     }
   };
 
+  const loadEventCourses = async () => {
+    if (!selectedEvent || !window.electronAPI?.course) return;
+    try {
+      const result = await window.electronAPI.course.getByEvent(selectedEvent.id);
+      if (result.success) {
+        setEventCourses(result.data);
+      }
+    } catch (error) {
+      console.error("Error loading event courses:", error);
+    }
+  };
+
   // Expose refresh function globally for external calls
   useEffect(() => {
     window.refreshEventPoints = loadEventPoints;
+    window.refreshEventCourses = loadEventCourses;
     return () => {
       delete window.refreshEventPoints;
+      delete window.refreshEventCourses;
     };
   }, [selectedEvent]);
 
@@ -277,20 +311,7 @@ export default function EventSidebar({
     }
   };
 
-  const loadEventTeams = async () => {
-    if (!window.electronAPI?.event || !selectedEvent?.id) {
-      return;
-    }
-
-    try {
-      const result = await window.electronAPI.event.getTeams(selectedEvent.id);
-      if (result.success) {
-        setEventTeams(result.data);
-      }
-    } catch (error) {
-      console.error("Error loading event teams:", error);
-    }
-  };
+  // loadEventTeams is now replaced by refreshEventTeams from context
 
   // === TEAMS & PERSONNEL TAB DATA ===
   const loadTeamsPersonnelTabData = async () => {
@@ -510,7 +531,10 @@ export default function EventSidebar({
         newTeamIds
       );
       if (result.success) {
-        setEventTeams(result.data);
+        // Refresh teams in context so all components get the update
+        await refreshEventTeams();
+        // Reload all teams to update their events data
+        await loadAllTeams();
       }
     } catch (error) {
       console.error("Error updating event teams:", error);
@@ -532,7 +556,10 @@ export default function EventSidebar({
         newTeamIds
       );
       if (result.success) {
-        setEventTeams(result.data);
+        // Refresh teams in context so all components get the update
+        await refreshEventTeams();
+        // Reload all teams to update their events data
+        await loadAllTeams();
       }
     } catch (error) {
       console.error("Error adding teams to event:", error);
@@ -953,7 +980,9 @@ export default function EventSidebar({
                                     ? "bg-gray-100 ring-1 ring-gray-300"
                                     : "hover:bg-gray-50"
                                 }`}
-                                onClick={() => onZoneSelect(zone)}
+                                onClick={() =>
+                                  onZoneSelect(isSelected ? null : zone)
+                                }
                               >
                                 {/* Expand toggle */}
                                 <button
@@ -1107,6 +1136,69 @@ export default function EventSidebar({
                             )}
                           </div>
                         )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Parcours Section */}
+              <div className="border-b border-gray-200">
+                <button
+                  onClick={() => toggleSection("courses")}
+                  className="w-full px-4 py-2.5 flex items-center justify-between text-sm font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <span className="flex items-center gap-2">
+                    <Route size={16} />
+                    Parcours
+                    {eventCourses.length > 0 && (
+                      <span className="text-xs bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded">
+                        {eventCourses.length}
+                      </span>
+                    )}
+                  </span>
+                  {expandedSections.courses ? (
+                    <ChevronDown size={16} />
+                  ) : (
+                    <ChevronRight size={16} />
+                  )}
+                </button>
+
+                {expandedSections.courses && (
+                  <div className="px-4 pb-3">
+                    {eventCourses.length === 0 ? (
+                      <p className="text-xs text-gray-400 text-center py-2">
+                        Aucun parcours défini
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {eventCourses.map((course) => (
+                          <div
+                            key={course.id}
+                            className="p-2 bg-gray-50 rounded border border-gray-200"
+                          >
+                            <div className="flex items-center gap-2 mb-1">
+                              <div
+                                className="w-3 h-3 rounded-full flex-shrink-0"
+                                style={{
+                                  backgroundColor: course.color || "#3B82F6",
+                                }}
+                              />
+                              <span className="text-sm font-medium text-gray-700 flex-1">
+                                {course.name}
+                              </span>
+                            </div>
+                            <div className="text-xs text-gray-500 space-y-0.5 ml-5">
+                              <div className="flex items-center gap-1">
+                                <Clock size={10} />
+                                Départ: {new Date(course.startTime).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+                              </div>
+                              <div>
+                                Vitesse: {course.minSpeed} - {course.maxSpeed} km/h
+                              </div>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
@@ -1395,10 +1487,14 @@ export default function EventSidebar({
               onOpenChronological={onOpenChronological}
               eventZones={eventZones}
               eventPoints={eventPoints}
+              eventCourses={eventCourses}
               selectedZone={selectedZone}
               onZoneSelect={onZoneSelect}
               onZoneEdit={onZoneEdit}
               onZoneDelete={onZoneDelete}
+              onCourseEdit={onCourseEdit}
+              onCourseDelete={onCourseDelete}
+              onCourseClick={onCourseClick}
               onFinishDrawing={onFinishDrawing}
               onCancelDrawing={onCancelDrawing}
               isDrawingMode={isDrawingMode}
@@ -1408,10 +1504,13 @@ export default function EventSidebar({
               isEditingZoneGeometry={isEditingZoneGeometry}
               selectedVertexIndex={selectedVertexIndex}
               onNavigateToPoint={onNavigateToPoint}
+              onStartStepByStep={onStartStepByStep}
+              isStepByStepActive={isStepByStepActive}
+              onStopStepByStep={onStopStepByStep}
               loadEvents={loadEvents}
               refreshEventZones={refreshEventZones}
               loadEventPoints={loadEventPoints}
-              loadEventTeams={loadEventTeams}
+              loadEventTeams={refreshEventTeams}
               eventTeams={eventTeams}
               allTeams={allTeams}
               onToggleTeam={handleToggleTeam}
@@ -1422,6 +1521,7 @@ export default function EventSidebar({
           <TeamsPersonnelTab
             teams={teams}
             persons={persons}
+            events={events}
             teamsLoading={teamsLoading}
             personsLoading={personnelLoading}
             onOpenTeamModal={handleOpenTeamModal}

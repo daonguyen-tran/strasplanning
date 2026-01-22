@@ -15,6 +15,7 @@ function registerAllHandlers() {
   const { registerEventHandlers } = require("./eventHandlers");
   const { registerPersonHandlers } = require("./personHandlers");
   const { registerTeamHandlers } = require("./teamHandlers");
+  const { registerTeamPdfHandlers } = require("./teamPdfHandlers");
   const {
     registerEquipmentActionHandlers,
   } = require("./equipmentActionHandlers");
@@ -22,6 +23,7 @@ function registerAllHandlers() {
     registerAttentionPointHandlers,
   } = require("./attentionPointHandlers");
   const { registerVehicleHandlers } = require("./vehicleHandlers");
+  const { registerCourseHandlers } = require("./courseHandlers");
 
   registerDbHandlers();
   registerSyncHandlers();
@@ -33,9 +35,11 @@ function registerAllHandlers() {
   registerEventHandlers();
   registerPersonHandlers();
   registerTeamHandlers();
+  registerTeamPdfHandlers();
   registerEquipmentActionHandlers();
   registerAttentionPointHandlers();
   registerVehicleHandlers();
+  registerCourseHandlers();
 
   console.log("✓ All IPC handlers registered");
 }

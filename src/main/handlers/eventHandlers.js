@@ -2,6 +2,29 @@ const { ipcMain } = require("electron");
 const { getPrismaClient } = require("../services/database");
 
 /**
+ * Calculate distance between two coordinates using Haversine formula
+ * @param {number} lat1 - Latitude of first point
+ * @param {number} lng1 - Longitude of first point
+ * @param {number} lat2 - Latitude of second point
+ * @param {number} lng2 - Longitude of second point
+ * @returns {number} Distance in meters
+ */
+function calculateDistance(lat1, lng1, lat2, lng2) {
+  const R = 6371e3; // Earth's radius in meters
+  const φ1 = (lat1 * Math.PI) / 180;
+  const φ2 = (lat2 * Math.PI) / 180;
+  const Δφ = ((lat2 - lat1) * Math.PI) / 180;
+  const Δλ = ((lng2 - lng1) * Math.PI) / 180;
+
+  const a =
+    Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c; // Distance in meters
+}
+
+/**
  * Register all event-related IPC handlers
  */
 function registerEventHandlers() {
@@ -527,6 +550,240 @@ function registerEventHandlers() {
       return { success: true, data: installations };
     } catch (error) {
       console.error("Error fetching installation list:", error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Get step-by-step actions (both installations and removals combined)
+  ipcMain.handle("event:getStepByStepActions", async (event, eventId) => {
+    try {
+      const prisma = getPrismaClient();
+      if (!prisma) {
+        return { success: false, error: "Database not initialized" };
+      }
+
+      // Get all equipment placements for this event
+      const equipments = await prisma.pointEquipment.findMany({
+        where: {
+          eventId: eventId,
+        },
+        include: {
+          equipment: true,
+          lengthOption: true,
+          point: true,
+          actions: {
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      // Get all vehicle placements for this event
+      const vehicles = await prisma.vehiclePlacement.findMany({
+        where: {
+          eventId: eventId,
+        },
+        include: {
+          point: true,
+          actions: {
+            include: {
+              team: {
+                include: {
+                  members: {
+                    include: {
+                      person: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      const actions = [];
+
+      // Process equipment installations and removals
+      equipments.forEach((eq) => {
+        if (eq.installationDateTime) {
+          actions.push({
+            type: "POSE",
+            dateTime: eq.installationDateTime,
+            itemType: "equipment",
+            item: {
+              id: eq.id,
+              name: eq.equipment.name,
+              category: eq.equipment.category,
+            },
+            location: {
+              lat: eq.point.lat,
+              lng: eq.point.lng,
+              description: eq.point.description,
+            },
+            actions: eq.actions
+              .filter((a) => a.actionType === "POSE")
+              .map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team.members.map((m) => m.person),
+                },
+              })),
+          });
+        }
+
+        if (eq.removalDateTime) {
+          actions.push({
+            type: "DEPOSE",
+            dateTime: eq.removalDateTime,
+            itemType: "equipment",
+            item: {
+              id: eq.id,
+              name: eq.equipment.name,
+              category: eq.equipment.category,
+            },
+            location: {
+              lat: eq.point.lat,
+              lng: eq.point.lng,
+              description: eq.point.description,
+            },
+            actions: eq.actions
+              .filter((a) => a.actionType === "DEPOSE")
+              .map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team.members.map((m) => m.person),
+                },
+              })),
+          });
+        }
+      });
+
+      // Process vehicle installations and removals
+      vehicles.forEach((vehicle) => {
+        if (vehicle.installationDateTime) {
+          actions.push({
+            type: "POSE",
+            dateTime: vehicle.installationDateTime,
+            itemType: "vehicle",
+            item: {
+              id: vehicle.id,
+              name: `Engin ${vehicle.vehicleType}`,
+              category: "VEHICULE",
+              vehicleType: vehicle.vehicleType,
+            },
+            location: {
+              lat: vehicle.point.lat,
+              lng: vehicle.point.lng,
+              description: vehicle.point.description,
+            },
+            actions: vehicle.actions
+              .filter((a) => a.actionType === "POSE")
+              .map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team?.members?.map((m) => m.person) || [],
+                },
+              })),
+          });
+        }
+
+        if (vehicle.removalDateTime) {
+          actions.push({
+            type: "DEPOSE",
+            dateTime: vehicle.removalDateTime,
+            itemType: "vehicle",
+            item: {
+              id: vehicle.id,
+              name: `Engin ${vehicle.vehicleType}`,
+              category: "VEHICULE",
+              vehicleType: vehicle.vehicleType,
+            },
+            location: {
+              lat: vehicle.point.lat,
+              lng: vehicle.point.lng,
+              description: vehicle.point.description,
+            },
+            actions: vehicle.actions
+              .filter((a) => a.actionType === "DEPOSE")
+              .map((action) => ({
+                ...action,
+                team: {
+                  ...action.team,
+                  members: action.team?.members?.map((m) => m.person) || [],
+                },
+              })),
+          });
+        }
+      });
+
+      // Sort actions: first by datetime, then by proximity for same datetime
+      // Step 1: Sort by datetime only
+      actions.sort((a, b) => {
+        const dateA = new Date(a.dateTime);
+        const dateB = new Date(b.dateTime);
+        return dateA - dateB;
+      });
+
+      // Step 2: For actions with same datetime, reorder by proximity
+      let i = 0;
+      while (i < actions.length) {
+        // Find all actions with the same datetime
+        const currentTime = actions[i].dateTime;
+        let j = i + 1;
+        while (j < actions.length && actions[j].dateTime === currentTime) {
+          j++;
+        }
+
+        // If we have multiple actions at the same time, sort them by proximity
+        if (j - i > 1) {
+          const sameTimeActions = actions.slice(i, j);
+
+          // Get the previous action as reference point (if exists)
+          const prevAction = i > 0 ? actions[i - 1] : null;
+
+          if (prevAction) {
+            // Sort by distance from previous action
+            sameTimeActions.sort((a, b) => {
+              const distA = calculateDistance(
+                prevAction.location.lat,
+                prevAction.location.lng,
+                a.location.lat,
+                a.location.lng
+              );
+              const distB = calculateDistance(
+                prevAction.location.lat,
+                prevAction.location.lng,
+                b.location.lat,
+                b.location.lng
+              );
+              return distA - distB;
+            });
+
+            // Replace in original array
+            for (let k = 0; k < sameTimeActions.length; k++) {
+              actions[i + k] = sameTimeActions[k];
+            }
+          }
+        }
+
+        i = j;
+      }
+
+      return { success: true, data: actions };
+    } catch (error) {
+      console.error("Error fetching step-by-step actions:", error);
       return { success: false, error: error.message };
     }
   });

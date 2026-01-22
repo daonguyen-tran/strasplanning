@@ -57,19 +57,6 @@ async function seedEquipments() {
       { lengthMeters: 1.05, label: "module 1.05 m" },
     ],
   });
-
-  await upsertEquipmentWithLengths({
-    slug: "engins_blocage",
-    name: "Engin de blocage (ensemble mobile)",
-    category: "ENGINS_BLOCAGE",
-    lengths: [
-      { lengthMeters: 8, label: "8 m" },
-      { lengthMeters: 9.35, label: "9.35 m" },
-      { lengthMeters: 9.5, label: "9.5 m" },
-      { lengthMeters: 11, label: "11 m" },
-      { lengthMeters: 16, label: "16 m" },
-    ],
-  });
 }
 
 function addDays(date, days) {
